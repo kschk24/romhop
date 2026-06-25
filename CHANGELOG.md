@@ -43,6 +43,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- **GUI Upload dialog platform filter now actually hides filtered-out rows (TASK-063).** `_refresh_rows` rebuilt the list by `takeAt`-ing every item out of the layout, but `takeAt` only detaches the layout item — the container widget stays parented to the scroll area and keeps painting. So switching the platform filter (e.g. from `retroarchCores` to `ps2`) left the old rows on screen and looked like the selection never changed. Each removed container is now `hide()`-d, and each re-added one `show()`-n.
+
 - **Long game titles no longer overlap the cover art in the gallery grid.** Tile name labels had word-wrap enabled but no height bound, so a long title's wrapped height overflowed the fixed-height cell and squeezed the fixed-height cover above it — painting the name on top of the art. The name row is now capped at `NAME_LINES` (2) lines (`setFixedHeight` from font line-spacing); longer titles clip and show the full name on hover via a tooltip.
 
 - **Settings Save now shows a brief toast confirmation (TASK-041).** `_on_settings_saved` in `MainWindow` now posts an `ActivityEvent(SETTINGS_SAVED, "Settings saved")` through `_activity_hub`, which routes it to `ToastManager` as an info-style toast. `ActivityKind.SETTINGS_SAVED` was added to the enum; no new UI widgets introduced.
