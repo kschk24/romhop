@@ -1,6 +1,14 @@
 //! Port of `romm_client.py` (list/ping/platforms). Sync, `ureq` 3. Content streaming lives in `romm_content.rs`.
-use crate::error::Result;
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::error::{Error, Result};
 use crate::model::Rom;
+
+/// Rows per `/api/roms` page. The server caps `limit`; paging continues until `total`.
+const PAGE_SIZE: u64 = 100;
+/// Body cap for JSON responses. ureq's default (10 MiB) is too small for a full rom list.
+const JSON_BODY_LIMIT: u64 = 64 << 20;
 
 pub struct RommClient {
     pub(crate) agent: ureq::Agent,
@@ -32,9 +40,127 @@ impl RommClient {
     }
 
     /// GET /api/roms?limit=1&offset=0; any HTTP error -> Err.
-    pub fn ping(&self) -> Result<()> { todo!("romm-client") }
+    pub fn ping(&self) -> Result<()> {
+        self.send_get("/api/roms", &[("limit", "1"), ("offset", "0")])?;
+        Ok(())
+    }
+
     /// Paginated GET /api/roms (<=100 per page, raise ureq body cap above 10 MiB for JSON), optional `search_term`.
-    pub fn list_roms(&self, search_term: Option<&str>) -> Result<Vec<Rom>> { todo!("romm-client") }
+    pub fn list_roms(&self, search_term: Option<&str>) -> Result<Vec<Rom>> {
+        let mut roms = Vec::new();
+        let mut offset: u64 = 0;
+        loop {
+            let offset_s = offset.to_string();
+            let mut query = vec![("limit", "100"), ("offset", offset_s.as_str())];
+            if let Some(term) = search_term.filter(|t| !t.is_empty()) {
+                query.push(("search_term", term));
+            }
+            // Real RomM wraps pages as {items, total, ...}; a bare list is tolerated too.
+            let page: Value = self.get_json("/api/roms", &query)?;
+            let (items, total) = if page.is_array() {
+                (page, None)
+            } else {
+                let total = page.get("total").and_then(Value::as_u64);
+                (page.get("items").cloned().unwrap_or(Value::Array(Vec::new())), total)
+            };
+            let items: Vec<RawRom> = serde_json::from_value(items)?;
+            let count = items.len();
+            roms.extend(items.into_iter().map(Rom::from));
+            offset += PAGE_SIZE;
+            let more = count > 0 && matches!(total, Some(t) if offset < t);
+            if !more {
+                break;
+            }
+        }
+        Ok(roms)
+    }
+
     /// GET /api/platforms (needs scope platforms.read; 403 -> Err(Http)).
-    pub fn list_platforms(&self) -> Result<Vec<serde_json::Value>> { todo!("romm-client") }
+    pub fn list_platforms(&self) -> Result<Vec<Value>> {
+        let platforms: Value = self.get_json("/api/platforms", &[])?;
+        Ok(serde_json::from_value(platforms)?)
+    }
+
+    /// GET with query pairs and the bearer header. Any 4xx/5xx -> `Error::Http`.
+    fn send_get(&self, path: &str, query: &[(&str, &str)]) -> Result<ureq::http::Response<ureq::Body>> {
+        let mut req = self.agent.get(&self.url(path));
+        for (key, value) in query {
+            req = req.query(*key, *value);
+        }
+        if let Some(header) = self.auth_header() {
+            req = req.header("Authorization", header.as_str());
+        }
+        let mut resp = req.call().map_err(map_ureq_error)?;
+        let status = resp.status().as_u16();
+        if status >= 400 {
+            // Agent may return error statuses as Ok, so check here; keep a short body snippet.
+            let body = resp.body_mut().with_config().limit(4096).read_to_string().unwrap_or_default();
+            return Err(Error::Http { status, body: body.chars().take(200).collect() });
+        }
+        Ok(resp)
+    }
+
+    fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
+        let mut resp = self.send_get(path, query)?;
+        let text = resp
+            .body_mut()
+            .with_config()
+            .limit(JSON_BODY_LIMIT)
+            .read_to_string()
+            .map_err(map_ureq_error)?;
+        Ok(serde_json::from_str(&text)?)
+    }
+}
+
+fn map_ureq_error(err: ureq::Error) -> Error {
+    match err {
+        // Status errors carry no body here; the caller sees the code only.
+        ureq::Error::StatusCode(status) => Error::Http { status, body: String::new() },
+        other => Error::Network(other.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct RawFile {
+    file_name: String,
+}
+
+/// One item of the `/api/roms` list. Optional/nullable keys mirror the Python `.get(...) or default`.
+#[derive(Deserialize)]
+struct RawRom {
+    id: i64,
+    name: String,
+    platform_slug: String,
+    fs_name: String,
+    fs_name_no_ext: String,
+    files: Option<Vec<RawFile>>,
+    has_multiple_files: Option<bool>,
+    url_cover: Option<String>,
+    platform_name: Option<String>,
+    regions: Option<Vec<String>>,
+    languages: Option<Vec<String>>,
+    tags: Option<Vec<String>>,
+    revision: Option<String>,
+    merged_screenshots: Option<Vec<String>>,
+}
+
+impl From<RawRom> for Rom {
+    fn from(raw: RawRom) -> Rom {
+        Rom {
+            id: raw.id,
+            name: raw.name,
+            platform_slug: raw.platform_slug,
+            fs_name: raw.fs_name,
+            fs_name_no_ext: raw.fs_name_no_ext,
+            file_names: raw.files.unwrap_or_default().into_iter().map(|f| f.file_name).collect(),
+            has_multiple_files: raw.has_multiple_files.unwrap_or(false),
+            url_cover: raw.url_cover,
+            platform_name: raw.platform_name,
+            regions: raw.regions.unwrap_or_default(),
+            languages: raw.languages.unwrap_or_default(),
+            tags: raw.tags.unwrap_or_default(),
+            revision: raw.revision,
+            screenshots: raw.merged_screenshots.unwrap_or_default(),
+        }
+    }
 }
