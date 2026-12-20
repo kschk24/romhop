@@ -29,7 +29,7 @@ pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
     }
     let settings = config::load_settings(&ctx.settings_path);
     if !config::roms_root_configured(&settings) {
-        writeln!(err, "ROMs folder not set. Run: romhop config set roms_root <path>")?;
+        writeln!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)")?;
         return Ok(1);
     }
     let Some(client) = client_for(&settings) else {

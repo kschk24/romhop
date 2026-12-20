@@ -22,7 +22,9 @@ impl RommClient {
     pub fn new(base_url: &str, token: &str) -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
-            .timeout_global(Some(std::time::Duration::from_secs(60)))
+            // No global timeout: it also covers body reads and would abort long rom streams.
+            .timeout_connect(Some(std::time::Duration::from_secs(30)))
+            .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
             .build()
             .into();
         RommClient { agent, base_url: base_url.trim_end_matches('/').to_string(), token: token.to_string() }
