@@ -185,17 +185,14 @@ pub(crate) fn upload_unmatched(
 
     // Interactive picker: without a terminal or with --yes, take every candidate. On a terminal this falls back to
     // one all-or-nothing confirm (the Python InquirerPy checkbox has no Rust port yet).
-    let selected = if yes || !std::io::stdin().is_terminal() {
-        candidates
-    } else if confirm(
-        &format!("Upload all {} resolvable games?", candidates.len()),
-        false,
-        out,
-    )? {
-        candidates
-    } else {
-        Vec::new()
-    };
+    let take_all = yes
+        || !std::io::stdin().is_terminal()
+        || confirm(
+            &format!("Upload all {} resolvable games?", candidates.len()),
+            false,
+            out,
+        )?;
+    let selected = if take_all { candidates } else { Vec::new() };
     if selected.is_empty() {
         writeln!(out, "No games selected.")?;
         return Ok(0);
@@ -245,6 +242,7 @@ pub(crate) fn upload_unmatched(
         session,
         &mut opts,
     );
+    #[allow(clippy::drop_non_drop)] // ends the callback borrows held by `opts`
     drop(opts);
     match batch {
         Ok(_) => Ok(0),
