@@ -3,14 +3,14 @@ use std::io::{BufRead, Write};
 use clap::Args;
 use romhop_core::config::{self, Settings};
 use romhop_core::error::Error;
-use romhop_core::local_index::{index_local_library, match_to_roms, MatchResult};
-use romhop_core::mapping_cache::{seed_entry, MappingCache};
+use romhop_core::local_index::MatchResult;
+use romhop_core::mapping_cache::MappingCache;
 use romhop_core::platform_names::PlatformNames;
 use romhop_core::romm_client::RommClient;
-use romhop_core::scan::run_scan;
+use romhop_core::scan::{apply_scan, preview_scan, run_scan};
 use romhop_core::token;
 
-use crate::Ctx;
+use crate::{http_error, Ctx};
 
 #[derive(Args, Debug)]
 pub struct ScanArgs {
@@ -80,11 +80,7 @@ fn scan(
         return Ok(());
     }
 
-    let roms = client.list_roms(None)?;
-    names.update_from_roms(&roms);
-    names.save()?;
-    let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, None);
-    let result = match_to_roms(&locals, &roms, &settings.platform_overrides);
+    let result = preview_scan(client, &mut names, settings)?;
     write_report(&result, out)?;
     if result.matched.is_empty() {
         writeln!(out, "Nothing to map.")?;
@@ -94,10 +90,7 @@ fn scan(
         writeln!(out, "Aborted; cache unchanged.")?;
         return Ok(());
     }
-    for (local, rom) in &result.matched {
-        cache.add(seed_entry(rom.id, &local.system, &rom.fs_name_no_ext, &local.file_names));
-    }
-    cache.save()?;
+    apply_scan(&mut cache, settings, &result)?;
     writeln!(out, "Wrote {} mappings to {}", result.matched.len(), ctx.mapping_cache_path.display())?;
     Ok(())
 }
@@ -146,15 +139,7 @@ fn confirm(question: &str, out: &mut dyn Write) -> std::io::Result<bool> {
 
 /// HTTP and network failures become a one-line message and exit 1, like Python `_exit_http`.
 fn report_error(e: Error, err: &mut dyn Write) -> anyhow::Result<i32> {
-    let msg = match &e {
-        Error::Http { status: status @ (401 | 403), .. } => format!(
-            "RomM rejected the request ({status}). The API token is invalid or lacks scope \
-             (needs roms.read + assets.read/write). Re-run `romhop login` with a valid token."
-        ),
-        Error::Http { status, .. } => format!("RomM returned HTTP {status}."),
-        Error::Network(detail) => format!("Could not reach RomM: {detail}"),
-        _ => return Err(e.into()),
-    };
+    let Some(msg) = http_error::describe(&e) else { return Err(e.into()) };
     writeln!(err, "{msg}")?;
     Ok(1)
 }

@@ -3,6 +3,7 @@ pub mod cancel;
 pub mod config;
 pub mod download;
 pub mod error;
+pub(crate) mod fsutil;
 pub mod library;
 pub mod local_index;
 pub mod mapping_cache;

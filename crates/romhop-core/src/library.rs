@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
+use crate::fsutil::base_name;
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 
@@ -124,11 +125,10 @@ pub fn candidate_basenames(game_name: &str, file_names: &[String]) -> BTreeSet<S
 
 /// Reduce a file key to its basename. Err(UnsafeName) if nothing usable is left.
 fn basename(name: &str) -> Result<String> {
-    Path::new(name)
-        .file_name()
-        .and_then(OsStr::to_str)
-        .map(str::to_owned)
-        .ok_or_else(|| Error::UnsafeName(name.to_string()))
+    match base_name(name) {
+        "" | "." | ".." => Err(Error::UnsafeName(name.to_string())),
+        base => Ok(base.to_owned()),
+    }
 }
 
 /// `<roms_root>/<system>/<game_name>/` files + `<game_name>.m3u` + `noload.txt`; returns the .m3u path.

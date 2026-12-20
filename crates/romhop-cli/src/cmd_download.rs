@@ -1,10 +1,9 @@
 use std::collections::BTreeSet;
 use std::io::Write;
-use std::path::Path;
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
-use romhop_core::download::{DownloadOptions, download_rom};
+use romhop_core::download::{DownloadOptions, download_rom, fixed_limit};
 use romhop_core::error::Error;
 use romhop_core::library::norm;
 use romhop_core::local_index::index_local_library;
@@ -15,7 +14,7 @@ use romhop_core::platform_names::{PlatformNames, display_name};
 use romhop_core::romm_client::RommClient;
 use romhop_core::token;
 
-use crate::Ctx;
+use crate::{http_error, Ctx};
 
 #[derive(Args, Debug)]
 pub struct DownloadArgs {
@@ -100,7 +99,7 @@ pub fn download_names(
     }
 
     let mut cache = MappingCache::load(&ctx.mapping_cache_path)?;
-    let rate_limit_kbps = settings.download_rate_limit_kbps.max(0) as u64;
+    let rate_limit_kbps = fixed_limit(settings.download_rate_limit_kbps.max(0) as u64);
     let (mut n_downloaded, mut n_skipped, mut n_failed) = (0u32, 0u32, 0u32);
 
     for rom in &batch {
@@ -130,7 +129,7 @@ pub fn download_names(
                 is_multi_file: None,
                 on_progress,
                 cancel: None,
-                rate_limit_kbps,
+                rate_limit_kbps: rate_limit_kbps.clone(),
             },
         );
         match result {
@@ -179,16 +178,9 @@ fn select_match(
     Ok(Err(2))
 }
 
-/// Friendly text for a failed `list_roms` call (mirrors Python `_exit_http` / connection error wording).
+/// Friendly text for a failed `list_roms` call.
 fn list_error_message(e: &Error) -> String {
-    match e {
-        Error::Http { status: status @ (401 | 403), .. } => format!(
-            "RomM rejected the request ({status}). The API token is invalid or lacks scope \
-             (needs roms.read + assets.read/write). Re-run `romhop login` or `romhop setup` with a valid token."
-        ),
-        Error::Http { status, .. } => format!("RomM returned HTTP {status}."),
-        other => format!("Could not reach RomM: {other}"),
-    }
+    http_error::describe(e).unwrap_or_else(|| format!("Could not reach RomM: {e}"))
 }
 
 /// Per-rom failure text. A 404 on the content endpoint means RomM has no file to serve.
@@ -197,7 +189,7 @@ fn download_error_message(rom_name: &str, e: &Error) -> String {
         Error::Http { status: 404, .. } => {
             format!("Failed {rom_name}: RomM has no downloadable files — try a rescan in RomM.")
         }
-        Error::Http { status, .. } => format!("Failed {rom_name}: HTTP {status}."),
+        Error::Http { status, .. } => format!("Failed {rom_name}: HTTP {}.", Error::http_status_line(*status)),
         other => format!("Failed {rom_name}: {other}"),
     }
 }

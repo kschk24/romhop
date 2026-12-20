@@ -67,7 +67,7 @@ fn download_then_scan_seed_identical_entries() {
     let path = download_rom(
         &roms[0],
         &client,
-        DownloadOptions { roms_root: &roms_root, cache: &mut cache, overrides: &overrides, is_multi_file: None, on_progress: None, cancel: None, rate_limit_kbps: 0 },
+        DownloadOptions { roms_root: &roms_root, cache: &mut cache, overrides: &overrides, is_multi_file: None, on_progress: None, cancel: None, rate_limit_kbps: romhop_core::download::fixed_limit(0) },
     )
     .unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), b"GBROMDATA");

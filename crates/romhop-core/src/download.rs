@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use crate::cancel::CancelToken;
 use crate::config::roms_root_problem;
 use crate::error::{Error, Result};
+use crate::fsutil::base_name;
 use crate::library::write_game;
 use crate::mapping_cache::{MappingCache, seed_entry};
 use crate::model::{Overrides, Rom};
@@ -69,7 +70,16 @@ pub struct DownloadOptions<'a> {
     /// (downloaded, total)
     pub on_progress: Option<&'a mut dyn FnMut(u64, Option<u64>)>,
     pub cancel: Option<&'a CancelToken>,
-    pub rate_limit_kbps: u64,
+    /// KiB/s cap (0 = unlimited), re-read on every chunk so a caller can change it mid-download.
+    pub rate_limit_kbps: RateLimitSource,
+}
+
+/// Source of the live rate limit; see [`fixed_limit`] for a constant one.
+pub type RateLimitSource = std::sync::Arc<dyn Fn() -> u64 + Send + Sync>;
+
+/// A constant cap (KiB/s, 0 = unlimited).
+pub fn fixed_limit(kbps: u64) -> RateLimitSource {
+    std::sync::Arc::new(move || kbps)
 }
 
 /// User-facing message for a failed rom download. A bare 404 from `/api/roms/<id>/content` means RomM has
@@ -77,22 +87,19 @@ pub struct DownloadOptions<'a> {
 pub fn friendly_download_error(rom_name: &str, rom_id: i64, err: &Error) -> String {
     match err {
         Error::Http { status: code @ (401 | 403), .. } => format!(
-            "RomM rejected the request ({code}). The API token is invalid or lacks scope \
-             - re-run login/setup with a valid token."
+            "RomM rejected the request ({}). The API token is invalid or lacks scope \
+             - re-run login/setup with a valid token.",
+            Error::http_status_line(*code)
         ),
         Error::Http { status: 404, .. } => format!(
             "RomM has no downloadable files for '{rom_name}' (id {rom_id}). \
              It looks unscanned/missing on the server - try a rescan in RomM."
         ),
-        Error::Http { status, .. } => format!("RomM returned HTTP {status}."),
+        Error::Http { status, .. } => format!("RomM returned HTTP {}.", Error::http_status_line(*status)),
         Error::Network(msg) => format!("Could not reach RomM: {msg}"),
         Error::Config(msg) => msg.clone(),
         other => other.to_string(),
     }
-}
-
-fn base_name(name: &str) -> &str {
-    name.rsplit('/').next().unwrap_or(name)
 }
 
 /// Multi-file/disc bundle (subfolder + .m3u) or single flat rom, given the first payload bytes.
@@ -167,7 +174,7 @@ fn download_and_finalize(
     part: &Path,
 ) -> Result<PathBuf> {
     let DownloadOptions { roms_root, cache, is_multi_file, mut on_progress, cancel, rate_limit_kbps, .. } = opts;
-    let mut limiter = RateLimiter::new(Box::new(move || rate_limit_kbps));
+    let mut limiter = RateLimiter::new(Box::new(move || rate_limit_kbps()));
 
     let mut stream = client.stream_rom_content(rom.id, &rom.fs_name)?;
     let mut out = fs::File::create(part).map_err(|e| Error::io(part, e))?;

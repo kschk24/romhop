@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::library::{candidate_basenames, norm};
 
 /// JSON schema identical to Python: list of `{rom_id, system, game_name, candidate_basenames: [sorted...]}`, indent 2.
@@ -85,10 +86,6 @@ impl MappingCache {
 
     /// Atomic: write tmp file in the same dir, then rename (TASK-059). Creates parent dirs.
     pub fn save(&self) -> Result<()> {
-        let parent = self.path.parent().filter(|p| !p.as_os_str().is_empty());
-        if let Some(parent) = parent {
-            std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
-        }
         let disk: Vec<DiskEntry> = self
             .entries
             .iter()
@@ -99,13 +96,7 @@ impl MappingCache {
                 candidate_basenames: e.candidate_basenames.clone(),
             })
             .collect();
-        let text = serde_json::to_string_pretty(&disk)?;
-
-        let mut tmp_name = self.path.file_name().unwrap_or_default().to_os_string();
-        tmp_name.push(".tmp");
-        let tmp = self.path.with_file_name(tmp_name);
-        std::fs::write(&tmp, text).map_err(|e| Error::io(&tmp, e))?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| Error::io(&self.path, e))
+        write_atomic(&self.path, to_json_ascii_pretty(&disk)?.as_bytes())
     }
 }
 

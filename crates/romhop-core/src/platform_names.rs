@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
+use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::model::Rom;
 
 /// Persisted `platform_names.json`: RomM slug -> display name (plain JSON object).
@@ -46,15 +47,7 @@ impl PlatformNames {
 
     /// Atomic write: JSON to `<path>.tmp`, then rename over `path`.
     pub fn save(&self) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
-        }
-        let mut tmp = self.path.clone().into_os_string();
-        tmp.push(".tmp");
-        let tmp = PathBuf::from(tmp);
-        let text = serde_json::to_string_pretty(&self.names)?;
-        std::fs::write(&tmp, text).map_err(|e| Error::io(&tmp, e))?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| Error::io(&self.path, e))
+        write_atomic(&self.path, to_json_ascii_pretty(&self.names)?.as_bytes())
     }
 }
 

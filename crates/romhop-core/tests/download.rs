@@ -60,7 +60,7 @@ fn run<'a>(
             is_multi_file: None,
             on_progress,
             cancel,
-            rate_limit_kbps: 0,
+            rate_limit_kbps: romhop_core::download::fixed_limit(0),
         },
     )
 }
@@ -207,4 +207,33 @@ fn rate_limiter_unlimited_sleeps_when_ahead_not_when_under_and_follows_live_cap(
     *cap.lock().unwrap() = 100;
     rl.tick(1_000_000 + 200 * 1024);
     assert!((total(&slept) - 2.0).abs() < 0.05);
+}
+
+#[test]
+fn friendly_errors_include_reason_phrase() {
+    let http = |status| Error::Http { status, body: String::new() };
+    assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
+    assert!(friendly_download_error("X", 1, &http(500)).contains("HTTP 500 Internal Server Error."));
+    assert!(friendly_download_error("X", 1, &http(403)).contains("(403 Forbidden)"));
+}
+
+#[test]
+fn rate_limit_is_re_read_during_download() {
+    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    let calls = Arc::new(AtomicU64::new(0));
+    let c = calls.clone();
+    let source: romhop_core::download::RateLimitSource = Arc::new(move || c.fetch_add(1, Ordering::SeqCst) * 0);
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    let r = rom(1, "gba", "A.gba", "A", false);
+    let payload = vec![1u8; 200_000]; // > 3 chunks
+    let client = RommClient::new(&serve(payload), "tok");
+    let ov = Overrides::new();
+    download_rom(
+        &r,
+        &client,
+        DownloadOptions { roms_root: dir.path(), cache: &mut cache, overrides: &ov, is_multi_file: None, on_progress: None, cancel: None, rate_limit_kbps: source },
+    )
+    .unwrap();
+    assert!(calls.load(Ordering::SeqCst) >= 3, "limit consulted once per chunk");
 }

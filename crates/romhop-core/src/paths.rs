@@ -1,7 +1,7 @@
 //! platformdirs-compatible locations (spec §3). appname `romhop`, appauthor = appname, roaming=false.
 //! Linux: `$XDG_CONFIG_HOME|~/.config/romhop`, `$XDG_DATA_HOME|~/.local/share/romhop`.
 //! Windows: `%LOCALAPPDATA%\romhop\romhop` for BOTH config and data (NOT `%APPDATA%`).
-//! macOS: `~/Library/Application Support/romhop` for both.
+//! macOS is a non-goal: it gets the Linux (XDG) rules.
 //!
 //! Resolution is split into a pure part (`*_for`, takes an explicit `Os` and `Env`)
 //! so every platform's rules can be tested on every host.
@@ -15,7 +15,6 @@ const APP: &str = "romhop";
 pub enum Os {
     Linux,
     Windows,
-    MacOs,
 }
 
 impl Os {
@@ -23,8 +22,6 @@ impl Os {
     pub fn current() -> Os {
         if cfg!(windows) {
             Os::Windows
-        } else if cfg!(target_os = "macos") {
-            Os::MacOs
         } else {
             Os::Linux
         }
@@ -88,7 +85,6 @@ fn dir_for(os: Os, kind: Kind, env: &Env) -> PathBuf {
             // appauthor defaults to appname, so the path doubles the name.
             base.join(APP).join(APP)
         }
-        Os::MacOs => env.home.join("Library").join("Application Support").join(APP),
     }
 }
 

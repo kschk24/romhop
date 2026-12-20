@@ -8,6 +8,7 @@ pub mod cmd_config;
 pub mod cmd_download;
 pub mod cmd_login;
 pub mod cmd_scan;
+pub mod http_error;
 
 /// Where the CLI reads/writes state. Tests point these at temp dirs.
 #[derive(Debug, Clone)]

@@ -49,3 +49,11 @@ fn write_failure_surfaces_as_keyring_error() {
         }
     }
 }
+
+/// Touches the real OS keyring (Secret Service / Credential Manager): run with `cargo test -- --ignored`.
+#[test]
+#[ignore = "needs a real, unlocked OS keyring"]
+fn real_keyring_round_trip() {
+    romhop_core::token::set_token("romhop-test-token").unwrap();
+    assert_eq!(romhop_core::token::get_token().as_deref(), Some("romhop-test-token"));
+}

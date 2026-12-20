@@ -76,3 +76,24 @@ fn unreachable_romm_is_error_and_writes_no_cache() {
     assert!(run_scan(&client, &mut cache, &mut names, &settings).is_err());
     assert!(!cache_path.exists());
 }
+
+#[test]
+fn preview_leaves_cache_untouched_until_apply() {
+    use romhop_core::scan::{apply_scan, preview_scan};
+    let dir = tempfile::tempdir().unwrap();
+    let roms_root = dir.path().join("roms");
+    write(&roms_root.join("genesis").join("Sonic.md"), "data");
+    let mut settings = default_settings();
+    settings.roms_root = roms_root;
+    let client = RommClient::new(&fake_romm(ROMS_JSON), "");
+    let cache_path = dir.path().join("mapping.json");
+    let mut cache = MappingCache::load(&cache_path).unwrap();
+    let mut names = PlatformNames::load(dir.path().join("n.json")).unwrap();
+
+    let result = preview_scan(&client, &mut names, &settings).unwrap();
+    assert_eq!(result.matched.len(), 1);
+    assert!(!cache_path.exists());
+
+    apply_scan(&mut cache, &settings, &result).unwrap();
+    assert_eq!(MappingCache::load(&cache_path).unwrap().entries().len(), 1);
+}

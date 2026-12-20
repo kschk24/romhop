@@ -47,14 +47,6 @@ fn windows_without_or_empty_localappdata_falls_back_to_home() {
 }
 
 #[test]
-fn macos_uses_application_support_for_both() {
-    let e = env("/Users/u");
-    let want = PathBuf::from("/Users/u/Library/Application Support/romhop");
-    assert_eq!(paths::config_dir_for(Os::MacOs, &e), want);
-    assert_eq!(paths::data_dir_for(Os::MacOs, &e), want);
-}
-
-#[test]
 fn settings_path_is_under_config_dir_and_honours_xdg() {
     assert_eq!(
         paths::settings_path_for(Os::Linux, &env("/h/u")),

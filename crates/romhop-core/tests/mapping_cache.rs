@@ -97,3 +97,16 @@ fn save_creates_parent_dirs_and_leaves_no_tmp_file() {
     assert!(path.exists());
     assert!(!dir.path().join("nested").join("cache.json.tmp").exists());
 }
+
+#[test]
+fn save_escapes_non_ascii_like_python_and_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.json");
+    let mut cache = MappingCache::load(&path).unwrap();
+    cache.add(entry(1, "gba", "Pokémon", &["Pokémon"]));
+    cache.save().unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.is_ascii(), "{text}");
+    assert!(text.contains("Pok\\u00e9mon"));
+    assert_eq!(MappingCache::load(&path).unwrap().entries()[0].game_name, "Pokémon");
+}

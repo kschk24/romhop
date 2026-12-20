@@ -84,7 +84,7 @@ impl RommClient {
     }
 
     /// GET with query pairs and the bearer header. Any 4xx/5xx -> `Error::Http`.
-    fn send_get(&self, path: &str, query: &[(&str, &str)]) -> Result<ureq::http::Response<ureq::Body>> {
+    pub(crate) fn send_get(&self, path: &str, query: &[(&str, &str)]) -> Result<ureq::http::Response<ureq::Body>> {
         let mut req = self.agent.get(&self.url(path));
         for (key, value) in query {
             req = req.query(*key, *value);

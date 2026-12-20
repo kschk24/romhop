@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use crate::fsutil::base_name;
 use crate::library::{candidate_basenames, norm};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
@@ -44,11 +45,6 @@ fn stem(name: &str) -> &str {
         Some(i) if i > 0 && i + 1 < name.len() => &name[..i],
         _ => name,
     }
-}
-
-/// Last path component; cue/m3u files written on Windows may use backslashes.
-fn base_name(s: &str) -> &str {
-    s.rsplit(['/', '\\']).next().unwrap_or(s)
 }
 
 fn read_lossy(path: &Path) -> Option<String> {
