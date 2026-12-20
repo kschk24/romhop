@@ -7,7 +7,10 @@ use clap::{Parser, Subcommand};
 pub mod cmd_config;
 pub mod cmd_download;
 pub mod cmd_login;
+pub mod cmd_pull;
 pub mod cmd_scan;
+pub mod cmd_sync;
+pub mod cmd_upload;
 pub mod http_error;
 
 /// Where the CLI reads/writes state. Tests point these at temp dirs.
@@ -41,6 +44,9 @@ pub enum Command {
     Login(cmd_login::LoginArgs),
     Download(cmd_download::DownloadArgs),
     Scan(cmd_scan::ScanArgs),
+    Sync(cmd_sync::SyncArgs),
+    Pull(cmd_pull::PullArgs),
+    Upload(cmd_upload::UploadArgs),
     #[command(subcommand)]
     Config(cmd_config::ConfigCmd),
 }
@@ -51,6 +57,9 @@ pub fn run(cli: Cli, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> any
         Command::Login(a) => cmd_login::run(a, ctx, out, err),
         Command::Download(a) => cmd_download::run(a, ctx, out, err),
         Command::Scan(a) => cmd_scan::run(a, ctx, out, err),
+        Command::Sync(a) => cmd_sync::run(a, ctx, out, err),
+        Command::Pull(a) => cmd_pull::run(a, ctx, out, err),
+        Command::Upload(a) => cmd_upload::run(a, ctx, out, err),
         Command::Config(c) => cmd_config::run(c, ctx, out, err),
     }
 }

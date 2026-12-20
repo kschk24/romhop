@@ -21,6 +21,18 @@ pub enum Error {
     /// Operation aborted through a `CancelToken`.
     #[error("cancelled")]
     Cancelled,
+    /// RomM already holds this rom file on the platform (`/api/roms/upload/start` 400 "already exists"). Payload = file name.
+    #[error("already exists on RomM: {0}")]
+    AlreadyExists(String),
+    /// RomM answered 403: the API token lacks `scope` (e.g. `roms.write`, `platforms.write`).
+    #[error("token lacks scope {scope}")]
+    InsufficientScope { scope: String },
+    /// Socket.IO endpoint unreachable. Caller falls back to hand-off (seed a basic cache entry).
+    #[error("scan connect failed: {0}")]
+    ScanConnect(String),
+    /// Scan ran but failed (`scan:done_ko`) or timed out.
+    #[error("scan failed: {0}")]
+    Scan(String),
     #[error("keyring: {0}")]
     Keyring(String),
 }
