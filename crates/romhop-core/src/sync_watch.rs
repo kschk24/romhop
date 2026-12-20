@@ -1,12 +1,21 @@
 //! Port of `sync.watch_and_push` on the `notify` crate, plus the startup reconciliation pass (TASK-060).
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+use notify::{RecursiveMode, Watcher};
 
 use crate::cancel::CancelToken;
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::mapping_cache::{MappingCache, RomEntry};
 use crate::model::Overrides;
 use crate::romm_client::RommClient;
+use crate::sync::{Seen, is_watched_file, push_save_file};
+
+/// How often the watch loop wakes up to check `cancel` and flush debounced paths.
+const TICK: Duration = Duration::from_millis(200);
 
 /// Something worth telling the user while watching.
 #[derive(Debug, Clone)]
@@ -34,17 +43,159 @@ pub struct WatchOptions {
 /// 2. Watch with debounce; push each changed regular file; persist digests after each push; poll `cancel` often enough to stop within ~1 s.
 /// Per-file upload errors become `SyncEvent::Failed`, they do not end the watch.
 pub fn watch_and_push(
-    _dirs: &[PathBuf],
-    _cache: &MappingCache,
-    _client: &RommClient,
-    _opts: &WatchOptions,
-    _cancel: &CancelToken,
-    _on_event: &mut dyn FnMut(SyncEvent),
+    dirs: &[PathBuf],
+    cache: &MappingCache,
+    client: &RommClient,
+    opts: &WatchOptions,
+    cancel: &CancelToken,
+    on_event: &mut dyn FnMut(SyncEvent),
 ) -> Result<()> {
-    todo!("sync-watch: watch_and_push")
+    let existing: Vec<&PathBuf> = dirs.iter().filter(|d| d.is_dir()).collect();
+    if existing.is_empty() || cancel.is_cancelled() {
+        return Ok(());
+    }
+
+    // Start the watcher before reconciling: a change that lands during the walk is queued, not lost.
+    // Digests make a duplicate push a no-op.
+    let (tx, rx) = mpsc::channel();
+    let mut watcher = notify::recommended_watcher(move |event| {
+        let _ = tx.send(event);
+    })
+    .map_err(|e| Error::Config(format!("file watcher: {e}")))?;
+    for dir in &existing {
+        watcher
+            .watch(dir, RecursiveMode::Recursive)
+            .map_err(|e| Error::Config(format!("cannot watch {}: {e}", dir.display())))?;
+    }
+
+    let mut seen = match &opts.state_path {
+        Some(path) => load_seen(path),
+        None => Seen::new(),
+    };
+
+    if opts.state_path.is_some() {
+        let mut files = Vec::new();
+        for dir in &existing {
+            collect_watched_files(dir, &mut files);
+        }
+        files.sort();
+        for path in files {
+            if cancel.is_cancelled() {
+                return Ok(());
+            }
+            push_one(&path, cache, client, opts, &mut seen, on_event);
+        }
+    }
+
+    // Debounce: a path is pushed once no event for it arrived for `opts.debounce`.
+    let mut pending: HashMap<PathBuf, Instant> = HashMap::new();
+    loop {
+        if cancel.is_cancelled() {
+            return Ok(());
+        }
+        match rx.recv_timeout(TICK) {
+            Ok(Ok(event)) => {
+                let now = Instant::now();
+                for path in event.paths {
+                    pending.insert(path, now);
+                }
+            }
+            // A watcher backend error is not fatal: the next event or the next reconcile still catches up.
+            Ok(Err(_)) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+        let now = Instant::now();
+        let due: Vec<PathBuf> = pending
+            .iter()
+            .filter(|(_, last)| now.duration_since(**last) >= opts.debounce)
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in due {
+            pending.remove(&path);
+            if cancel.is_cancelled() {
+                return Ok(());
+            }
+            if path.is_file() {
+                push_one(&path, cache, client, opts, &mut seen, on_event);
+            }
+        }
+    }
+}
+
+/// Push one file, report the outcome, persist digests after a successful upload.
+fn push_one(
+    path: &Path,
+    cache: &MappingCache,
+    client: &RommClient,
+    opts: &WatchOptions,
+    seen: &mut Seen,
+    on_event: &mut dyn FnMut(SyncEvent),
+) {
+    let result = {
+        let mut ambiguous = |p: &Path, candidates: &[RomEntry]| {
+            on_event(SyncEvent::Ambiguous {
+                path: p.to_path_buf(),
+                candidates: candidates.iter().map(clone_entry).collect(),
+            });
+        };
+        push_save_file(
+            path,
+            cache,
+            client,
+            seen,
+            &opts.core_overrides,
+            Some(&mut ambiguous as &mut dyn FnMut(&Path, &[RomEntry])),
+        )
+    };
+    match result {
+        Ok(true) => {
+            let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            on_event(SyncEvent::Pushed { file_name });
+            if let Some(state_path) = &opts.state_path {
+                if let Err(e) = save_seen(state_path, seen) {
+                    on_event(SyncEvent::Failed { path: state_path.clone(), message: e.to_string() });
+                }
+            }
+        }
+        Ok(false) => {}
+        Err(e) => on_event(SyncEvent::Failed { path: path.to_path_buf(), message: e.to_string() }),
+    }
+}
+
+/// Every regular file under `dir` (recursive) whose name is a watched save or savestate.
+fn collect_watched_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_watched_files(&path, out);
+        } else if path.is_file() && is_watched_file(&entry.file_name().to_string_lossy()) {
+            out.push(path);
+        }
+    }
+}
+
+/// `RomEntry` has no `Clone`; copy it field by field for the event payload.
+fn clone_entry(entry: &RomEntry) -> RomEntry {
+    RomEntry {
+        rom_id: entry.rom_id,
+        system: entry.system.clone(),
+        game_name: entry.game_name.clone(),
+        candidate_basenames: entry.candidate_basenames.clone(),
+    }
 }
 
 /// Persisted digests, missing/corrupt file -> empty.
-pub fn load_seen(_path: &Path) -> crate::sync::Seen {
-    todo!("sync-watch: load_seen")
+pub fn load_seen(path: &Path) -> Seen {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Seen>(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Write digests as sorted, Python-compatible JSON (atomic). Read back by `load_seen`.
+pub fn save_seen(path: &Path, seen: &Seen) -> Result<()> {
+    let sorted: BTreeMap<&String, &String> = seen.iter().collect();
+    let text = to_json_ascii_pretty(&sorted)?;
+    write_atomic(path, text.as_bytes())
 }
