@@ -32,13 +32,12 @@ fn roms_root_unset_exits_1_with_hint() {
 }
 
 #[test]
-fn upload_unmatched_flag_prints_notice_and_still_checks_setup() {
+fn upload_unmatched_flag_still_checks_setup() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx_in(dir.path());
     let (code, _out, err) = run_args(&["romhop", "scan", "--upload-unmatched"], &ctx);
     assert_eq!(code, 1);
-    assert!(err.starts_with("upload not available yet\n"), "{err:?}");
-    assert!(err.contains("ROMs folder not set"), "{err:?}");
+    assert_eq!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n");
 }
 
 #[test]

@@ -1539,6 +1539,7 @@ dependencies = [
  "anyhow",
  "clap",
  "romhop-core",
+ "serde_json",
  "tempfile",
  "tiny_http",
 ]

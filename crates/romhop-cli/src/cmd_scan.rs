@@ -1,4 +1,4 @@
-use std::io::{BufRead, Write};
+use std::io::{BufRead, IsTerminal, Write};
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
@@ -10,6 +10,7 @@ use romhop_core::romm_client::RommClient;
 use romhop_core::scan::{apply_scan, preview_scan, run_scan};
 use romhop_core::token;
 
+use crate::cmd_upload::{session_for, upload_unmatched};
 use crate::{http_error, Ctx};
 
 #[derive(Args, Debug)]
@@ -17,16 +18,14 @@ pub struct ScanArgs {
     /// Skip confirmation prompts.
     #[arg(long, short = 'y')]
     pub yes: bool,
-    /// Accepted for CLI parity; upload is a later phase: print "upload not available yet" when given.
+    /// After scanning, upload all resolvable unmatched local games to RomM.
     #[arg(long)]
     pub upload_unmatched: bool,
 }
 
-/// Port of cli.scan / `_run_scan` without the upload part and without upload_session recovery.
+/// Port of cli.scan / `_run_scan` plus the upload step: recover the upload session, scan, then upload unmatched games
+/// (flag, or a prompt on a terminal without `--yes`).
 pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
-    if args.upload_unmatched {
-        writeln!(err, "upload not available yet")?;
-    }
     let settings = config::load_settings(&ctx.settings_path);
     if !config::roms_root_configured(&settings) {
         writeln!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)")?;
@@ -36,11 +35,33 @@ pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
         writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
         return Ok(1);
     };
-    match scan(&args, &client, &settings, ctx, out) {
-        Ok(()) => Ok(0),
-        Err(ScanFailure::Core(e)) => report_error(e, err),
-        Err(ScanFailure::Cli(e)) => Err(e),
+    let session = session_for(ctx);
+    let info = match session.recover(&client) {
+        Ok(info) => info,
+        Err(e) => return report_error(e, err),
+    };
+    if info.was_dirty {
+        writeln!(out, "Note: previous upload was interrupted — re-run scan to continue.")?;
     }
+    let result = match scan(&args, &client, &settings, ctx, out) {
+        Ok(result) => result,
+        Err(ScanFailure::Core(e)) => return report_error(e, err),
+        Err(ScanFailure::Cli(e)) => return Err(e),
+    };
+    if result.unmatched.is_empty() {
+        return Ok(0);
+    }
+    if args.upload_unmatched {
+        return upload_unmatched(&result.unmatched, &settings, &client, ctx, &session, args.yes, 0, out, err);
+    }
+    // Without the flag, only offer the upload on a terminal; `--yes` never uploads silently.
+    if !args.yes && std::io::stdin().is_terminal() {
+        let question = format!("Upload {} unmatched game(s) to RomM now?", result.unmatched.len());
+        if confirm(&question, false, out)? {
+            return upload_unmatched(&result.unmatched, &settings, &client, ctx, &session, false, 0, out, err);
+        }
+    }
+    Ok(0)
 }
 
 enum ScanFailure {
@@ -61,13 +82,14 @@ impl From<std::io::Error> for ScanFailure {
 }
 
 /// `--yes` runs the core `run_scan` (write without asking). Otherwise preview, ask, then seed.
+/// Returns the match result in every non-error case, so the caller can upload the unmatched games even after an abort.
 fn scan(
     args: &ScanArgs,
     client: &RommClient,
     settings: &Settings,
     ctx: &Ctx,
     out: &mut dyn Write,
-) -> Result<(), ScanFailure> {
+) -> Result<MatchResult, ScanFailure> {
     let mut cache = MappingCache::load(&ctx.mapping_cache_path)?;
     let mut names = PlatformNames::load(ctx.platform_names_path.clone())?;
 
@@ -77,26 +99,26 @@ fn scan(
         if !result.matched.is_empty() {
             writeln!(out, "Wrote {} mappings to {}", result.matched.len(), ctx.mapping_cache_path.display())?;
         }
-        return Ok(());
+        return Ok(result);
     }
 
     let result = preview_scan(client, &mut names, settings)?;
     write_report(&result, out)?;
     if result.matched.is_empty() {
         writeln!(out, "Nothing to map.")?;
-        return Ok(());
+        return Ok(result);
     }
-    if !confirm(&format!("Write {} mappings?", result.matched.len()), out)? {
+    if !confirm(&format!("Write {} mappings?", result.matched.len()), false, out)? {
         writeln!(out, "Aborted; cache unchanged.")?;
-        return Ok(());
+        return Ok(result);
     }
     apply_scan(&mut cache, settings, &result)?;
     writeln!(out, "Wrote {} mappings to {}", result.matched.len(), ctx.mapping_cache_path.display())?;
-    Ok(())
+    Ok(result)
 }
 
 /// Client from settings + keyring token. Checks the URL first so an unconfigured setup never touches the keyring.
-fn client_for(settings: &Settings) -> Option<RommClient> {
+pub(crate) fn client_for(settings: &Settings) -> Option<RommClient> {
     if settings.romm_url.is_empty() {
         return None;
     }
@@ -128,17 +150,24 @@ pub fn write_report(result: &MatchResult, out: &mut dyn Write) -> std::io::Resul
     Ok(())
 }
 
-/// Default-No prompt. EOF on stdin counts as no.
-fn confirm(question: &str, out: &mut dyn Write) -> std::io::Result<bool> {
-    write!(out, "{question} [y/N]: ")?;
+/// Yes/no prompt with a default for a bare Enter. EOF on stdin counts as no.
+pub(crate) fn confirm(question: &str, default: bool, out: &mut dyn Write) -> std::io::Result<bool> {
+    let hint = if default { "Y/n" } else { "y/N" };
+    write!(out, "{question} [{hint}]: ")?;
     out.flush()?;
     let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line)?;
-    Ok(matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes"))
+    if std::io::stdin().lock().read_line(&mut line)? == 0 {
+        return Ok(false);
+    }
+    Ok(match line.trim().to_ascii_lowercase().as_str() {
+        "" => default,
+        "y" | "yes" => true,
+        _ => false,
+    })
 }
 
 /// HTTP and network failures become a one-line message and exit 1, like Python `_exit_http`.
-fn report_error(e: Error, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub(crate) fn report_error(e: Error, err: &mut dyn Write) -> anyhow::Result<i32> {
     let Some(msg) = http_error::describe(&e) else { return Err(e.into()) };
     writeln!(err, "{msg}")?;
     Ok(1)
