@@ -35,7 +35,10 @@ fn fake_romm() -> (String, Arc<Mutex<Store>>) {
             let url = req.url().to_string();
             let method = req.method().to_string();
             let mut body = Vec::new();
-            req.as_reader().read_to_end(&mut body).unwrap();
+            // GET (incl. the websocket Upgrade) has no body; reading would block forever.
+            if method != "GET" {
+                req.as_reader().read_to_end(&mut body).unwrap();
+            }
             let mut st = shared.lock().unwrap();
             let json = |s: &str| tiny_http::Response::from_string(s.to_string());
             let _ = match (method.as_str(), url.as_str()) {
