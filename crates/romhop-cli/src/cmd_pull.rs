@@ -26,7 +26,12 @@ pub struct PullArgs {
 }
 
 /// Port of cli.pull: name-or-all check (exit 2), login check (exit 1), then `pull_entries` with a stdin prompt for conflicts.
-pub fn run(args: PullArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    args: PullArgs,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     if args.name.is_none() && !args.all {
         writeln!(err, "Name a game or pass --all.")?;
         return Ok(2);
@@ -35,7 +40,10 @@ pub fn run(args: PullArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
     let client = match token::get_token() {
         Some(t) if !settings.romm_url.is_empty() => RommClient::new(&settings.romm_url, &t),
         _ => {
-            writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+            writeln!(
+                err,
+                "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
+            )?;
             return Ok(1);
         }
     };
@@ -78,26 +86,32 @@ pub fn pull_entries(
     let err_cell = RefCell::new(err);
     let mut opts = PullOptions {
         take_remote: args.remote,
-        on_conflict: Some(Box::new(|item: &PullItem, _path: &Path, mtime: SystemTime| {
-            let mut o = out_cell.borrow_mut();
-            let _ = writeln!(
-                o,
-                "{}: local {} vs RomM {}",
-                item.file_name,
-                format_utc_minute(mtime),
-                item.remote_updated.as_deref().unwrap_or("None")
-            );
-            let _ = write!(o, "Take RomM's version? (n = keep local) [y/N]: ");
-            let _ = o.flush();
-            drop(o);
-            ask_take_remote()
-        })),
+        on_conflict: Some(Box::new(
+            |item: &PullItem, _path: &Path, mtime: SystemTime| {
+                let mut o = out_cell.borrow_mut();
+                let _ = writeln!(
+                    o,
+                    "{}: local {} vs RomM {}",
+                    item.file_name,
+                    format_utc_minute(mtime),
+                    item.remote_updated.as_deref().unwrap_or("None")
+                );
+                let _ = write!(o, "Take RomM's version? (n = keep local) [y/N]: ");
+                let _ = o.flush();
+                drop(o);
+                ask_take_remote()
+            },
+        )),
         on_written: Some(Box::new(|p: &Path| {
             let name = p.file_name().unwrap_or_default().to_string_lossy();
             let _ = writeln!(out_cell.borrow_mut(), "Pulled {name}");
         })),
         on_error: Some(Box::new(|p: &Path, e: &std::io::Error| {
-            let _ = writeln!(err_cell.borrow_mut(), "Could not write {}: {e}", p.display());
+            let _ = writeln!(
+                err_cell.borrow_mut(),
+                "Could not write {}: {e}",
+                p.display()
+            );
         })),
     };
     let result = pull_games(client, &targets, settings, &mut opts);
@@ -108,7 +122,9 @@ pub fn pull_entries(
     let summary = match result {
         Ok(summary) => summary,
         Err(e) => {
-            let Some(msg) = http_error::describe(&e) else { return Err(e.into()) };
+            let Some(msg) = http_error::describe(&e) else {
+                return Err(e.into());
+            };
             writeln!(err, "{msg}")?;
             return Ok(1);
         }
@@ -129,7 +145,11 @@ pub fn pull_entries(
 
 /// Pick cached entries by game name: exact (case-insensitive) preferred, else unique substring.
 /// Ambiguous -> lists the candidates, `Err(2)`. (No interactive picker yet; the Python InquirerPy path is not ported.)
-fn select_entries(name: &str, entries: &[RomEntry], err: &mut dyn Write) -> anyhow::Result<Result<Vec<RomEntry>, i32>> {
+fn select_entries(
+    name: &str,
+    entries: &[RomEntry],
+    err: &mut dyn Write,
+) -> anyhow::Result<Result<Vec<RomEntry>, i32>> {
     let needle = name.to_lowercase();
     let matches: Vec<RomEntry> = entries
         .iter()
@@ -151,7 +171,11 @@ fn select_entries(name: &str, entries: &[RomEntry], err: &mut dyn Write) -> anyh
     if matches.len() == 1 {
         return Ok(Ok(matches));
     }
-    writeln!(err, "{} cached games match '{name}'. Be more specific:", matches.len())?;
+    writeln!(
+        err,
+        "{} cached games match '{name}'. Be more specific:",
+        matches.len()
+    )?;
     for e in &matches {
         writeln!(err, "  {}", e.game_name)?;
     }
@@ -169,7 +193,10 @@ fn read_yes() -> bool {
 
 /// `YYYY-MM-DD HH:MM` in UTC. Python prints local time; the workspace has no time-zone crate, so this differs by the local offset.
 fn format_utc_minute(t: SystemTime) -> String {
-    let secs = t.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs = t
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     // Civil date from day count (Howard Hinnant's algorithm).
@@ -182,5 +209,9 @@ fn format_utc_minute(t: SystemTime) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, rem % 3600 / 60)
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+        rem / 3600,
+        rem % 3600 / 60
+    )
 }

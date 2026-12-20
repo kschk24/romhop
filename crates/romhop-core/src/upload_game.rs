@@ -34,6 +34,7 @@ pub struct UploadEvent {
     pub message: String,
 }
 
+#[allow(clippy::type_complexity)] // callback fields, see pull::PullOptions
 pub struct UploadOptions<'a> {
     /// Zero = skip the scan and use the fallback path.
     pub scan_timeout: Duration,

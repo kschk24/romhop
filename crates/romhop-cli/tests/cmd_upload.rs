@@ -1,5 +1,5 @@
 use clap::Parser;
-use romhop_cli::cmd_upload::{upload_with_client, UploadArgs};
+use romhop_cli::cmd_upload::{UploadArgs, upload_with_client};
 use romhop_cli::{Cli, Ctx};
 use romhop_core::config::{self, default_settings};
 use romhop_core::romm_client::RommClient;
@@ -17,7 +17,11 @@ fn run_args(args: &[&str], ctx: &Ctx) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = romhop_cli::run(cli, ctx, &mut out, &mut err).expect("run");
-    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
 }
 
 /// Local fake RomM: `/api/roms?...` lists no roms, so every local game is unmatched.
@@ -28,7 +32,10 @@ fn fake_romm_without_roms() -> String {
         for req in server.incoming_requests() {
             let url = req.url().to_string();
             let (body, status) = if url.starts_with("/api/roms?") {
-                (r#"{"items":[],"total":0,"limit":500,"offset":0}"#.to_string(), 200)
+                (
+                    r#"{"items":[],"total":0,"limit":500,"offset":0}"#.to_string(),
+                    200,
+                )
             } else {
                 (String::new(), 404)
             };
@@ -45,7 +52,10 @@ fn roms_root_unset_exits_1_with_hint() {
     let (code, out, err) = run_args(&["romhop", "upload"], &ctx);
     assert_eq!(code, 1);
     assert_eq!(out, "");
-    assert_eq!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n");
+    assert_eq!(
+        err,
+        "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n"
+    );
 }
 
 #[test]
@@ -61,7 +71,10 @@ fn missing_romm_url_exits_1_not_logged_in() {
     let (code, out, err) = run_args(&["romhop", "upload", "-y"], &ctx);
     assert_eq!(code, 1);
     assert_eq!(out, "");
-    assert_eq!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>\n");
+    assert_eq!(
+        err,
+        "Not logged in. Run: romhop login --url <url> --token <rmm_...>\n"
+    );
 }
 
 #[test]
@@ -80,7 +93,11 @@ fn filters_that_match_no_unmatched_game_report_none_found() {
     let call = |args: UploadArgs| {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = upload_with_client(args, &settings, &client, &ctx, &mut out, &mut err).unwrap();
-        (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+        (
+            code,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
     };
     let args = |name: &[&str], platform: &[&str]| UploadArgs {
         name: name.iter().map(|s| s.to_string()).collect(),

@@ -363,14 +363,13 @@ fn parse_ini(text: &str) -> Option<Ini> {
             continue;
         }
         let indented = raw.starts_with(char::is_whitespace);
-        if indented {
-            if let Some(sec) = &section {
-                if let Some((_, v)) = ini.get_mut(sec).and_then(|o| o.last_mut()) {
-                    v.push('\n');
-                    v.push_str(trimmed);
-                    continue;
-                }
-            }
+        if indented
+            && let Some(sec) = &section
+            && let Some((_, v)) = ini.get_mut(sec).and_then(|o| o.last_mut())
+        {
+            v.push('\n');
+            v.push_str(trimmed);
+            continue;
         }
         if trimmed.starts_with('[') && trimmed.ends_with(']') && trimmed.len() > 2 {
             let name = trimmed[1..trimmed.len() - 1].to_string();
@@ -477,7 +476,7 @@ pub fn load_settings(path: &Path) -> Settings {
 
 pub fn roms_root_configured(settings: &Settings) -> bool {
     let s = settings.roms_root.to_string_lossy();
-    s != "" && s != "."
+    !s.is_empty() && s != "."
 }
 
 fn expanduser(p: &Path) -> PathBuf {

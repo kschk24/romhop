@@ -18,7 +18,11 @@ fn run_args(args: &[&str], ctx: &Ctx) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = romhop_cli::run(cli, ctx, &mut out, &mut err).expect("run");
-    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
 }
 
 #[test]
@@ -28,7 +32,10 @@ fn roms_root_unset_exits_1_with_hint() {
     let (code, out, err) = run_args(&["romhop", "scan"], &ctx);
     assert_eq!(code, 1);
     assert_eq!(out, "");
-    assert_eq!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n");
+    assert_eq!(
+        err,
+        "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n"
+    );
 }
 
 #[test]
@@ -37,7 +44,10 @@ fn upload_unmatched_flag_still_checks_setup() {
     let ctx = ctx_in(dir.path());
     let (code, _out, err) = run_args(&["romhop", "scan", "--upload-unmatched"], &ctx);
     assert_eq!(code, 1);
-    assert_eq!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n");
+    assert_eq!(
+        err,
+        "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n"
+    );
 }
 
 #[test]
@@ -70,7 +80,11 @@ fn report_empty_result_prints_summary_only() {
 
 #[test]
 fn report_lists_unmatched_and_collisions() {
-    let rom = |id| Rom { id, fs_name_no_ext: "x".into(), ..Default::default() };
+    let rom = |id| Rom {
+        id,
+        fs_name_no_ext: "x".into(),
+        ..Default::default()
+    };
     let result = MatchResult {
         matched: vec![(
             LocalGame {
@@ -87,7 +101,10 @@ fn report_lists_unmatched_and_collisions() {
             file_names: vec!["Sonic (USA).md".into()],
             match_key: "sonic (usa).md".into(),
         }],
-        collisions: vec![Collision { basename: "game".into(), rom_ids: vec![1, 2] }],
+        collisions: vec![Collision {
+            basename: "game".into(),
+            rom_ids: vec![1, 2],
+        }],
     };
     let mut out = Vec::new();
     write_report(&result, &mut out).unwrap();

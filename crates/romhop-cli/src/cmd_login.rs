@@ -16,7 +16,12 @@ pub struct LoginArgs {
 }
 
 /// Store token first (keyring), then url in settings; print `Saved RomM URL <url> and token.`
-pub fn run(args: LoginArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    args: LoginArgs,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     login_with(args, ctx, token::set_token, out, err)
 }
 

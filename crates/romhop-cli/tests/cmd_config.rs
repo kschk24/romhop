@@ -1,5 +1,5 @@
-use romhop_cli::cmd_config::{run, ConfigCmd};
 use romhop_cli::Ctx;
+use romhop_cli::cmd_config::{ConfigCmd, run};
 use romhop_core::config::{self, Settings};
 
 struct Fixture {
@@ -22,11 +22,18 @@ fn exec(ctx: &Ctx, cmd: ConfigCmd) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = run(cmd, ctx, &mut out, &mut err).unwrap();
-    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
 }
 
 fn set(key: &str, value: &str) -> ConfigCmd {
-    ConfigCmd::Set { key: key.into(), value: value.into() }
+    ConfigCmd::Set {
+        key: key.into(),
+        value: value.into(),
+    }
 }
 
 fn load(ctx: &Ctx) -> Settings {
@@ -106,19 +113,40 @@ fn set_bad_float_exits_2_with_python_message() {
         let (code, out, err) = exec(&f.ctx, set("sync_delay_seconds", bad));
         assert_eq!(code, 2, "value {bad:?}");
         assert_eq!(out, "");
-        assert_eq!(err, format!("sync_delay_seconds must be a number, got {shown}\n"));
+        assert_eq!(
+            err,
+            format!("sync_delay_seconds must be a number, got {shown}\n")
+        );
     }
 }
 
 #[test]
 fn set_platform_adds_then_removes_override() {
     let f = fixture();
-    let (code, out, _) = exec(&f.ctx, ConfigCmd::SetPlatform { slug: "genesis-slug".into(), system: "genesis".into() });
+    let (code, out, _) = exec(
+        &f.ctx,
+        ConfigCmd::SetPlatform {
+            slug: "genesis-slug".into(),
+            system: "genesis".into(),
+        },
+    );
     assert_eq!(code, 0);
     assert_eq!(out, "platform_overrides = {'genesis-slug': 'genesis'}\n");
-    assert_eq!(load(&f.ctx).platform_overrides.get("genesis-slug").map(String::as_str), Some("genesis"));
+    assert_eq!(
+        load(&f.ctx)
+            .platform_overrides
+            .get("genesis-slug")
+            .map(String::as_str),
+        Some("genesis")
+    );
 
-    let (code, out, _) = exec(&f.ctx, ConfigCmd::SetPlatform { slug: "genesis-slug".into(), system: String::new() });
+    let (code, out, _) = exec(
+        &f.ctx,
+        ConfigCmd::SetPlatform {
+            slug: "genesis-slug".into(),
+            system: String::new(),
+        },
+    );
     assert_eq!(code, 0);
     assert_eq!(out, "platform_overrides = {}\n");
     assert!(!load(&f.ctx).platform_overrides.contains_key("genesis-slug"));
@@ -127,12 +155,30 @@ fn set_platform_adds_then_removes_override() {
 #[test]
 fn set_core_adds_then_removes_override() {
     let f = fixture();
-    let (code, out, _) = exec(&f.ctx, ConfigCmd::SetCore { core: "MyCore".into(), system: "n64".into() });
+    let (code, out, _) = exec(
+        &f.ctx,
+        ConfigCmd::SetCore {
+            core: "MyCore".into(),
+            system: "n64".into(),
+        },
+    );
     assert_eq!(code, 0);
     assert_eq!(out, "core_overrides = {'MyCore': 'n64'}\n");
-    assert_eq!(load(&f.ctx).core_overrides.get("MyCore").map(String::as_str), Some("n64"));
+    assert_eq!(
+        load(&f.ctx)
+            .core_overrides
+            .get("MyCore")
+            .map(String::as_str),
+        Some("n64")
+    );
 
-    let (code, _, _) = exec(&f.ctx, ConfigCmd::SetCore { core: "MyCore".into(), system: String::new() });
+    let (code, _, _) = exec(
+        &f.ctx,
+        ConfigCmd::SetCore {
+            core: "MyCore".into(),
+            system: String::new(),
+        },
+    );
     assert_eq!(code, 0);
     assert!(!load(&f.ctx).core_overrides.contains_key("MyCore"));
 }
@@ -140,6 +186,12 @@ fn set_core_adds_then_removes_override() {
 #[test]
 fn override_repr_quotes_values_containing_single_quote() {
     let f = fixture();
-    let (_, out, _) = exec(&f.ctx, ConfigCmd::SetCore { core: "it's".into(), system: "n64".into() });
+    let (_, out, _) = exec(
+        &f.ctx,
+        ConfigCmd::SetCore {
+            core: "it's".into(),
+            system: "n64".into(),
+        },
+    );
     assert_eq!(out, "core_overrides = {\"it's\": 'n64'}\n");
 }

@@ -114,7 +114,7 @@ fn descriptors(sorted: &[&String]) -> Vec<String> {
 /// `.m3u` body: one disc file name per line, natural sort order, as Python `build_m3u`.
 pub fn build_m3u(game_name: &str, file_names: &[String]) -> String {
     let mut sorted: Vec<&String> = file_names.iter().collect();
-    sorted.sort_by(|a, b| natural_key(a).cmp(&natural_key(b)));
+    sorted.sort_by_key(|a| natural_key(a));
     descriptors(&sorted)
         .iter()
         .map(|name| format!("{game_name}/{name}\n"))

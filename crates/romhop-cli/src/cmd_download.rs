@@ -14,7 +14,7 @@ use romhop_core::platform_names::{PlatformNames, display_name};
 use romhop_core::romm_client::RommClient;
 use romhop_core::token;
 
-use crate::{http_error, Ctx};
+use crate::{Ctx, http_error};
 
 #[derive(Args, Debug)]
 pub struct DownloadArgs {
@@ -25,7 +25,12 @@ pub struct DownloadArgs {
 
 /// Port of cli.download: roms_root checks (exit 1), login check (`Not logged in...` exit 1), resolve each term via
 /// `list_roms(Some(term))` (exact > substring, dedupe by id), then `download_rom` each with progress to `out`.
-pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    args: DownloadArgs,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if let Some(code) = check_roms_root(&settings, err)? {
         return Ok(code);
@@ -33,7 +38,10 @@ pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
     let token = match token::get_token() {
         Some(t) if !settings.romm_url.is_empty() => t,
         _ => {
-            writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+            writeln!(
+                err,
+                "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
+            )?;
             return Ok(1);
         }
     };
@@ -44,7 +52,10 @@ pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
 /// roms_root must be set and usable. Returns `Some(1)` after printing the problem.
 pub fn check_roms_root(settings: &Settings, err: &mut dyn Write) -> anyhow::Result<Option<i32>> {
     if !config::roms_root_configured(settings) {
-        writeln!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)")?;
+        writeln!(
+            err,
+            "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
+        )?;
         return Ok(Some(1));
     }
     if let Some(problem) = config::roms_root_problem(&settings.roms_root) {
@@ -104,11 +115,24 @@ pub fn download_names(
 
     for rom in &batch {
         let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
-        let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
+        let locals = index_local_library(
+            &settings.roms_root,
+            &settings.platform_overrides,
+            Some(&system),
+        );
         let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
         if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
-            cache.add(seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names));
-            writeln!(out, "Already local: {} — mapped for save sync (no download).", rom.name)?;
+            cache.add(seed_entry(
+                rom.id,
+                &system,
+                &rom.fs_name_no_ext,
+                &local.file_names,
+            ));
+            writeln!(
+                out,
+                "Already local: {} — mapped for save sync (no download).",
+                rom.name
+            )?;
             n_skipped += 1;
             continue;
         }
@@ -146,7 +170,10 @@ pub fn download_names(
 
     cache.save()?;
     if batch.len() > 1 || n_failed > 0 {
-        writeln!(out, "Downloaded {n_downloaded}, skipped {n_skipped} (already local), failed {n_failed}.")?;
+        writeln!(
+            out,
+            "Downloaded {n_downloaded}, skipped {n_skipped} (already local), failed {n_failed}."
+        )?;
     }
     Ok(if n_failed > 0 { 1 } else { 0 })
 }
@@ -171,7 +198,11 @@ fn select_match(
     if exact.len() == 1 {
         return Ok(Ok(exact));
     }
-    writeln!(err, "{} games match '{term}'. Be more specific (or use the exact name):", matches.len())?;
+    writeln!(
+        err,
+        "{} games match '{term}'. Be more specific (or use the exact name):",
+        matches.len()
+    )?;
     for r in matches {
         writeln!(err, "  {} - {}", r.name, display_name(r, Some(names)))?;
     }
@@ -189,7 +220,10 @@ fn download_error_message(rom_name: &str, e: &Error) -> String {
         Error::Http { status: 404, .. } => {
             format!("Failed {rom_name}: RomM has no downloadable files — try a rescan in RomM.")
         }
-        Error::Http { status, .. } => format!("Failed {rom_name}: HTTP {}.", Error::http_status_line(*status)),
+        Error::Http { status, .. } => format!(
+            "Failed {rom_name}: HTTP {}.",
+            Error::http_status_line(*status)
+        ),
         other => format!("Failed {rom_name}: {other}"),
     }
 }

@@ -5,16 +5,16 @@ use std::time::Duration;
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
-use romhop_core::local_index::{index_local_library, match_to_roms, LocalGame};
+use romhop_core::local_index::{LocalGame, index_local_library, match_to_roms};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::romm_client::RommClient;
 use romhop_core::upload_discover::discover_uploadable;
-use romhop_core::upload_game::{run_upload_batch, UploadEvent, UploadOptions};
+use romhop_core::upload_game::{UploadEvent, UploadOptions, run_upload_batch};
 use romhop_core::upload_session::UploadSession;
 
+use crate::Ctx;
 use crate::cmd_download::check_roms_root;
 use crate::cmd_scan::{client_for, confirm, report_error};
-use crate::Ctx;
 
 #[derive(Args, Debug)]
 pub struct UploadArgs {
@@ -33,13 +33,21 @@ pub(crate) fn session_for(ctx: &Ctx) -> UploadSession {
     UploadSession::new(&ctx.mapping_cache_path.with_file_name("upload_session.json"))
 }
 
-pub fn run(args: UploadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    args: UploadArgs,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if let Some(code) = check_roms_root(&settings, err)? {
         return Ok(code);
     }
     let Some(client) = client_for(&settings) else {
-        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+        writeln!(
+            err,
+            "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
+        )?;
         return Ok(1);
     };
     upload_with_client(args, &settings, &client, ctx, out, err)
@@ -61,7 +69,10 @@ pub fn upload_with_client(
         Err(e) => return report_error(e, err),
     };
     if info.was_dirty {
-        writeln!(out, "Note: previous upload was interrupted — re-run scan or upload to continue.")?;
+        writeln!(
+            out,
+            "Note: previous upload was interrupted — re-run scan or upload to continue."
+        )?;
     }
     let roms = match client.list_roms(None) {
         Ok(roms) => roms,
@@ -90,7 +101,9 @@ pub fn upload_with_client(
         writeln!(out, "No unmatched local games found.")?;
         return Ok(0);
     }
-    upload_unmatched(&unmatched, settings, client, ctx, &session, args.yes, 1, out, err)
+    upload_unmatched(
+        &unmatched, settings, client, ctx, &session, args.yes, 1, out, err,
+    )
 }
 
 /// Upload step shared by `upload` and `scan --upload-unmatched`: discover RomM platforms, offer to create missing ones,
@@ -138,9 +151,19 @@ pub(crate) fn upload_unmatched(
     if !cats.missing_platform.is_empty() {
         writeln!(out, "Platforms missing in RomM:")?;
         for (game, slug) in &cats.missing_platform {
-            writeln!(out, "  {}/{}  → would create '{slug}'", game.system, game.game_name)?;
+            writeln!(
+                out,
+                "  {}/{}  → would create '{slug}'",
+                game.system, game.game_name
+            )?;
         }
-        if yes || confirm("Create missing platforms and include those games?", false, out)? {
+        if yes
+            || confirm(
+                "Create missing platforms and include those games?",
+                false,
+                out,
+            )?
+        {
             for (game, slug) in cats.missing_platform {
                 match client.create_platform(&slug) {
                     Ok(created) => {
@@ -164,7 +187,11 @@ pub(crate) fn upload_unmatched(
     // one all-or-nothing confirm (the Python InquirerPy checkbox has no Rust port yet).
     let selected = if yes || !std::io::stdin().is_terminal() {
         candidates
-    } else if confirm(&format!("Upload all {} resolvable games?", candidates.len()), false, out)? {
+    } else if confirm(
+        &format!("Upload all {} resolvable games?", candidates.len()),
+        false,
+        out,
+    )? {
         candidates
     } else {
         Vec::new()
@@ -176,7 +203,13 @@ pub(crate) fn upload_unmatched(
 
     writeln!(out, "Will upload {} game(s):", selected.len())?;
     for (game, _, _) in &selected {
-        writeln!(out, "  {}/{}  ({} file(s))", game.system, game.game_name, game.file_names.len())?;
+        writeln!(
+            out,
+            "  {}/{}  ({} file(s))",
+            game.system,
+            game.game_name,
+            game.file_names.len()
+        )?;
     }
     if !yes && !confirm("Proceed?", true, out)? {
         writeln!(out, "Aborted.")?;
@@ -204,7 +237,14 @@ pub(crate) fn upload_unmatched(
         on_item_error: Some(&mut on_error),
         ..Default::default()
     };
-    let batch = run_upload_batch(&selected, client, &settings.roms_root, &mut cache, session, &mut opts);
+    let batch = run_upload_batch(
+        &selected,
+        client,
+        &settings.roms_root,
+        &mut cache,
+        session,
+        &mut opts,
+    );
     drop(opts);
     match batch {
         Ok(_) => Ok(0),

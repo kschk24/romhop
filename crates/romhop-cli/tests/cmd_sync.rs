@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use romhop_cli::Ctx;
-use romhop_cli::cmd_sync::{debounce_from, report_event, run, SyncArgs};
+use romhop_cli::cmd_sync::{SyncArgs, debounce_from, report_event, run};
 use romhop_core::config::{default_settings, save_settings};
 use romhop_core::mapping_cache::RomEntry;
 use romhop_core::sync_watch::SyncEvent;
@@ -35,7 +35,11 @@ fn not_logged_in_without_romm_url_exits_1() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = run(SyncArgs {}, &ctx, &mut out, &mut err).unwrap();
     assert_eq!(code, 1);
-    assert!(String::from_utf8(err).unwrap().starts_with("Not logged in. Run: romhop login"));
+    assert!(
+        String::from_utf8(err)
+            .unwrap()
+            .starts_with("Not logged in. Run: romhop login")
+    );
 }
 
 #[test]
@@ -50,7 +54,9 @@ fn debounce_converts_seconds_and_clamps_bad_values() {
 #[test]
 fn pushed_event_prints_synced_to_stdout() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let event = SyncEvent::Pushed { file_name: "Game.srm".to_string() };
+    let event = SyncEvent::Pushed {
+        file_name: "Game.srm".to_string(),
+    };
     report_event(&event, &mut out, &mut err);
     assert_eq!(String::from_utf8(out).unwrap(), "Synced Game.srm\n");
     assert!(err.is_empty());
@@ -74,8 +80,14 @@ fn ambiguous_event_lists_sorted_systems_and_core_hint() {
 #[test]
 fn failed_event_prints_file_and_message_to_stderr() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let event = SyncEvent::Failed { path: PathBuf::from("saves/snes9x/Game.srm"), message: "HTTP 500".to_string() };
+    let event = SyncEvent::Failed {
+        path: PathBuf::from("saves/snes9x/Game.srm"),
+        message: "HTTP 500".to_string(),
+    };
     report_event(&event, &mut out, &mut err);
     assert!(out.is_empty());
-    assert_eq!(String::from_utf8(err).unwrap(), "Failed Game.srm: HTTP 500\n");
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "Failed Game.srm: HTTP 500\n"
+    );
 }

@@ -44,11 +44,20 @@ fn setup(root: &Path, base: &str) -> (Settings, Ctx) {
     (settings, ctx)
 }
 
-fn call(names: &[&str], settings: &Settings, client: &RommClient, ctx: &Ctx) -> (i32, String, String) {
+fn call(
+    names: &[&str],
+    settings: &Settings,
+    client: &RommClient,
+    ctx: &Ctx,
+) -> (i32, String, String) {
     let names: Vec<String> = names.iter().map(|s| s.to_string()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = download_names(&names, settings, client, ctx, &mut out, &mut err).unwrap();
-    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
 }
 
 #[test]
@@ -65,7 +74,12 @@ fn downloads_rom_and_records_cache_entry() {
     let written: PathBuf = settings.roms_root.join("snes").join("Alpha Game.sfc");
     assert_eq!(std::fs::read(&written).unwrap(), b"ROMDATA");
     let cache = MappingCache::load(&ctx.mapping_cache_path).unwrap();
-    assert!(cache.entries().iter().any(|e| e.rom_id == 1 && e.system == "snes"));
+    assert!(
+        cache
+            .entries()
+            .iter()
+            .any(|e| e.rom_id == 1 && e.system == "snes")
+    );
 }
 
 #[test]
@@ -97,8 +111,17 @@ fn batch_continues_past_failure_and_exits_1() {
 
     assert_eq!(code, 1);
     assert!(err.contains("try a rescan in RomM"), "{err}");
-    assert!(out.contains("Downloaded 1, skipped 0 (already local), failed 1."), "{out}");
-    assert!(settings.roms_root.join("snes").join("Alpha Game.sfc").exists());
+    assert!(
+        out.contains("Downloaded 1, skipped 0 (already local), failed 1."),
+        "{out}"
+    );
+    assert!(
+        settings
+            .roms_root
+            .join("snes")
+            .join("Alpha Game.sfc")
+            .exists()
+    );
 }
 
 #[test]
@@ -137,5 +160,9 @@ fn unset_roms_root_exits_1() {
     let code = check_roms_root(&settings, &mut err).unwrap();
 
     assert_eq!(code, Some(1));
-    assert!(String::from_utf8(err).unwrap().contains("ROMs folder not set"));
+    assert!(
+        String::from_utf8(err)
+            .unwrap()
+            .contains("ROMs folder not set")
+    );
 }

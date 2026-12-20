@@ -43,7 +43,9 @@ pub struct WatchOptions {
 /// Block until `cancel` is set. Only existing dirs are watched (recursively); none exist -> return `Ok(())` at once.
 /// 1. Reconcile: load persisted digests from `state_path`, walk the dirs and push every watched file whose digest differs
 ///    (files that changed while not watching) via `sync::push_save_file`.
-/// 2. Watch with debounce; push each changed regular file; persist digests after each push; poll `cancel` often enough to stop within ~1 s.
+/// 2. Watch with debounce; push each changed regular file; persist digests after each push;
+///    poll `cancel` often enough to stop within ~1 s.
+///
 /// Per-file upload errors become `SyncEvent::Failed`, they do not end the watch.
 pub fn watch_and_push(
     dirs: &[PathBuf],
@@ -138,7 +140,7 @@ fn push_one(
         let mut ambiguous = |p: &Path, candidates: &[RomEntry]| {
             on_event(SyncEvent::Ambiguous {
                 path: p.to_path_buf(),
-                candidates: candidates.iter().map(clone_entry).collect(),
+                candidates: candidates.to_vec(),
             });
         };
         push_save_file(
@@ -157,13 +159,13 @@ fn push_one(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             on_event(SyncEvent::Pushed { file_name });
-            if let Some(state_path) = &opts.state_path {
-                if let Err(e) = save_seen(state_path, seen) {
-                    on_event(SyncEvent::Failed {
-                        path: state_path.clone(),
-                        message: e.to_string(),
-                    });
-                }
+            if let Some(state_path) = &opts.state_path
+                && let Err(e) = save_seen(state_path, seen)
+            {
+                on_event(SyncEvent::Failed {
+                    path: state_path.clone(),
+                    message: e.to_string(),
+                });
             }
         }
         Ok(false) => {}
@@ -186,16 +188,6 @@ fn collect_watched_files(dir: &Path, out: &mut Vec<PathBuf>) {
         } else if path.is_file() && is_watched_file(&entry.file_name().to_string_lossy()) {
             out.push(path);
         }
-    }
-}
-
-/// `RomEntry` has no `Clone`; copy it field by field for the event payload.
-fn clone_entry(entry: &RomEntry) -> RomEntry {
-    RomEntry {
-        rom_id: entry.rom_id,
-        system: entry.system.clone(),
-        game_name: entry.game_name.clone(),
-        candidate_basenames: entry.candidate_basenames.clone(),
     }
 }
 

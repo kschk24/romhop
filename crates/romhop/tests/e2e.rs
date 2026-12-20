@@ -44,13 +44,32 @@ fn cli_config_set_then_show() {
         platform_names_path: dir.path().join("platform_names.json"),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run(parse(&["config", "set", "romm_url", "http://x"]), &ctx, &mut out, &mut err).unwrap();
+    let code = run(
+        parse(&["config", "set", "romm_url", "http://x"]),
+        &ctx,
+        &mut out,
+        &mut err,
+    )
+    .unwrap();
     assert_eq!(code, 0);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     run(parse(&["config", "show"]), &ctx, &mut out, &mut err).unwrap();
-    assert!(String::from_utf8(out).unwrap().contains("romm_url = http://x"));
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .contains("romm_url = http://x")
+    );
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    assert_eq!(run(parse(&["config", "set", "nope", "1"]), &ctx, &mut out, &mut err).unwrap(), 2);
+    assert_eq!(
+        run(
+            parse(&["config", "set", "nope", "1"]),
+            &ctx,
+            &mut out,
+            &mut err
+        )
+        .unwrap(),
+        2
+    );
 }
 
 #[test]
@@ -67,7 +86,15 @@ fn download_then_scan_seed_identical_entries() {
     let path = download_rom(
         &roms[0],
         &client,
-        DownloadOptions { roms_root: &roms_root, cache: &mut cache, overrides: &overrides, is_multi_file: None, on_progress: None, cancel: None, rate_limit_kbps: romhop_core::download::fixed_limit(0) },
+        DownloadOptions {
+            roms_root: &roms_root,
+            cache: &mut cache,
+            overrides: &overrides,
+            is_multi_file: None,
+            on_progress: None,
+            cancel: None,
+            rate_limit_kbps: romhop_core::download::fixed_limit(0),
+        },
     )
     .unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), b"GBROMDATA");

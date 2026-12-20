@@ -15,9 +15,17 @@ pub enum ConfigCmd {
     /// Set one setting. Paths accept ~ expansion.
     Set { key: String, value: String },
     /// Map a RomM platform slug to an ES-DE system dir; empty system removes the override.
-    SetPlatform { slug: String, #[arg(default_value = "")] system: String },
+    SetPlatform {
+        slug: String,
+        #[arg(default_value = "")]
+        system: String,
+    },
     /// Map a RetroArch core folder name to an ES-DE system dir; empty system removes the override.
-    SetCore { core: String, #[arg(default_value = "")] system: String },
+    SetCore {
+        core: String,
+        #[arg(default_value = "")]
+        system: String,
+    },
 }
 
 /// Keys `config set` accepts (same set and order as Python `_PATH_KEYS`/`_STR_KEYS`/`_FLOAT_KEYS`).
@@ -26,7 +34,12 @@ const STR_KEYS: &[&str] = &["romm_url"];
 const FLOAT_KEYS: &[&str] = &["sync_delay_seconds"];
 
 /// Output text and exit codes identical to Python (`Set k = v`, unknown key / bad float -> stderr + exit 2).
-pub fn run(cmd: ConfigCmd, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    cmd: ConfigCmd,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     match cmd {
         ConfigCmd::Path => {
             writeln!(out, "{}", ctx.settings_path.display())?;
@@ -42,24 +55,47 @@ pub fn run(cmd: ConfigCmd, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
             let mut settings = config::load_settings(&ctx.settings_path);
             edit_override(&mut settings.platform_overrides, slug, system);
             config::save_settings(&settings, &ctx.settings_path)?;
-            writeln!(out, "platform_overrides = {}", py_dict(&settings.platform_overrides))?;
+            writeln!(
+                out,
+                "platform_overrides = {}",
+                py_dict(&settings.platform_overrides)
+            )?;
             Ok(0)
         }
         ConfigCmd::SetCore { core, system } => {
             let mut settings = config::load_settings(&ctx.settings_path);
             edit_override(&mut settings.core_overrides, core, system);
             config::save_settings(&settings, &ctx.settings_path)?;
-            writeln!(out, "core_overrides = {}", py_dict(&settings.core_overrides))?;
+            writeln!(
+                out,
+                "core_overrides = {}",
+                py_dict(&settings.core_overrides)
+            )?;
             Ok(0)
         }
     }
 }
 
-fn set(key: &str, value: &str, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+fn set(
+    key: &str,
+    value: &str,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let settable = PATH_KEYS.contains(&key) || STR_KEYS.contains(&key) || FLOAT_KEYS.contains(&key);
     if !settable {
-        let allowed: Vec<&str> = PATH_KEYS.iter().chain(STR_KEYS).chain(FLOAT_KEYS).copied().collect();
-        writeln!(err, "Unknown setting '{key}'. Settable: {}", allowed.join(", "))?;
+        let allowed: Vec<&str> = PATH_KEYS
+            .iter()
+            .chain(STR_KEYS)
+            .chain(FLOAT_KEYS)
+            .copied()
+            .collect();
+        writeln!(
+            err,
+            "Unknown setting '{key}'. Settable: {}",
+            allowed.join(", ")
+        )?;
         return Ok(2);
     }
     if FLOAT_KEYS.contains(&key) && value.trim().parse::<f64>().is_err() {
@@ -97,13 +133,20 @@ fn display_value(settings: &Settings, key: &str) -> String {
 
 /// Python `repr(dict)` of a str->str map, e.g. `{'gba': 'gba'}`.
 fn py_dict(map: &Overrides) -> String {
-    let items: Vec<String> = map.iter().map(|(k, v)| format!("{}: {}", py_repr(k), py_repr(v))).collect();
+    let items: Vec<String> = map
+        .iter()
+        .map(|(k, v)| format!("{}: {}", py_repr(k), py_repr(v)))
+        .collect();
     format!("{{{}}}", items.join(", "))
 }
 
 /// Python `repr(str)`: single quotes unless the text holds `'` and no `"`.
 fn py_repr(s: &str) -> String {
-    let quote = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
+    let quote = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
     let mut out = String::with_capacity(s.len() + 2);
     out.push(quote);
     for c in s.chars() {

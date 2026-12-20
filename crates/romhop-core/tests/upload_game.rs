@@ -1,3 +1,4 @@
+#![allow(clippy::drop_non_drop)] // drop(opts) ends the callback borrows before asserting
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

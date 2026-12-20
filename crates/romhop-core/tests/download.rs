@@ -1,3 +1,4 @@
+#![allow(clippy::erasing_op)]
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

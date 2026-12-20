@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-use romhop_cli::cmd_login::{login_with, LoginArgs};
 use romhop_cli::Ctx;
-use romhop_core::config;
+use romhop_cli::cmd_login::{LoginArgs, login_with};
 use romhop_core::Error;
+use romhop_core::config;
 
 fn ctx_in(dir: &std::path::Path) -> Ctx {
     Ctx {
@@ -15,7 +15,10 @@ fn ctx_in(dir: &std::path::Path) -> Ctx {
 }
 
 fn args(url: &str, token: &str) -> LoginArgs {
-    LoginArgs { url: url.into(), token: token.into() }
+    LoginArgs {
+        url: url.into(),
+        token: token.into(),
+    }
 }
 
 #[test]
@@ -28,7 +31,10 @@ fn stores_token_saves_url_and_prints_confirmation() {
     let code = login_with(
         args("http://romm.local:8080", "rmm_abc"),
         &ctx,
-        |t| { *stored.borrow_mut() = Some(t.to_string()); Ok(()) },
+        |t| {
+            *stored.borrow_mut() = Some(t.to_string());
+            Ok(())
+        },
         &mut out,
         &mut err,
     )
@@ -63,7 +69,10 @@ fn keyring_failure_writes_no_settings_and_exits_1() {
     assert_eq!(code, 1);
     assert!(out.is_empty());
     assert!(String::from_utf8(err).unwrap().contains("no backend"));
-    assert!(!ctx.settings_path.exists(), "settings must not be written when token store fails");
+    assert!(
+        !ctx.settings_path.exists(),
+        "settings must not be written when token store fails"
+    );
 }
 
 #[test]
@@ -76,7 +85,14 @@ fn url_overwrites_previous_value_and_keeps_other_settings() {
     config::save_settings(&prior, &ctx.settings_path).unwrap();
     let (mut out, mut err) = (Vec::new(), Vec::new());
 
-    login_with(args("http://new", "rmm_x"), &ctx, |_| Ok(()), &mut out, &mut err).unwrap();
+    login_with(
+        args("http://new", "rmm_x"),
+        &ctx,
+        |_| Ok(()),
+        &mut out,
+        &mut err,
+    )
+    .unwrap();
 
     let saved = config::load_settings(&ctx.settings_path);
     assert_eq!(saved.romm_url, "http://new");

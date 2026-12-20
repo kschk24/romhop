@@ -17,10 +17,18 @@ use crate::{Ctx, http_error};
 pub struct SyncArgs {}
 
 /// Port of cli.sync: needs login (`Not logged in...` exit 1), then watches until interrupted.
-pub fn run(_args: SyncArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    _args: SyncArgs,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     let Some(client) = client_for(&settings) else {
-        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+        writeln!(
+            err,
+            "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
+        )?;
         return Ok(1);
     };
     watch_saves(&settings, &client, ctx, out, err)
@@ -56,7 +64,11 @@ pub fn watch_saves(
     match sync_watch::watch_and_push(&dirs, &cache, client, &opts, &cancel, &mut on_event) {
         Ok(()) => Ok(0),
         Err(e) => {
-            writeln!(err, "{}", http_error::describe(&e).unwrap_or_else(|| e.to_string()))?;
+            writeln!(
+                err,
+                "{}",
+                http_error::describe(&e).unwrap_or_else(|| e.to_string())
+            )?;
             Ok(1)
         }
     }
@@ -96,10 +108,15 @@ pub fn report_event(event: &SyncEvent, out: &mut dyn Write, err: &mut dyn Write)
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// RetroArch core folder = parent dir name of the save file.
 fn core_dir(path: &Path) -> String {
-    path.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    path.parent()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }

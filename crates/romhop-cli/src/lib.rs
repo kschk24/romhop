@@ -33,7 +33,11 @@ impl Ctx {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "romhop", version, about = "Sync a RomM library with ES-DE / RetroArch")]
+#[command(
+    name = "romhop",
+    version,
+    about = "Sync a RomM library with ES-DE / RetroArch"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,

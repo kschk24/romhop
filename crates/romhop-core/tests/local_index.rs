@@ -195,7 +195,12 @@ fn match_rules() {
     );
     let r = rom(7, "genesis", "Sonic (USA).md", "Sonic (USA)");
     assert_eq!(
-        match_to_roms(&[local.clone()], &[r.clone()], &none()).matched,
+        match_to_roms(
+            std::slice::from_ref(&local),
+            std::slice::from_ref(&r),
+            &none()
+        )
+        .matched,
         vec![(local, r)]
     );
 
@@ -203,7 +208,12 @@ fn match_rules() {
     let local = lg("psx", "FF7 (USA)", &["FF7 (USA) (Disc 1).chd"], "ff7 (usa)");
     let r = rom(9, "psx", "FF7 (USA).m3u", "FF7 (USA)");
     assert_eq!(
-        match_to_roms(&[local.clone()], &[r.clone()], &none()).matched,
+        match_to_roms(
+            std::slice::from_ref(&local),
+            std::slice::from_ref(&r),
+            &none()
+        )
+        .matched,
         vec![(local, r)]
     );
 
@@ -215,7 +225,7 @@ fn match_rules() {
         "sonic (rev 1).md",
     );
     let r = rom(7, "genesis", "Sonic (Rev 2).md", "Sonic (Rev 2)");
-    let m = match_to_roms(&[local.clone()], &[r], &none());
+    let m = match_to_roms(std::slice::from_ref(&local), &[r], &none());
     assert!(m.matched.is_empty());
     assert_eq!(m.unmatched, vec![local]);
 
@@ -238,7 +248,7 @@ fn match_rules() {
     );
     let r1 = rom(1, "genesis", "Sonic (USA).md", "Sonic (USA)");
     let r2 = rom(2, "genesis", "Sonic (USA).md", "Sonic (USA)");
-    let m = match_to_roms(&[local.clone()], &[r1, r2], &none());
+    let m = match_to_roms(std::slice::from_ref(&local), &[r1, r2], &none());
     assert!(m.matched.is_empty());
     assert_eq!(m.unmatched, vec![local]);
 }
@@ -255,7 +265,7 @@ fn overrides_apply_to_system_scope() {
     let mut ov = Overrides::new();
     ov.insert("md".into(), "genesis".into());
     assert_eq!(
-        match_to_roms(&[local.clone()], &[r.clone()], &ov).matched,
+        match_to_roms(std::slice::from_ref(&local), std::slice::from_ref(&r), &ov).matched,
         vec![(local, r)]
     );
 }

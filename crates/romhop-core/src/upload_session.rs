@@ -92,7 +92,8 @@ impl UploadSession {
     fn load(&self) -> Value {
         std::fs::read_to_string(&self.path)
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .filter(Value::is_object)
             .unwrap_or_else(|| json!({}))
     }
     fn save(&self, data: &Value) -> Result<()> {

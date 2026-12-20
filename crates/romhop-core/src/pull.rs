@@ -79,6 +79,7 @@ fn find_existing(base: &Path, file_name: &str) -> Option<PathBuf> {
 
 /// Callbacks and policy for `pull_games`.
 #[derive(Default)]
+#[allow(clippy::type_complexity)] // boxed callbacks, one alias each would not read better
 pub struct PullOptions<'a> {
     /// On a differing local file always take the remote one, no `on_conflict` call.
     pub take_remote: bool,

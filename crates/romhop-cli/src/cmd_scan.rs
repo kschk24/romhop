@@ -11,7 +11,7 @@ use romhop_core::scan::{apply_scan, preview_scan, run_scan};
 use romhop_core::token;
 
 use crate::cmd_upload::{session_for, upload_unmatched};
-use crate::{http_error, Ctx};
+use crate::{Ctx, http_error};
 
 #[derive(Args, Debug)]
 pub struct ScanArgs {
@@ -25,14 +25,25 @@ pub struct ScanArgs {
 
 /// Port of cli.scan / `_run_scan` plus the upload step: recover the upload session, scan, then upload unmatched games
 /// (flag, or a prompt on a terminal without `--yes`).
-pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
+pub fn run(
+    args: ScanArgs,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if !config::roms_root_configured(&settings) {
-        writeln!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)")?;
+        writeln!(
+            err,
+            "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
+        )?;
         return Ok(1);
     }
     let Some(client) = client_for(&settings) else {
-        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+        writeln!(
+            err,
+            "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
+        )?;
         return Ok(1);
     };
     let session = session_for(ctx);
@@ -41,7 +52,10 @@ pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
         Err(e) => return report_error(e, err),
     };
     if info.was_dirty {
-        writeln!(out, "Note: previous upload was interrupted — re-run scan to continue.")?;
+        writeln!(
+            out,
+            "Note: previous upload was interrupted — re-run scan to continue."
+        )?;
     }
     let result = match scan(&args, &client, &settings, ctx, out) {
         Ok(result) => result,
@@ -52,13 +66,36 @@ pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
         return Ok(0);
     }
     if args.upload_unmatched {
-        return upload_unmatched(&result.unmatched, &settings, &client, ctx, &session, args.yes, 0, out, err);
+        return upload_unmatched(
+            &result.unmatched,
+            &settings,
+            &client,
+            ctx,
+            &session,
+            args.yes,
+            0,
+            out,
+            err,
+        );
     }
     // Without the flag, only offer the upload on a terminal; `--yes` never uploads silently.
     if !args.yes && std::io::stdin().is_terminal() {
-        let question = format!("Upload {} unmatched game(s) to RomM now?", result.unmatched.len());
+        let question = format!(
+            "Upload {} unmatched game(s) to RomM now?",
+            result.unmatched.len()
+        );
         if confirm(&question, false, out)? {
-            return upload_unmatched(&result.unmatched, &settings, &client, ctx, &session, false, 0, out, err);
+            return upload_unmatched(
+                &result.unmatched,
+                &settings,
+                &client,
+                ctx,
+                &session,
+                false,
+                0,
+                out,
+                err,
+            );
         }
     }
     Ok(0)
@@ -97,7 +134,12 @@ fn scan(
         let result = run_scan(client, &mut cache, &mut names, settings)?;
         write_report(&result, out)?;
         if !result.matched.is_empty() {
-            writeln!(out, "Wrote {} mappings to {}", result.matched.len(), ctx.mapping_cache_path.display())?;
+            writeln!(
+                out,
+                "Wrote {} mappings to {}",
+                result.matched.len(),
+                ctx.mapping_cache_path.display()
+            )?;
         }
         return Ok(result);
     }
@@ -108,12 +150,21 @@ fn scan(
         writeln!(out, "Nothing to map.")?;
         return Ok(result);
     }
-    if !confirm(&format!("Write {} mappings?", result.matched.len()), false, out)? {
+    if !confirm(
+        &format!("Write {} mappings?", result.matched.len()),
+        false,
+        out,
+    )? {
         writeln!(out, "Aborted; cache unchanged.")?;
         return Ok(result);
     }
     apply_scan(&mut cache, settings, &result)?;
-    writeln!(out, "Wrote {} mappings to {}", result.matched.len(), ctx.mapping_cache_path.display())?;
+    writeln!(
+        out,
+        "Wrote {} mappings to {}",
+        result.matched.len(),
+        ctx.mapping_cache_path.display()
+    )?;
     Ok(result)
 }
 
@@ -136,13 +187,19 @@ pub fn write_report(result: &MatchResult, out: &mut dyn Write) -> std::io::Resul
         result.collisions.len()
     )?;
     if !result.unmatched.is_empty() {
-        writeln!(out, "Unmatched (no RomM rom found — rescan in RomM or rename):")?;
+        writeln!(
+            out,
+            "Unmatched (no RomM rom found — rescan in RomM or rename):"
+        )?;
         for game in &result.unmatched {
             writeln!(out, "  {}/{}", game.system, game.game_name)?;
         }
     }
     if !result.collisions.is_empty() {
-        writeln!(out, "Collisions (saves disambiguated by core at sync time):")?;
+        writeln!(
+            out,
+            "Collisions (saves disambiguated by core at sync time):"
+        )?;
         for c in &result.collisions {
             writeln!(out, "  {}: roms {:?}", c.basename, c.rom_ids)?;
         }
@@ -168,7 +225,9 @@ pub(crate) fn confirm(question: &str, default: bool, out: &mut dyn Write) -> std
 
 /// HTTP and network failures become a one-line message and exit 1, like Python `_exit_http`.
 pub(crate) fn report_error(e: Error, err: &mut dyn Write) -> anyhow::Result<i32> {
-    let Some(msg) = http_error::describe(&e) else { return Err(e.into()) };
+    let Some(msg) = http_error::describe(&e) else {
+        return Err(e.into());
+    };
     writeln!(err, "{msg}")?;
     Ok(1)
 }

@@ -73,10 +73,10 @@ fn parse_cue(path: &Path) -> Vec<String> {
         let Some(quoted) = trimmed.strip_prefix('"') else {
             continue;
         };
-        if let Some(end) = quoted.find('"') {
-            if end > 0 {
-                out.push(base_name(&quoted[..end]).to_string());
-            }
+        if let Some(end) = quoted.find('"')
+            && end > 0
+        {
+            out.push(base_name(&quoted[..end]).to_string());
         }
     }
     out
@@ -302,10 +302,10 @@ pub fn downloaded_rom_ids(roms: &[Rom], roms_root: &Path, overrides: &Overrides)
     let mut ids = BTreeSet::new();
     for rom in roms {
         let system = esde_system_for_slug(&rom.platform_slug, overrides);
-        if let Some(keys) = by_system.get(&system) {
-            if keys.contains(&norm(&rom.fs_name)) || keys.contains(&norm(&rom.fs_name_no_ext)) {
-                ids.insert(rom.id);
-            }
+        if let Some(keys) = by_system.get(&system)
+            && (keys.contains(&norm(&rom.fs_name)) || keys.contains(&norm(&rom.fs_name_no_ext)))
+        {
+            ids.insert(rom.id);
         }
     }
     ids
