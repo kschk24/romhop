@@ -6,7 +6,7 @@ use crate::model::Overrides;
 /// platforms ES-DE splits (genesis-slash-megadrive, turbografx-16-slash-pc-engine-cd)
 /// and are left out: pick a side with `config set-platform`.
 /// Sorted by slug so lookups can binary-search.
-const DEFAULT_PLATFORM_OVERRIDES: &[(&str, &str)] = &[
+pub(crate) const DEFAULT_PLATFORM_OVERRIDES: &[(&str, &str)] = &[
     ("3ds", "n3ds"),
     ("64dd", "n64dd"),
     ("acorn-archimedes", "archimedes"),
