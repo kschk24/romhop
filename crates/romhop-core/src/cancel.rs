@@ -7,15 +7,12 @@ pub struct CancelToken(Arc<AtomicBool>);
 
 impl CancelToken {
     pub fn new() -> Self {
-        todo!("seam: cancel token")
+        Self::default()
     }
     pub fn cancel(&self) {
-        todo!("seam: cancel token")
+        self.0.store(true, Ordering::SeqCst);
     }
     pub fn is_cancelled(&self) -> bool {
-        todo!("seam: cancel token")
+        self.0.load(Ordering::SeqCst)
     }
 }
-
-#[allow(dead_code)]
-fn _uses(a: &AtomicBool) -> bool { a.load(Ordering::SeqCst) }

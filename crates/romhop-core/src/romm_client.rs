@@ -9,13 +9,27 @@ pub struct RommClient {
 }
 
 impl RommClient {
+    /// Agent does NOT turn HTTP status into errors (`http_status_as_error(false)`): callers map status to `Error::Http`.
     /// Trailing `/` of `base_url` is trimmed. Empty `token` sends no Authorization header.
-    pub fn new(base_url: &str, token: &str) -> Self { todo!("seam: client ctor") }
-    pub fn set_token(&mut self, token: &str) { todo!("seam: client ctor") }
+    pub fn new(base_url: &str, token: &str) -> Self {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(std::time::Duration::from_secs(60)))
+            .build()
+            .into();
+        RommClient { agent, base_url: base_url.trim_end_matches('/').to_string(), token: token.to_string() }
+    }
+    pub fn set_token(&mut self, token: &str) {
+        self.token = token.to_string();
+    }
     /// `base_url + path`.
-    pub(crate) fn url(&self, path: &str) -> String { todo!("seam: client ctor") }
+    pub(crate) fn url(&self, path: &str) -> String {
+        format!("{}{}", self.base_url, path)
+    }
     /// `Some("Bearer <token>")` when a token is set.
-    pub(crate) fn auth_header(&self) -> Option<String> { todo!("seam: client ctor") }
+    pub(crate) fn auth_header(&self) -> Option<String> {
+        (!self.token.is_empty()).then(|| format!("Bearer {}", self.token))
+    }
 
     /// GET /api/roms?limit=1&offset=0; any HTTP error -> Err.
     pub fn ping(&self) -> Result<()> { todo!("romm-client") }
