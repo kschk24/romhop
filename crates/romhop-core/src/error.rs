@@ -1,0 +1,34 @@
+use std::path::PathBuf;
+
+/// Core error type. Edges (CLI/GUI) convert with `anyhow`.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("io error at {path:?}: {source}")]
+    Io { path: PathBuf, #[source] source: std::io::Error },
+    /// Non-2xx response. `status` is the HTTP code, `body` a short snippet.
+    #[error("HTTP {status}: {body}")]
+    Http { status: u16, body: String },
+    /// Transport failure (DNS, connect, TLS, timeout).
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("invalid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("{0}")]
+    Config(String),
+    /// Game/file name unsafe as a path component (separators, `.`/`..`, empty).
+    #[error("unsafe name for filesystem: {0:?}")]
+    UnsafeName(String),
+    /// Operation aborted through a `CancelToken`.
+    #[error("cancelled")]
+    Cancelled,
+    #[error("keyring: {0}")]
+    Keyring(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Error::Io { path: path.into(), source }
+    }
+}

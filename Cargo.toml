@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["crates/romhop-core", "crates/romhop-cli", "crates/romhop"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"

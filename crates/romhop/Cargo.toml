@@ -1,0 +1,13 @@
+[package]
+name = "romhop"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "romhop"
+path = "src/main.rs"
+
+[dependencies]
+romhop-cli = { path = "../romhop-cli" }
+anyhow = "1"
+clap = { version = "4.6.10", features = ["derive"] }
