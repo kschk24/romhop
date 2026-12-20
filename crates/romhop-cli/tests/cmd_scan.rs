@@ -28,7 +28,7 @@ fn roms_root_unset_exits_1_with_hint() {
     let (code, out, err) = run_args(&["romhop", "scan"], &ctx);
     assert_eq!(code, 1);
     assert_eq!(out, "");
-    assert_eq!(err, "ROMs folder not set. Run: romhop config set roms_root <path>\n");
+    assert_eq!(err, "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)\n");
 }
 
 #[test]
