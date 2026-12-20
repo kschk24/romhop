@@ -1386,6 +1386,9 @@ dependencies = [
  "anyhow",
  "clap",
  "romhop-cli",
+ "romhop-core",
+ "tempfile",
+ "tiny_http",
 ]
 
 [[package]]
