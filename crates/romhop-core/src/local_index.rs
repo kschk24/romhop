@@ -48,12 +48,16 @@ fn stem(name: &str) -> &str {
 }
 
 fn read_lossy(path: &Path) -> Option<String> {
-    std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+    std::fs::read(path)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Bare filenames referenced by `FILE "..."` lines of a .cue sheet.
 fn parse_cue(path: &Path) -> Vec<String> {
-    let Some(text) = read_lossy(path) else { return Vec::new() };
+    let Some(text) = read_lossy(path) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
@@ -66,7 +70,9 @@ fn parse_cue(path: &Path) -> Vec<String> {
         if trimmed.len() == rest.len() {
             continue; // `\s+` needs at least one whitespace
         }
-        let Some(quoted) = trimmed.strip_prefix('"') else { continue };
+        let Some(quoted) = trimmed.strip_prefix('"') else {
+            continue;
+        };
         if let Some(end) = quoted.find('"') {
             if end > 0 {
                 out.push(base_name(&quoted[..end]).to_string());
@@ -78,7 +84,9 @@ fn parse_cue(path: &Path) -> Vec<String> {
 
 /// Non-blank, non-comment lines of an .m3u playlist.
 fn parse_m3u(path: &Path) -> Vec<String> {
-    let Some(text) = read_lossy(path) else { return Vec::new() };
+    let Some(text) = read_lossy(path) else {
+        return Vec::new();
+    };
     text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -87,7 +95,11 @@ fn parse_m3u(path: &Path) -> Vec<String> {
 }
 
 fn warn_missing(from: &Path, reference: &str) {
-    eprintln!("local_index: {} references missing file {:?}", from.display(), reference);
+    eprintln!(
+        "local_index: {} references missing file {:?}",
+        from.display(),
+        reference
+    );
 }
 
 fn sorted_entries(dir: &Path, want_dir: bool) -> Vec<(String, PathBuf)> {
@@ -109,7 +121,11 @@ fn sorted_entries(dir: &Path, want_dir: bool) -> Vec<(String, PathBuf)> {
 ///
 /// `overrides` is accepted for call-site parity with `match_to_roms`; the local system is just the
 /// dir name, so overrides apply on the rom side. `system` limits the walk to `roms_root/<system>`.
-pub fn index_local_library(roms_root: &Path, _overrides: &Overrides, system: Option<&str>) -> Vec<LocalGame> {
+pub fn index_local_library(
+    roms_root: &Path,
+    _overrides: &Overrides,
+    system: Option<&str>,
+) -> Vec<LocalGame> {
     let mut games = Vec::new();
     if !roms_root.is_dir() {
         return games;
@@ -117,7 +133,11 @@ pub fn index_local_library(roms_root: &Path, _overrides: &Overrides, system: Opt
     let system_dirs: Vec<(String, PathBuf)> = match system {
         Some(s) => {
             let one = roms_root.join(s);
-            if one.is_dir() { vec![(s.to_string(), one)] } else { vec![] }
+            if one.is_dir() {
+                vec![(s.to_string(), one)]
+            } else {
+                vec![]
+            }
         }
         None => sorted_entries(roms_root, true),
     };
@@ -227,7 +247,11 @@ pub fn index_local_library(roms_root: &Path, _overrides: &Overrides, system: Opt
 }
 
 /// Exact, normalized, platform-scoped pairing; a game matches only if exactly one rom sits at (system, key).
-pub fn match_to_roms(local_games: &[LocalGame], roms: &[Rom], overrides: &Overrides) -> MatchResult {
+pub fn match_to_roms(
+    local_games: &[LocalGame],
+    roms: &[Rom],
+    overrides: &Overrides,
+) -> MatchResult {
     let mut by_key: HashMap<(String, String), Vec<&Rom>> = HashMap::new();
     for rom in roms {
         let system = esde_system_for_slug(&rom.platform_slug, overrides);
@@ -257,7 +281,10 @@ pub fn match_to_roms(local_games: &[LocalGame], roms: &[Rom], overrides: &Overri
     }
     for (basename, ids) in basename_to_roms {
         if ids.len() > 1 {
-            result.collisions.push(Collision { basename, rom_ids: ids.into_iter().collect() });
+            result.collisions.push(Collision {
+                basename,
+                rom_ids: ids.into_iter().collect(),
+            });
         }
     }
     result
@@ -267,7 +294,10 @@ pub fn match_to_roms(local_games: &[LocalGame], roms: &[Rom], overrides: &Overri
 pub fn downloaded_rom_ids(roms: &[Rom], roms_root: &Path, overrides: &Overrides) -> BTreeSet<i64> {
     let mut by_system: HashMap<String, BTreeSet<String>> = HashMap::new();
     for game in index_local_library(roms_root, overrides, None) {
-        by_system.entry(game.system).or_default().insert(game.match_key);
+        by_system
+            .entry(game.system)
+            .or_default()
+            .insert(game.match_key);
     }
     let mut ids = BTreeSet::new();
     for rom in roms {

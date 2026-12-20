@@ -23,7 +23,10 @@ pub enum SyncEvent {
     /// `Synced <file_name>` (Python `ActivityKind.SYNC_PUSH`).
     Pushed { file_name: String },
     /// Save collides across systems; carries the candidates for the "Set a core mapping" hint.
-    Ambiguous { path: PathBuf, candidates: Vec<RomEntry> },
+    Ambiguous {
+        path: PathBuf,
+        candidates: Vec<RomEntry>,
+    },
     /// Upload of one file failed; watching continues.
     Failed { path: PathBuf, message: String },
 }
@@ -149,22 +152,33 @@ fn push_one(
     };
     match result {
         Ok(true) => {
-            let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let file_name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             on_event(SyncEvent::Pushed { file_name });
             if let Some(state_path) = &opts.state_path {
                 if let Err(e) = save_seen(state_path, seen) {
-                    on_event(SyncEvent::Failed { path: state_path.clone(), message: e.to_string() });
+                    on_event(SyncEvent::Failed {
+                        path: state_path.clone(),
+                        message: e.to_string(),
+                    });
                 }
             }
         }
         Ok(false) => {}
-        Err(e) => on_event(SyncEvent::Failed { path: path.to_path_buf(), message: e.to_string() }),
+        Err(e) => on_event(SyncEvent::Failed {
+            path: path.to_path_buf(),
+            message: e.to_string(),
+        }),
     }
 }
 
 /// Every regular file under `dir` (recursive) whose name is a watched save or savestate.
 fn collect_watched_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {

@@ -22,7 +22,8 @@ fn serve(payload: Vec<u8>) -> String {
 fn zip_bytes(members: &[(&str, &str)]) -> Vec<u8> {
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, content) in members {
-        w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        w.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         w.write_all(content.as_bytes()).unwrap();
     }
     w.finish().unwrap().into_inner()
@@ -69,7 +70,11 @@ fn no_part_files(root: &std::path::Path) -> bool {
     fn walk(p: &std::path::Path) -> bool {
         std::fs::read_dir(p).unwrap().all(|e| {
             let p = e.unwrap().path();
-            if p.is_dir() { walk(&p) } else { p.extension().is_none_or(|x| x != "part") }
+            if p.is_dir() {
+                walk(&p)
+            } else {
+                p.extension().is_none_or(|x| x != "part")
+            }
         })
     }
     walk(root)
@@ -82,7 +87,15 @@ fn single_file_flat_cached_and_progress() {
     let r = rom(7, "genesis", "Sonic (USA).md", "Sonic (USA)", false);
     let mut seen = Vec::new();
     let mut cb = |d: u64, t: Option<u64>| seen.push((d, t));
-    let written = run(&r, b"MDDATA".to_vec(), dir.path(), &mut cache, None, Some(&mut cb)).unwrap();
+    let written = run(
+        &r,
+        b"MDDATA".to_vec(),
+        dir.path(),
+        &mut cache,
+        None,
+        Some(&mut cb),
+    )
+    .unwrap();
     assert_eq!(written, dir.path().join("genesis").join("Sonic (USA).md"));
     assert_eq!(std::fs::read(&written).unwrap(), b"MDDATA");
     assert!(!dir.path().join("genesis/Sonic (USA)").exists());
@@ -90,7 +103,13 @@ fn single_file_flat_cached_and_progress() {
     assert!(no_part_files(dir.path()));
     assert_eq!(seen.last(), Some(&(6, Some(6))));
     let reloaded = MappingCache::load(&dir.path().join("c.json")).unwrap();
-    assert_eq!(reloaded.find_by_basename("Sonic (USA)", None).unwrap().rom_id, 7);
+    assert_eq!(
+        reloaded
+            .find_by_basename("Sonic (USA)", None)
+            .unwrap()
+            .rom_id,
+        7
+    );
 }
 
 #[test]
@@ -98,9 +117,18 @@ fn zip_rom_stays_flat() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let payload = zip_bytes(&[("Sonic Advance (USA).gba", "ROM")]);
-    let r = rom(8, "gba", "Sonic Advance (USA).zip", "Sonic Advance (USA)", false);
+    let r = rom(
+        8,
+        "gba",
+        "Sonic Advance (USA).zip",
+        "Sonic Advance (USA)",
+        false,
+    );
     let written = run(&r, payload.clone(), dir.path(), &mut cache, None, None).unwrap();
-    assert_eq!(written, dir.path().join("gba").join("Sonic Advance (USA).zip"));
+    assert_eq!(
+        written,
+        dir.path().join("gba").join("Sonic Advance (USA).zip")
+    );
     assert_eq!(std::fs::read(&written).unwrap(), payload);
 }
 
@@ -120,8 +148,14 @@ fn bundle_extracted_to_subfolder_with_own_m3u() {
     let m3u = run(&r, payload, dir.path(), &mut cache, None, None).unwrap();
     let folder = dir.path().join("psx/FF7");
     assert_eq!(m3u, dir.path().join("psx/FF7.m3u"));
-    assert_eq!(std::fs::read_to_string(&m3u).unwrap(), "FF7/FF7 (Disc 1).cue\nFF7/FF7 (Disc 2).cue\n");
-    assert_eq!(std::fs::read_to_string(folder.join("FF7 (Disc 1).cue")).unwrap(), "CUE1");
+    assert_eq!(
+        std::fs::read_to_string(&m3u).unwrap(),
+        "FF7/FF7 (Disc 1).cue\nFF7/FF7 (Disc 2).cue\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("FF7 (Disc 1).cue")).unwrap(),
+        "CUE1"
+    );
     assert!(folder.join("noload.txt").exists());
     assert!(!folder.join("FF7.m3u").exists());
     assert!(no_part_files(dir.path()));
@@ -136,7 +170,15 @@ fn cancel_midstream_cleans_up() {
     let t2 = token.clone();
     let mut cb = move |_: u64, _: Option<u64>| t2.cancel();
     let r = rom(3, "3ds", "Big.3ds", "Big", false);
-    let err = run(&r, vec![7u8; 300_000], dir.path(), &mut cache, Some(&token), Some(&mut cb)).unwrap_err();
+    let err = run(
+        &r,
+        vec![7u8; 300_000],
+        dir.path(),
+        &mut cache,
+        Some(&token),
+        Some(&mut cb),
+    )
+    .unwrap_err();
     assert!(matches!(err, Error::Cancelled));
     assert!(no_part_files(dir.path()));
     assert!(!dir.path().join("3ds/Big.3ds").exists());
@@ -149,18 +191,38 @@ fn unusable_roms_root_rejected() {
     std::fs::write(&file, "x").unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let r = rom(1, "gba", "A.gba", "A", false);
-    let err = run(&r, b"D".to_vec(), &file.join("games"), &mut cache, None, None).unwrap_err();
+    let err = run(
+        &r,
+        b"D".to_vec(),
+        &file.join("games"),
+        &mut cache,
+        None,
+        None,
+    )
+    .unwrap_err();
     assert!(matches!(err, Error::Config(_)));
 }
 
 #[test]
 fn friendly_errors() {
-    let http = |status| Error::Http { status, body: String::new() };
+    let http = |status| Error::Http {
+        status,
+        body: String::new(),
+    };
     let m = friendly_download_error("Animal Crossing", 1542, &http(404));
-    assert!(m.contains("Animal Crossing") && m.contains("1542") && m.to_lowercase().contains("rescan"));
-    assert!(friendly_download_error("X", 1, &http(403)).to_lowercase().contains("token"));
+    assert!(
+        m.contains("Animal Crossing") && m.contains("1542") && m.to_lowercase().contains("rescan")
+    );
+    assert!(
+        friendly_download_error("X", 1, &http(403))
+            .to_lowercase()
+            .contains("token")
+    );
     assert!(friendly_download_error("X", 1, &http(500)).contains("500"));
-    assert_eq!(friendly_download_error("A", 1, &Error::Config("not writable".into())), "not writable");
+    assert_eq!(
+        friendly_download_error("A", 1, &Error::Config("not writable".into())),
+        "not writable"
+    );
 }
 
 type Clock = Arc<Mutex<Duration>>;
@@ -211,18 +273,27 @@ fn rate_limiter_unlimited_sleeps_when_ahead_not_when_under_and_follows_live_cap(
 
 #[test]
 fn friendly_errors_include_reason_phrase() {
-    let http = |status| Error::Http { status, body: String::new() };
+    let http = |status| Error::Http {
+        status,
+        body: String::new(),
+    };
     assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
-    assert!(friendly_download_error("X", 1, &http(500)).contains("HTTP 500 Internal Server Error."));
+    assert!(
+        friendly_download_error("X", 1, &http(500)).contains("HTTP 500 Internal Server Error.")
+    );
     assert!(friendly_download_error("X", 1, &http(403)).contains("(403 Forbidden)"));
 }
 
 #[test]
 fn rate_limit_is_re_read_during_download() {
-    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
     let calls = Arc::new(AtomicU64::new(0));
     let c = calls.clone();
-    let source: romhop_core::download::RateLimitSource = Arc::new(move || c.fetch_add(1, Ordering::SeqCst) * 0);
+    let source: romhop_core::download::RateLimitSource =
+        Arc::new(move || c.fetch_add(1, Ordering::SeqCst) * 0);
     let dir = tempfile::tempdir().unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let r = rom(1, "gba", "A.gba", "A", false);
@@ -232,8 +303,19 @@ fn rate_limit_is_re_read_during_download() {
     download_rom(
         &r,
         &client,
-        DownloadOptions { roms_root: dir.path(), cache: &mut cache, overrides: &ov, is_multi_file: None, on_progress: None, cancel: None, rate_limit_kbps: source },
+        DownloadOptions {
+            roms_root: dir.path(),
+            cache: &mut cache,
+            overrides: &ov,
+            is_multi_file: None,
+            on_progress: None,
+            cancel: None,
+            rate_limit_kbps: source,
+        },
     )
     .unwrap();
-    assert!(calls.load(Ordering::SeqCst) >= 3, "limit consulted once per chunk");
+    assert!(
+        calls.load(Ordering::SeqCst) >= 3,
+        "limit consulted once per chunk"
+    );
 }

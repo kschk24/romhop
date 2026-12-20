@@ -46,13 +46,21 @@ fn fake(respond: impl Fn(&Seen) -> (u16, String) + Send + 'static) -> Fake {
                 .iter()
                 .find(|h| h.field.equiv("Authorization"))
                 .map(|h| h.value.as_str().to_string());
-            let rec = Seen { method: req.method().to_string(), path, query, auth };
+            let rec = Seen {
+                method: req.method().to_string(),
+                path,
+                query,
+                auth,
+            };
             let (status, body) = respond(&rec);
             log.lock().unwrap().push(rec);
             let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(status));
         }
     });
-    Fake { base: format!("http://127.0.0.1:{port}"), seen }
+    Fake {
+        base: format!("http://127.0.0.1:{port}"),
+        seen,
+    }
 }
 
 fn client(f: &Fake) -> RommClient {
@@ -80,7 +88,10 @@ fn ping_hits_roms_with_limit_one_and_bearer_token() {
 fn ping_http_error_is_err() {
     let f = fake(|_| (401, r#"{"detail":"bad token"}"#.into()));
     let err = client(&f).ping().unwrap_err();
-    assert!(matches!(err, Error::Http { status: 401, .. }), "got {err:?}");
+    assert!(
+        matches!(err, Error::Http { status: 401, .. }),
+        "got {err:?}"
+    );
 }
 
 #[test]
@@ -108,32 +119,39 @@ fn list_roms_parses_all_fields() {
         }],"total":1,"limit":100,"offset":0}"#.into())
     });
     let roms = client(&f).list_roms(None).unwrap();
-    assert_eq!(roms, vec![Rom {
-        id: 18,
-        name: "Metal Gear Solid (USA)".into(),
-        platform_slug: "psx".into(),
-        fs_name: "Metal Gear Solid (USA).cue".into(),
-        fs_name_no_ext: "Metal Gear Solid (USA)".into(),
-        file_names: vec!["Metal Gear Solid (USA).cue".into(), "track01.bin".into()],
-        has_multiple_files: true,
-        url_cover: Some("/assets/covers/18.png".into()),
-        platform_name: Some("Sony PlayStation".into()),
-        regions: vec!["USA".into()],
-        languages: vec!["en".into()],
-        tags: vec!["Official".into()],
-        revision: Some("1".into()),
-        screenshots: vec!["/s/18.png".into()],
-    }]);
+    assert_eq!(
+        roms,
+        vec![Rom {
+            id: 18,
+            name: "Metal Gear Solid (USA)".into(),
+            platform_slug: "psx".into(),
+            fs_name: "Metal Gear Solid (USA).cue".into(),
+            fs_name_no_ext: "Metal Gear Solid (USA)".into(),
+            file_names: vec!["Metal Gear Solid (USA).cue".into(), "track01.bin".into()],
+            has_multiple_files: true,
+            url_cover: Some("/assets/covers/18.png".into()),
+            platform_name: Some("Sony PlayStation".into()),
+            regions: vec!["USA".into()],
+            languages: vec!["en".into()],
+            tags: vec!["Official".into()],
+            revision: Some("1".into()),
+            screenshots: vec!["/s/18.png".into()],
+        }]
+    );
 }
 
 #[test]
 fn list_roms_tolerates_null_and_missing_optional_fields() {
     let f = fake(|_| {
-        (200, r#"{"items":[{
+        (
+            200,
+            r#"{"items":[{
             "id":1,"name":"X","platform_slug":"psx",
             "fs_name":"X.cue","fs_name_no_ext":"X",
             "files":null,"has_multiple_files":null,"regions":null
-        }],"total":1}"#.into())
+        }],"total":1}"#
+                .into(),
+        )
     });
     let roms = client(&f).list_roms(None).unwrap();
     assert!(roms[0].file_names.is_empty());
@@ -149,12 +167,17 @@ fn list_roms_pages_until_total_reached() {
         let offset: u64 = s.param("offset").unwrap().parse().unwrap();
         let count = (250 - offset).min(100);
         let items: Vec<_> = (offset..offset + count)
-            .map(|id| serde_json::json!({
-                "id": id, "name": format!("R{id}"), "platform_slug": "psx",
-                "fs_name": "f", "fs_name_no_ext": "f",
-            }))
+            .map(|id| {
+                serde_json::json!({
+                    "id": id, "name": format!("R{id}"), "platform_slug": "psx",
+                    "fs_name": "f", "fs_name_no_ext": "f",
+                })
+            })
             .collect();
-        (200, serde_json::json!({"items": items, "total": 250}).to_string())
+        (
+            200,
+            serde_json::json!({"items": items, "total": 250}).to_string(),
+        )
     });
     let roms = client(&f).list_roms(None).unwrap();
     let ids: Vec<i64> = roms.iter().map(|r| r.id).collect();
@@ -163,7 +186,10 @@ fn list_roms_pages_until_total_reached() {
     let seen = f.seen.lock().unwrap();
     let offsets: Vec<u64> = seen.iter().map(offset_of).collect();
     assert_eq!(offsets, vec![0, 100, 200]);
-    assert!(seen.iter().all(|s| s.param("limit").as_deref() == Some("100")));
+    assert!(
+        seen.iter()
+            .all(|s| s.param("limit").as_deref() == Some("100"))
+    );
 }
 
 #[test]
@@ -176,7 +202,9 @@ fn list_roms_stops_on_empty_page_even_if_total_is_higher() {
 
 #[test]
 fn list_roms_accepts_bare_list_as_single_page() {
-    let f = fake(|_| (200, r#"[{"id":3,"name":"Sonic","platform_slug":"genesis","fs_name":"Sonic.md","fs_name_no_ext":"Sonic"}]"#.into()));
+    let f = fake(|_| {
+        (200, r#"[{"id":3,"name":"Sonic","platform_slug":"genesis","fs_name":"Sonic.md","fs_name_no_ext":"Sonic"}]"#.into())
+    });
     let roms = client(&f).list_roms(None).unwrap();
     assert_eq!(roms.len(), 1);
     assert_eq!(roms[0].id, 3);
@@ -198,7 +226,10 @@ fn list_roms_sends_search_term_only_when_given() {
 fn list_roms_http_error_is_err() {
     let f = fake(|_| (500, String::new()));
     let err = client(&f).list_roms(None).unwrap_err();
-    assert!(matches!(err, Error::Http { status: 500, .. }), "got {err:?}");
+    assert!(
+        matches!(err, Error::Http { status: 500, .. }),
+        "got {err:?}"
+    );
 }
 
 #[test]
@@ -216,5 +247,8 @@ fn list_platforms_returns_array_with_bearer() {
 fn list_platforms_403_is_http_error() {
     let f = fake(|_| (403, r#"{"detail":"Forbidden"}"#.into()));
     let err = client(&f).list_platforms().unwrap_err();
-    assert!(matches!(err, Error::Http { status: 403, .. }), "got {err:?}");
+    assert!(
+        matches!(err, Error::Http { status: 403, .. }),
+        "got {err:?}"
+    );
 }

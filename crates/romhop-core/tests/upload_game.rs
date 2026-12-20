@@ -1,0 +1,283 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use romhop_core::cancel::CancelToken;
+use romhop_core::error::Error;
+use romhop_core::local_index::LocalGame;
+use romhop_core::mapping_cache::MappingCache;
+use romhop_core::romm_client::RommClient;
+use romhop_core::upload_game::{UploadEvent, UploadOptions, run_upload_batch, upload_game};
+use romhop_core::upload_session::UploadSession;
+
+/// Fake RomM: `exists` lists file names whose /start answers "already exists"; `fail` names answer 500 at /start.
+fn fake(exists: &[&str], fail: &[&str]) -> (RommClient, Arc<Mutex<Vec<String>>>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let seen = log.clone();
+    let exists: Vec<String> = exists.iter().map(|s| s.to_string()).collect();
+    let fail: Vec<String> = fail.iter().map(|s| s.to_string()).collect();
+    std::thread::spawn(move || {
+        for mut req in server.incoming_requests() {
+            let mut sink = Vec::new();
+            req.as_reader().read_to_end(&mut sink).unwrap();
+            let name = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("x-upload-filename"))
+                .map(|h| h.value.to_string());
+            let path = req.url().to_string();
+            seen.lock()
+                .unwrap()
+                .push(format!("{} {}", req.method(), path));
+            let (status, body) = match name {
+                Some(n) if exists.contains(&n) => {
+                    (400, r#"{"detail":"already exists"}"#.to_string())
+                }
+                Some(n) if fail.contains(&n) => (500, "boom".to_string()),
+                _ if path == "/api/roms/upload/start" => (200, r#"{"upload_id":"u1"}"#.to_string()),
+                _ => (201, String::new()),
+            };
+            let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(status));
+        }
+    });
+    (
+        RommClient::new(&format!("http://127.0.0.1:{port}"), "tok"),
+        log,
+    )
+}
+
+fn game(system: &str, name: &str, files: &[&str]) -> LocalGame {
+    LocalGame {
+        system: system.into(),
+        game_name: name.into(),
+        file_names: files.iter().map(|s| s.to_string()).collect(),
+        match_key: name.to_lowercase(),
+    }
+}
+
+fn write(root: &Path, rel: &str, bytes: &[u8]) {
+    let p = root.join(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, bytes).unwrap();
+}
+
+fn session_json(s: &UploadSession) -> Option<serde_json::Value> {
+    std::fs::read_to_string(&s.path)
+        .ok()
+        .map(|t| serde_json::from_str(&t).unwrap())
+}
+
+struct Env {
+    dir: tempfile::TempDir,
+    cache: MappingCache,
+    session: UploadSession,
+}
+
+fn env() -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = MappingCache::load(&dir.path().join("cache.json")).unwrap();
+    let session = UploadSession::new(&dir.path().join("upload_session.json"));
+    Env {
+        dir,
+        cache,
+        session,
+    }
+}
+
+fn no_scan<'a>() -> UploadOptions<'a> {
+    UploadOptions {
+        scan_timeout: Duration::ZERO,
+        chunk_size: 4,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn uploads_real_files_with_cumulative_progress_and_seeds_fallback_entry() {
+    let (client, log) = fake(&[], &[]);
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    // flat file, subfolder-disc file, and ES-DE artifacts that must never be uploaded.
+    write(&root, "psx/Game/disc1.bin", b"12345678");
+    write(&root, "psx/Game/Game.m3u", b"disc1.bin");
+    write(&root, "psx/Game/noload.txt", b"");
+    let g = game("psx", "Game", &["disc1.bin", "Game.m3u", "noload.txt"]);
+
+    let (mut calls, mut events) = (Vec::new(), Vec::new());
+    let mut pf = |f: &str, sent: u64, total: u64| calls.push((f.to_string(), sent, total));
+    let mut ev = |x: UploadEvent| events.push(x);
+    let mut opts = no_scan();
+    opts.progress = Some(&mut pf);
+    opts.on_event = Some(&mut ev);
+    let r = upload_game(
+        &g,
+        &client,
+        3,
+        "psx",
+        &root,
+        &mut e.cache,
+        &e.session,
+        &mut opts,
+    )
+    .unwrap();
+    drop(opts);
+
+    assert_eq!(r.uploaded_files, vec!["disc1.bin".to_string()]);
+    assert!(r.fallback && r.seeded && !r.pending_metadata);
+    assert_eq!(
+        calls,
+        vec![("disc1.bin".into(), 4, 8), ("disc1.bin".into(), 8, 8)]
+    );
+    assert_eq!(
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.starts_with("POST /api/roms/upload/start"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        events,
+        vec![UploadEvent {
+            is_error: false,
+            message: "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing"
+                .into()
+        }]
+    );
+    // Fallback entry: rom_id 0, saved to disk, upload id bracketed away again.
+    let reloaded = MappingCache::load(&e.cache.path).unwrap();
+    let entry = reloaded.find_by_basename("Game", Some("psx")).unwrap();
+    assert_eq!(entry.rom_id, 0);
+    assert!(entry.candidate_basenames.contains("disc1"));
+    let s = session_json(&e.session).unwrap();
+    assert_eq!(s["active_uploads"], serde_json::json!([]));
+}
+
+#[test]
+fn no_real_files_and_already_existing_files_are_skipped_not_errors() {
+    let (client, log) = fake(&["a.sfc"], &[]);
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    write(&root, "snes/a.sfc", b"x");
+
+    let mut events = Vec::new();
+    let mut ev = |x: UploadEvent| events.push(x);
+    let mut opts = no_scan();
+    opts.on_event = Some(&mut ev);
+    let r = upload_game(
+        &game("snes", "g", &["g.m3u"]),
+        &client,
+        1,
+        "snes",
+        &root,
+        &mut e.cache,
+        &e.session,
+        &mut opts,
+    )
+    .unwrap();
+    assert!(r.uploaded_files.is_empty() && !r.seeded);
+    let r = upload_game(
+        &game("snes", "a.sfc", &["a.sfc"]),
+        &client,
+        1,
+        "snes",
+        &root,
+        &mut e.cache,
+        &e.session,
+        &mut opts,
+    )
+    .unwrap();
+    drop(opts);
+    assert_eq!(
+        (r.skipped_files, r.uploaded_files, r.seeded),
+        (vec!["a.sfc".to_string()], vec![], false)
+    );
+    assert_eq!(
+        events,
+        vec![
+            UploadEvent {
+                is_error: true,
+                message: "Upload skipped: g \u{2014} no real rom files found".into()
+            },
+            UploadEvent {
+                is_error: false,
+                message: "Already in RomM: a.sfc (1 file(s))".into()
+            },
+        ]
+    );
+    // No scan and no cache write when nothing was uploaded.
+    assert!(!log.lock().unwrap().iter().any(|l| l.contains("complete")));
+    assert!(!e.cache.path.exists());
+}
+
+#[test]
+fn cancel_before_upload_errors_and_batch_keeps_dirty_session() {
+    let (client, _) = fake(&[], &[]);
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    write(&root, "snes/a.sfc", b"x");
+    let token = CancelToken::new();
+    token.cancel();
+    let g = game("snes", "a.sfc", &["a.sfc"]);
+
+    let mut opts = no_scan();
+    opts.cancel = Some(&token);
+    assert!(matches!(
+        upload_game(
+            &g,
+            &client,
+            1,
+            "snes",
+            &root,
+            &mut e.cache,
+            &e.session,
+            &mut opts
+        ),
+        Err(Error::Cancelled)
+    ));
+
+    let jobs = vec![(g, 1, "snes".to_string())];
+    assert!(!run_upload_batch(&jobs, &client, &root, &mut e.cache, &e.session, &mut opts).unwrap());
+    // Cancelled: the file stays (in_progress) so the next start can reap leftovers.
+    assert_eq!(session_json(&e.session).unwrap()["in_progress"], true);
+}
+
+#[test]
+fn batch_continues_after_item_error_and_clears_session_on_clean_finish() {
+    let (client, _) = fake(&[], &["bad.sfc"]);
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    write(&root, "snes/bad.sfc", b"x");
+    write(&root, "snes/ok.sfc", b"y");
+    let jobs = vec![
+        (game("snes", "bad.sfc", &["bad.sfc"]), 1, "snes".to_string()),
+        (game("snes", "ok.sfc", &["ok.sfc"]), 1, "snes".to_string()),
+    ];
+
+    let (mut started, mut errors, mut events) = (Vec::new(), Vec::new(), Vec::new());
+    let mut st = |i: usize, n: usize, name: &str| started.push((i, n, name.to_string()));
+    let mut er = |name: &str, msg: &str| errors.push((name.to_string(), msg.to_string()));
+    let mut ev = |x: UploadEvent| events.push(x);
+    let mut opts = no_scan();
+    opts.on_item_started = Some(&mut st);
+    opts.on_item_error = Some(&mut er);
+    opts.on_event = Some(&mut ev);
+    assert!(run_upload_batch(&jobs, &client, &root, &mut e.cache, &e.session, &mut opts).unwrap());
+    drop(opts);
+
+    assert_eq!(
+        started,
+        vec![(1, 2, "bad.sfc".to_string()), (2, 2, "ok.sfc".to_string())]
+    );
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].0, "bad.sfc");
+    assert!(errors[0].1.contains("500"));
+    assert!(events[0].is_error && events[0].message == errors[0].1);
+    assert!(events[1].message.starts_with("Uploaded ok.sfc"));
+    assert!(
+        session_json(&e.session).is_none(),
+        "session file removed on clean finish"
+    );
+}

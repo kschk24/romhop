@@ -3,14 +3,23 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 fn env(home: &str) -> Env {
-    Env { home: PathBuf::from(home), ..Env::default() }
+    Env {
+        home: PathBuf::from(home),
+        ..Env::default()
+    }
 }
 
 #[test]
 fn linux_defaults_to_dot_config_and_local_share() {
     let e = env("/h/u");
-    assert_eq!(paths::config_dir_for(Os::Linux, &e), PathBuf::from("/h/u/.config/romhop"));
-    assert_eq!(paths::data_dir_for(Os::Linux, &e), PathBuf::from("/h/u/.local/share/romhop"));
+    assert_eq!(
+        paths::config_dir_for(Os::Linux, &e),
+        PathBuf::from("/h/u/.config/romhop")
+    );
+    assert_eq!(
+        paths::data_dir_for(Os::Linux, &e),
+        PathBuf::from("/h/u/.local/share/romhop")
+    );
 }
 
 #[test]
@@ -18,13 +27,25 @@ fn linux_xdg_overrides_and_blank_falls_back() {
     let mut e = env("/h/u");
     e.xdg_config_home = Some(OsString::from("/x/cfg"));
     e.xdg_data_home = Some(OsString::from("  /x/data  "));
-    assert_eq!(paths::config_dir_for(Os::Linux, &e), PathBuf::from("/x/cfg/romhop"));
-    assert_eq!(paths::data_dir_for(Os::Linux, &e), PathBuf::from("/x/data/romhop"));
+    assert_eq!(
+        paths::config_dir_for(Os::Linux, &e),
+        PathBuf::from("/x/cfg/romhop")
+    );
+    assert_eq!(
+        paths::data_dir_for(Os::Linux, &e),
+        PathBuf::from("/x/data/romhop")
+    );
 
     e.xdg_config_home = Some(OsString::from("   "));
     e.xdg_data_home = Some(OsString::new());
-    assert_eq!(paths::config_dir_for(Os::Linux, &e), PathBuf::from("/h/u/.config/romhop"));
-    assert_eq!(paths::data_dir_for(Os::Linux, &e), PathBuf::from("/h/u/.local/share/romhop"));
+    assert_eq!(
+        paths::config_dir_for(Os::Linux, &e),
+        PathBuf::from("/h/u/.config/romhop")
+    );
+    assert_eq!(
+        paths::data_dir_for(Os::Linux, &e),
+        PathBuf::from("/h/u/.local/share/romhop")
+    );
 }
 
 #[test]
@@ -54,13 +75,25 @@ fn settings_path_is_under_config_dir_and_honours_xdg() {
     );
     let mut e = env("/h/u");
     e.xdg_config_home = Some(OsString::from("/x/cfg"));
-    assert_eq!(paths::settings_path_for(Os::Linux, &e), PathBuf::from("/x/cfg/romhop/settings.ini"));
+    assert_eq!(
+        paths::settings_path_for(Os::Linux, &e),
+        PathBuf::from("/x/cfg/romhop/settings.ini")
+    );
 }
 
 #[test]
 fn process_accessors_use_current_platform_names() {
     assert!(paths::config_dir().ends_with("romhop"));
-    assert_eq!(paths::settings_path(), paths::config_dir().join("settings.ini"));
-    assert_eq!(paths::mapping_cache_path(), paths::data_dir().join("mapping_cache.json"));
-    assert_eq!(paths::platform_names_path(), paths::data_dir().join("platform_names.json"));
+    assert_eq!(
+        paths::settings_path(),
+        paths::config_dir().join("settings.ini")
+    );
+    assert_eq!(
+        paths::mapping_cache_path(),
+        paths::data_dir().join("mapping_cache.json")
+    );
+    assert_eq!(
+        paths::platform_names_path(),
+        paths::data_dir().join("platform_names.json")
+    );
 }

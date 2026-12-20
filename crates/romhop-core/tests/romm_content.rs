@@ -2,8 +2,8 @@ use std::io::{Cursor, Read};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
-use romhop_core::romm_client::RommClient;
 use romhop_core::Error;
+use romhop_core::romm_client::RommClient;
 
 type Reply = tiny_http::Response<Cursor<Vec<u8>>>;
 
@@ -26,7 +26,11 @@ fn serve(reply: impl FnOnce() -> Reply + Send + 'static) -> (String, Receiver<Se
             .iter()
             .find(|h| h.field.equiv("Authorization"))
             .map(|h| h.value.as_str().to_string());
-        tx.send(Seen { path: req.url().to_string(), auth }).unwrap();
+        tx.send(Seen {
+            path: req.url().to_string(),
+            auth,
+        })
+        .unwrap();
         req.respond(reply()).unwrap();
     });
     (base, rx)
@@ -54,7 +58,13 @@ fn stream_reports_content_length_and_yields_every_byte() {
 fn stream_total_is_none_without_content_length() {
     // Response::new with no data length makes tiny_http send chunked encoding: no Content-Length.
     let (base, _rx) = serve(|| {
-        tiny_http::Response::new(tiny_http::StatusCode(200), vec![], Cursor::new(b"ab".to_vec()), None, None)
+        tiny_http::Response::new(
+            tiny_http::StatusCode(200),
+            vec![],
+            Cursor::new(b"ab".to_vec()),
+            None,
+            None,
+        )
     });
 
     let mut stream = client(&base, "").stream_rom_content(1, "x").unwrap();
@@ -69,8 +79,13 @@ fn stream_percent_encodes_out_name_like_python_quote() {
     // Python quote(s, safe=''): space and slash encoded, `-._~` and alphanumerics literal.
     let (base, rx) = serve(|| tiny_http::Response::from_data(Vec::new()));
 
-    client(&base, "").stream_rom_content(9, "a b/c-1.~_z").unwrap();
-    assert_eq!(rx.recv().unwrap().path, "/api/roms/9/content/a%20b%2Fc-1.~_z");
+    client(&base, "")
+        .stream_rom_content(9, "a b/c-1.~_z")
+        .unwrap();
+    assert_eq!(
+        rx.recv().unwrap().path,
+        "/api/roms/9/content/a%20b%2Fc-1.~_z"
+    );
 }
 
 #[test]
@@ -83,7 +98,8 @@ fn stream_sends_bearer_token() {
 
 #[test]
 fn stream_non_2xx_is_http_error_with_body_snippet() {
-    let (base, _rx) = serve(|| tiny_http::Response::from_data(b"no such rom".to_vec()).with_status_code(404));
+    let (base, _rx) =
+        serve(|| tiny_http::Response::from_data(b"no such rom".to_vec()).with_status_code(404));
 
     match client(&base, "").stream_rom_content(1, "x") {
         Err(Error::Http { status, body }) => {
@@ -101,7 +117,9 @@ fn download_cover_returns_whole_body_for_relative_url() {
     let sent = png.clone();
     let (base, rx) = serve(move || tiny_http::Response::from_data(sent));
 
-    let bytes = client(&base, "").download_cover("/assets/covers/1.png").unwrap();
+    let bytes = client(&base, "")
+        .download_cover("/assets/covers/1.png")
+        .unwrap();
     assert_eq!(bytes, png);
     assert_eq!(rx.recv().unwrap().path, "/assets/covers/1.png");
 }
@@ -112,13 +130,16 @@ fn download_cover_accepts_body_above_default_10_mib_cap() {
     let len = big.len();
     let (base, _rx) = serve(move || tiny_http::Response::from_data(big));
 
-    let bytes = client(&base, "").download_cover("/assets/covers/big.png").unwrap();
+    let bytes = client(&base, "")
+        .download_cover("/assets/covers/big.png")
+        .unwrap();
     assert_eq!(bytes.len(), len);
 }
 
 #[test]
 fn download_cover_non_2xx_is_http_error() {
-    let (base, _rx) = serve(|| tiny_http::Response::from_data(b"boom".to_vec()).with_status_code(500));
+    let (base, _rx) =
+        serve(|| tiny_http::Response::from_data(b"boom".to_vec()).with_status_code(500));
 
     match client(&base, "").download_cover("/assets/covers/1.png") {
         Err(Error::Http { status, .. }) => assert_eq!(status, 500),

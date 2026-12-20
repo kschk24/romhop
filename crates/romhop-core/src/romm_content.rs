@@ -5,7 +5,11 @@ use crate::model::RomStream;
 use crate::romm_client::RommClient;
 
 /// Python `quote(s, safe='')`: unreserved `A-Za-z0-9_.-~` stay literal, everything else is encoded.
-const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
+const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 /// Upper bound for a cover image body. ureq's default 10 MiB cap is too small for some art.
 const COVER_BODY_LIMIT: u64 = 64 << 20;
@@ -24,7 +28,10 @@ impl RommClient {
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.parse::<u64>().ok());
         let reader = resp.into_body().into_with_config().limit(u64::MAX).reader();
-        Ok(RomStream { total, reader: Box::new(reader) })
+        Ok(RomStream {
+            total,
+            reader: Box::new(reader),
+        })
     }
 
     /// GET a relative cover url, whole body (raise the cap for images).

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 
 use crate::error::{Error, Result};
-use crate::token;
 use crate::model::Overrides;
+use crate::token;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -46,21 +46,88 @@ pub const CATEGORY_ORDER: [&str; 3] = ["connection", "paths", "behavior"];
 
 macro_rules! spec {
     ($k:expr, $c:expr, $l:expr, $t:expr, $h:expr) => {
-        FieldSpec { key: $k, category: $c, label: $l, ty: $t, help: $h, options: &[] }
+        FieldSpec {
+            key: $k,
+            category: $c,
+            label: $l,
+            ty: $t,
+            help: $h,
+            options: &[],
+        }
     };
 }
 
 static SCHEMA: [FieldSpec; 17] = [
-    spec!("romm_url", "connection", "RomM URL", "str", "Base URL of your RomM server"),
-    spec!("roms_root", "paths", "Rom directory", "path", "Local root of your ROM library"),
-    spec!("saves_dir", "paths", "Saves directory", "path", "Folder RetroArch reads/writes save files in"),
-    spec!("states_dir", "paths", "States directory", "path", "Folder RetroArch reads/writes save states in"),
-    spec!("sort_saves_by_core", "behavior", "Sort saves by core", "bool", "Mirror RetroArch's per-core save subfolders"),
-    spec!("sort_states_by_core", "behavior", "Sort states by core", "bool", "Mirror RetroArch's per-core state subfolders"),
-    spec!("sync_enabled", "behavior", "Enable save sync", "bool", "Auto-push changed saves to RomM after play"),
-    spec!("start_on_login", "behavior", "Start on login", "bool", "Launch romhop to the system tray when you log in"),
-    spec!("sync_delay_seconds", "behavior", "Sync delay (seconds)", "float", "Debounce window before pushing a changed save"),
-    spec!("download_rate_limit_kbps", "behavior", "Download limit (KB/s, 0 = unlimited)", "int", "Throttle downloads; 0 disables the cap"),
+    spec!(
+        "romm_url",
+        "connection",
+        "RomM URL",
+        "str",
+        "Base URL of your RomM server"
+    ),
+    spec!(
+        "roms_root",
+        "paths",
+        "Rom directory",
+        "path",
+        "Local root of your ROM library"
+    ),
+    spec!(
+        "saves_dir",
+        "paths",
+        "Saves directory",
+        "path",
+        "Folder RetroArch reads/writes save files in"
+    ),
+    spec!(
+        "states_dir",
+        "paths",
+        "States directory",
+        "path",
+        "Folder RetroArch reads/writes save states in"
+    ),
+    spec!(
+        "sort_saves_by_core",
+        "behavior",
+        "Sort saves by core",
+        "bool",
+        "Mirror RetroArch's per-core save subfolders"
+    ),
+    spec!(
+        "sort_states_by_core",
+        "behavior",
+        "Sort states by core",
+        "bool",
+        "Mirror RetroArch's per-core state subfolders"
+    ),
+    spec!(
+        "sync_enabled",
+        "behavior",
+        "Enable save sync",
+        "bool",
+        "Auto-push changed saves to RomM after play"
+    ),
+    spec!(
+        "start_on_login",
+        "behavior",
+        "Start on login",
+        "bool",
+        "Launch romhop to the system tray when you log in"
+    ),
+    spec!(
+        "sync_delay_seconds",
+        "behavior",
+        "Sync delay (seconds)",
+        "float",
+        "Debounce window before pushing a changed save"
+    ),
+    spec!(
+        "download_rate_limit_kbps",
+        "behavior",
+        "Download limit (KB/s, 0 = unlimited)",
+        "int",
+        "Throttle downloads; 0 disables the cap"
+    ),
     FieldSpec {
         key: "theme_mode",
         category: "behavior",
@@ -69,12 +136,48 @@ static SCHEMA: [FieldSpec; 17] = [
         help: "Color scheme: system follows the OS preference",
         options: &["system", "light", "dark"],
     },
-    spec!("auto_update_check", "behavior", "Check for updates on launch", "bool", "Look for a new version at startup (frozen installs only)"),
-    spec!("update_include_prereleases", "behavior", "Include experimental pre-release updates", "bool", "Opt in to release-candidate and beta builds (frozen installs only)"),
-    spec!("debug_logging", "behavior", "Detailed logging (debug)", "bool", "Write DEBUG-level entries to the log file (default: INFO only)"),
-    spec!("desktop_notifications", "behavior", "Desktop notifications", "bool", "Show OS notifications for sync, downloads, and errors when romhop is in the background (requires system tray)"),
-    spec!("scan_timeout_seconds", "behavior", "Upload scan timeout (seconds)", "int", "How long to wait for RomM to finish importing an uploaded game (0 = skip scan trigger)"),
-    spec!("upload_chunk_size_mb", "behavior", "Upload chunk size (MB)", "int", "Bytes per chunk when uploading; bigger = fewer round-trips = faster, but a strict reverse proxy may reject large bodies (lower if uploads fail)"),
+    spec!(
+        "auto_update_check",
+        "behavior",
+        "Check for updates on launch",
+        "bool",
+        "Look for a new version at startup (frozen installs only)"
+    ),
+    spec!(
+        "update_include_prereleases",
+        "behavior",
+        "Include experimental pre-release updates",
+        "bool",
+        "Opt in to release-candidate and beta builds (frozen installs only)"
+    ),
+    spec!(
+        "debug_logging",
+        "behavior",
+        "Detailed logging (debug)",
+        "bool",
+        "Write DEBUG-level entries to the log file (default: INFO only)"
+    ),
+    spec!(
+        "desktop_notifications",
+        "behavior",
+        "Desktop notifications",
+        "bool",
+        "Show OS notifications for sync, downloads, and errors when romhop is in the background (requires system tray)"
+    ),
+    spec!(
+        "scan_timeout_seconds",
+        "behavior",
+        "Upload scan timeout (seconds)",
+        "int",
+        "How long to wait for RomM to finish importing an uploaded game (0 = skip scan trigger)"
+    ),
+    spec!(
+        "upload_chunk_size_mb",
+        "behavior",
+        "Upload chunk size (MB)",
+        "int",
+        "Bytes per chunk when uploading; bigger = fewer round-trips = faster, but a strict reverse proxy may reject large bodies (lower if uploads fail)"
+    ),
 ];
 
 /// The single schema table, same order as Python `SCHEMA`.
@@ -123,7 +226,10 @@ pub fn default_settings() -> Settings {
 }
 
 fn parse_bool(raw: &str) -> bool {
-    matches!(raw.trim().to_lowercase().as_str(), "true" | "1" | "yes" | "on")
+    matches!(
+        raw.trim().to_lowercase().as_str(),
+        "true" | "1" | "yes" | "on"
+    )
 }
 
 fn parse_int(raw: &str) -> Option<i64> {
@@ -155,7 +261,9 @@ fn apply_raw(s: &mut Settings, key: &str, raw: &str) -> bool {
             None => return false,
         },
         "download_rate_limit_kbps" | "scan_timeout_seconds" | "upload_chunk_size_mb" => {
-            let Some(v) = parse_int(raw) else { return false };
+            let Some(v) = parse_int(raw) else {
+                return false;
+            };
             match key {
                 "download_rate_limit_kbps" => s.download_rate_limit_kbps = v,
                 "scan_timeout_seconds" => s.scan_timeout_seconds = v,
@@ -170,7 +278,11 @@ fn apply_raw(s: &mut Settings, key: &str, raw: &str) -> bool {
 fn render_path(p: &Path) -> String {
     // Python renders `Path("")` as "."; keep the ini byte-compatible.
     let s = p.to_string_lossy();
-    if s.is_empty() { ".".into() } else { s.into_owned() }
+    if s.is_empty() {
+        ".".into()
+    } else {
+        s.into_owned()
+    }
 }
 
 fn render_float(v: f64) -> String {
@@ -209,7 +321,11 @@ pub fn format_ini(settings: &Settings) -> String {
         lines.push(format!("[{category}]"));
         for spec in schema().iter().filter(|f| f.category == category) {
             lines.push(format!("# {}", spec.help));
-            lines.push(format!("{} = {}", spec.key, render_field(settings, spec.key)));
+            lines.push(format!(
+                "{} = {}",
+                spec.key,
+                render_field(settings, spec.key)
+            ));
         }
         lines.push(String::new());
     }
@@ -305,7 +421,12 @@ fn load_legacy_json(path: &Path) -> Option<Settings> {
         if let Some(m) = obj.get(key).and_then(|v| v.as_object()) {
             let map: Overrides = m
                 .iter()
-                .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string)))
+                .map(|(k, v)| {
+                    (
+                        k.clone(),
+                        v.as_str().map_or_else(|| v.to_string(), str::to_string),
+                    )
+                })
                 .collect();
             if key == "platform_overrides" {
                 s.platform_overrides = map;
@@ -330,12 +451,17 @@ pub fn load_settings(path: &Path) -> Settings {
         }
         return default_settings();
     }
-    let Some(ini) = std::fs::read_to_string(path).ok().and_then(|t| parse_ini(&t)) else {
+    let Some(ini) = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| parse_ini(&t))
+    else {
         return default_settings();
     };
     let mut s = default_settings();
     for spec in schema() {
-        let Some(opts) = ini.get(spec.category) else { continue };
+        let Some(opts) = ini.get(spec.category) else {
+            continue;
+        };
         if let Some((_, raw)) = opts.iter().find(|(k, _)| k == spec.key) {
             apply_raw(&mut s, spec.key, raw); // malformed -> default stays
         }
@@ -368,7 +494,11 @@ fn expanduser(p: &Path) -> PathBuf {
 /// True when a file can be created (and removed) inside `dir`.
 fn dir_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".romhop-write-probe-{}", std::process::id()));
-    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
             true
@@ -397,10 +527,15 @@ pub fn roms_root_problem(roms_root: &Path) -> Option<String> {
         }
     }
     if !probe.exists() {
-        return Some(format!("ROMs folder '{shown}' is on a path that does not exist."));
+        return Some(format!(
+            "ROMs folder '{shown}' is on a path that does not exist."
+        ));
     }
     if !probe.is_dir() {
-        return Some(format!("ROMs folder '{shown}': '{}' is not a directory.", probe.display()));
+        return Some(format!(
+            "ROMs folder '{shown}': '{}' is not a directory.",
+            probe.display()
+        ));
     }
     if !dir_writable(&probe) {
         return Some(format!(
@@ -442,8 +577,14 @@ pub fn set_value(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
         }
         _ => {
             if !apply_raw(settings, key, value) {
-                let what = if spec.ty == "int" { "an integer" } else { "a number" };
-                return Err(Error::Config(format!("{key} must be {what}, got {value:?}")));
+                let what = if spec.ty == "int" {
+                    "an integer"
+                } else {
+                    "a number"
+                };
+                return Err(Error::Config(format!(
+                    "{key} must be {what}, got {value:?}"
+                )));
             }
         }
     }

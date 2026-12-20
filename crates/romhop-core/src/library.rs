@@ -21,7 +21,10 @@ const NOLOAD_SENTINEL: &str = "noload.txt";
 /// for common names (`ß`/`ẞ` -> `ss`, final sigma -> sigma) matches Python for those.
 pub fn norm(s: &str) -> String {
     let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    collapsed.to_lowercase().replace('ß', "ss").replace('ς', "σ")
+    collapsed
+        .to_lowercase()
+        .replace('ß', "ss")
+        .replace('ς', "σ")
 }
 
 /// Digit run, compared numerically without parsing (leading zeros stripped).
@@ -30,7 +33,10 @@ struct Num(String);
 
 impl Ord for Num {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.0.len().cmp(&other.0.len()).then_with(|| self.0.cmp(&other.0))
+        self.0
+            .len()
+            .cmp(&other.0.len())
+            .then_with(|| self.0.cmp(&other.0))
     }
 }
 
@@ -86,7 +92,11 @@ fn suffix_lower(name: &str) -> String {
 }
 
 fn descriptors(sorted: &[&String]) -> Vec<String> {
-    let cues: Vec<String> = sorted.iter().filter(|f| suffix_lower(f) == ".cue").map(|f| f.to_string()).collect();
+    let cues: Vec<String> = sorted
+        .iter()
+        .filter(|f| suffix_lower(f) == ".cue")
+        .map(|f| f.to_string())
+        .collect();
     if !cues.is_empty() {
         return cues;
     }
@@ -117,7 +127,10 @@ pub fn candidate_basenames(game_name: &str, file_names: &[String]) -> BTreeSet<S
     names.insert(game_name.to_string());
     for f in file_names {
         names.insert(f.clone());
-        let stem = Path::new(f).file_stem().and_then(OsStr::to_str).unwrap_or_default();
+        let stem = Path::new(f)
+            .file_stem()
+            .and_then(OsStr::to_str)
+            .unwrap_or_default();
         names.insert(stem.to_string());
     }
     names
@@ -133,8 +146,18 @@ fn basename(name: &str) -> Result<String> {
 
 /// `<roms_root>/<system>/<game_name>/` files + `<game_name>.m3u` + `noload.txt`; returns the .m3u path.
 /// Err(UnsafeName) for empty/`.`/`..`/names with separators; every file key is reduced to its basename.
-pub fn write_game(roms_root: &Path, system: &str, game_name: &str, files: &[(String, Vec<u8>)]) -> Result<PathBuf> {
-    if game_name.is_empty() || game_name.contains('/') || game_name.contains('\\') || game_name == "." || game_name == ".." {
+pub fn write_game(
+    roms_root: &Path,
+    system: &str,
+    game_name: &str,
+    files: &[(String, Vec<u8>)],
+) -> Result<PathBuf> {
+    if game_name.is_empty()
+        || game_name.contains('/')
+        || game_name.contains('\\')
+        || game_name == "."
+        || game_name == ".."
+    {
         return Err(Error::UnsafeName(game_name.to_string()));
     }
     // Validate all keys before touching the disk. Same basename: later data wins, first position kept (dict semantics).
@@ -162,7 +185,11 @@ pub fn write_game(roms_root: &Path, system: &str, game_name: &str, files: &[(Str
 }
 
 /// Folder (or system dir) holding the game on disk, None if absent.
-pub fn local_game_dir(rom: &Rom, roms_root: Option<&Path>, overrides: &Overrides) -> Option<PathBuf> {
+pub fn local_game_dir(
+    rom: &Rom,
+    roms_root: Option<&Path>,
+    overrides: &Overrides,
+) -> Option<PathBuf> {
     let roms_root = roms_root?;
     let system = esde_system_for_slug(&rom.platform_slug, overrides);
     let system_dir = roms_root.join(system);
@@ -172,7 +199,9 @@ pub fn local_game_dir(rom: &Rom, roms_root: Option<&Path>, overrides: &Overrides
         return Some(game_dir);
     }
     // Single-file: the rom sits flat in the system dir.
-    let flat_name = Path::new(&rom.fs_name).file_name().unwrap_or(OsStr::new(""));
+    let flat_name = Path::new(&rom.fs_name)
+        .file_name()
+        .unwrap_or(OsStr::new(""));
     if system_dir.join(flat_name).exists() {
         return Some(system_dir);
     }
@@ -180,7 +209,12 @@ pub fn local_game_dir(rom: &Rom, roms_root: Option<&Path>, overrides: &Overrides
 }
 
 /// Flat cartridge rom `<roms_root>/<system>/<file_name>` (basename only); returns its path.
-pub fn write_single_file(roms_root: &Path, system: &str, file_name: &str, data: &[u8]) -> Result<PathBuf> {
+pub fn write_single_file(
+    roms_root: &Path,
+    system: &str,
+    file_name: &str,
+    data: &[u8],
+) -> Result<PathBuf> {
     let safe_name = basename(file_name)?;
     let system_dir = roms_root.join(system);
     fs::create_dir_all(&system_dir).map_err(|e| Error::io(&system_dir, e))?;

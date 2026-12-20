@@ -1,12 +1,16 @@
 //! Port of `upload_game` and `run_upload_batch`.
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
 use crate::cancel::CancelToken;
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::library::candidate_basenames;
 use crate::local_index::LocalGame;
-use crate::mapping_cache::MappingCache;
+use crate::mapping_cache::{MappingCache, RomEntry, seed_entry};
 use crate::romm_client::RommClient;
+use crate::romm_upload::UploadRomOptions;
+use crate::upload_discover::{game_file_path, is_real_rom_file};
 use crate::upload_session::UploadSession;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -65,28 +69,217 @@ impl Default for UploadOptions<'_> {
 /// `... - run a Scan in RomM to finish importing`, `Upload skipped: <g> - no real rom files found`).
 #[allow(clippy::too_many_arguments)]
 pub fn upload_game(
-    _game: &LocalGame,
-    _client: &RommClient,
-    _platform_id: i64,
-    _platform_slug: &str,
-    _roms_root: &Path,
-    _cache: &mut MappingCache,
-    _session: &UploadSession,
-    _opts: &mut UploadOptions<'_>,
+    game: &LocalGame,
+    client: &RommClient,
+    platform_id: i64,
+    platform_slug: &str,
+    roms_root: &Path,
+    cache: &mut MappingCache,
+    session: &UploadSession,
+    opts: &mut UploadOptions<'_>,
 ) -> Result<UploadResult> {
-    todo!("upload-client-upload-game: upload_game")
+    let mut result = UploadResult {
+        game_name: game.game_name.clone(),
+        system: game.system.clone(),
+        ..Default::default()
+    };
+
+    let real_files: Vec<&String> = game
+        .file_names
+        .iter()
+        .filter(|f| is_real_rom_file(f))
+        .collect();
+    if real_files.is_empty() {
+        emit(
+            opts,
+            true,
+            format!(
+                "Upload skipped: {} \u{2014} no real rom files found",
+                game.game_name
+            ),
+        );
+        return Ok(result);
+    }
+
+    // Resolve every path once and sum sizes so progress is a determinate "sent / total" over the whole game.
+    let paths: Vec<_> = real_files
+        .iter()
+        .map(|f| game_file_path(game, roms_root, f))
+        .collect();
+    let total_bytes: u64 = paths
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len())
+        .sum();
+    let mut game_sent: u64 = 0;
+
+    // 1. Upload files.
+    for (fname, fpath) in real_files.iter().zip(&paths) {
+        if opts.cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(Error::Cancelled);
+        }
+        if !fpath.exists() {
+            continue;
+        }
+        let mut on_chunk = |n: u64| {
+            game_sent += n;
+            if let Some(cb) = opts.progress.as_mut() {
+                cb(fname, game_sent, total_bytes);
+            }
+        };
+        let mut on_start = |uid: &str| {
+            let _ = session.add_upload(uid, platform_id, "");
+        };
+        let mut on_end = |uid: &str| {
+            let _ = session.remove_upload(uid);
+        };
+        let mut up = UploadRomOptions {
+            cancel: opts.cancel,
+            chunk_size: opts.chunk_size,
+            progress: Some(&mut on_chunk),
+            on_session_start: Some(&mut on_start),
+            on_session_end: Some(&mut on_end),
+        };
+        match client.upload_rom(platform_id, fpath, fname, &mut up) {
+            Ok(()) => result.uploaded_files.push((*fname).clone()),
+            Err(Error::AlreadyExists(_)) => result.skipped_files.push((*fname).clone()),
+            Err(e) => return Err(e),
+        }
+    }
+
+    if result.uploaded_files.is_empty() {
+        // Everything already existed: report as skipped, not as an error.
+        emit(
+            opts,
+            false,
+            format!(
+                "Already in RomM: {} ({} file(s))",
+                game.game_name,
+                result.skipped_files.len()
+            ),
+        );
+        return Ok(result);
+    }
+
+    // 2. Trigger scan.
+    let mut scan_ok = false;
+    if opts.scan_timeout > Duration::ZERO {
+        match client.trigger_scan(platform_id, opts.scan_timeout) {
+            Ok(_) => scan_ok = true,
+            Err(_) => result.fallback = true,
+        }
+    } else {
+        result.fallback = true;
+    }
+
+    // 3. Find the materialized roms.
+    let mut found_roms = Vec::new();
+    if scan_ok {
+        let fs_names: BTreeSet<String> = result.uploaded_files.iter().cloned().collect();
+        if let Ok(roms) = client.find_roms_by_fs_names(platform_slug, &fs_names, None) {
+            found_roms = roms;
+        }
+    }
+
+    // 4. Seed the mapping cache.
+    if !found_roms.is_empty() {
+        for rom in &found_roms {
+            cache.add(seed_entry(
+                rom.id,
+                &game.system,
+                &rom.fs_name_no_ext,
+                &game.file_names,
+            ));
+        }
+        cache.save()?;
+        result.seeded = true;
+    } else if result.fallback || !scan_ok {
+        // Basic entry keyed by game_name so saves can still sync.
+        cache.add(RomEntry {
+            rom_id: 0,
+            system: game.system.clone(),
+            game_name: game.game_name.clone(),
+            candidate_basenames: candidate_basenames(&game.game_name, &game.file_names),
+        });
+        cache.save()?;
+        result.seeded = true;
+    }
+
+    // 5. Activity line.
+    let (n_up, n_sk) = (result.uploaded_files.len(), result.skipped_files.len());
+    let msg = if result.fallback {
+        format!(
+            "Uploaded {} ({n_up} file(s)) \u{2014} run a Scan in RomM to finish importing",
+            game.game_name
+        )
+    } else {
+        let mut m = format!("Uploaded {} ({n_up} file(s))", game.game_name);
+        if n_sk > 0 {
+            m.push_str(&format!(", {n_sk} already existed"));
+        }
+        m
+    };
+    emit(opts, false, msg);
+    Ok(result)
 }
 
 /// `jobs` = `(game, platform_id, platform_slug)`. `session.set_in_progress()` first, bracket every upload id with
 /// `add_upload`/`remove_upload` (via `UploadRomOptions` hooks), `session.clear()` unless cancelled. A per-game error goes to
 /// `on_item_error` + an error `UploadEvent`; the batch continues. Returns `Ok(true)` when not cancelled.
 pub fn run_upload_batch(
-    _jobs: &[(LocalGame, i64, String)],
-    _client: &RommClient,
-    _roms_root: &Path,
-    _cache: &mut MappingCache,
-    _session: &UploadSession,
-    _opts: &mut UploadOptions<'_>,
+    jobs: &[(LocalGame, i64, String)],
+    client: &RommClient,
+    roms_root: &Path,
+    cache: &mut MappingCache,
+    session: &UploadSession,
+    opts: &mut UploadOptions<'_>,
 ) -> Result<bool> {
-    todo!("upload-client-upload-game: run_upload_batch")
+    session.set_in_progress()?;
+    let n = jobs.len();
+    let mut cancelled = false;
+
+    for (i, (game, platform_id, platform_slug)) in jobs.iter().enumerate() {
+        if opts.cancel.is_some_and(CancelToken::is_cancelled) {
+            cancelled = true;
+            break;
+        }
+        if let Some(cb) = opts.on_item_started.as_mut() {
+            cb(i + 1, n, &game.game_name);
+        }
+        match upload_game(
+            game,
+            client,
+            *platform_id,
+            platform_slug,
+            roms_root,
+            cache,
+            session,
+            opts,
+        ) {
+            Ok(_) => {}
+            Err(Error::Cancelled) => {
+                cancelled = true;
+                break;
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                if let Some(cb) = opts.on_item_error.as_mut() {
+                    cb(&game.game_name, &msg);
+                }
+                emit(opts, true, msg);
+            }
+        }
+    }
+
+    // A cancelled batch keeps the dirty flag so the next start can reap leftover uploads.
+    if !cancelled {
+        session.clear()?;
+    }
+    Ok(!cancelled)
+}
+
+fn emit(opts: &mut UploadOptions<'_>, is_error: bool, message: String) {
+    if let Some(cb) = opts.on_event.as_mut() {
+        cb(UploadEvent { is_error, message });
+    }
 }

@@ -1,5 +1,5 @@
-use romhop_core::token::{self, KEYRING_SERVICE, KEYRING_USER};
 use romhop_core::Error;
+use romhop_core::token::{self, KEYRING_SERVICE, KEYRING_USER};
 
 // The real keyring is never touched here: it is the user's stored API token.
 // Only the pure read/write rules are checked; the live roundtrip runs on the CI Windows job.
@@ -55,5 +55,8 @@ fn write_failure_surfaces_as_keyring_error() {
 #[ignore = "needs a real, unlocked OS keyring"]
 fn real_keyring_round_trip() {
     romhop_core::token::set_token("romhop-test-token").unwrap();
-    assert_eq!(romhop_core::token::get_token().as_deref(), Some("romhop-test-token"));
+    assert_eq!(
+        romhop_core::token::get_token().as_deref(),
+        Some("romhop-test-token")
+    );
 }

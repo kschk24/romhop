@@ -31,7 +31,8 @@ impl PlatformNames {
                 continue;
             };
             if self.names.get(&rom.platform_slug).map(String::as_str) != Some(name) {
-                self.names.insert(rom.platform_slug.clone(), name.to_owned());
+                self.names
+                    .insert(rom.platform_slug.clone(), name.to_owned());
                 changed = true;
             }
         }
@@ -42,7 +43,10 @@ impl PlatformNames {
 
     /// Stored name, else the slug.
     pub fn name_for(&self, slug: &str) -> String {
-        self.names.get(slug).cloned().unwrap_or_else(|| slug.to_owned())
+        self.names
+            .get(slug)
+            .cloned()
+            .unwrap_or_else(|| slug.to_owned())
     }
 
     /// Atomic write: JSON to `<path>.tmp`, then rename over `path`.

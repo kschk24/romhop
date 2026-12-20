@@ -15,12 +15,16 @@ pub const SAVE_EXTS: [&str; 2] = [".srm", ".sav"];
 pub fn is_state_file(name: &str) -> bool {
     let lower = name.to_lowercase();
     // Strip the slot index, then require `.state` right before it.
-    lower.trim_end_matches(|c: char| c.is_ascii_digit()).ends_with(".state")
+    lower
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .ends_with(".state")
 }
 
 /// Save file (`SAVE_EXTS`, case-insensitive) or savestate.
 pub fn is_watched_file(name: &str) -> bool {
-    let ext = Path::new(name).extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase()));
+    let ext = Path::new(name)
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()));
     ext.is_some_and(|e| SAVE_EXTS.contains(&e.as_str())) || is_state_file(name)
 }
 
@@ -54,14 +58,21 @@ pub fn push_save_file(
         .and_then(|p| p.file_name())
         .map(|c| c.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let candidates = cache.candidates_for(&stem);
     let entry: &RomEntry = match candidates.as_slice() {
         [] => return Ok(false),
         [only] => only,
         many => {
             let scoped: Vec<&RomEntry> = match system_for_core(&core, core_overrides) {
-                Some(system) => many.iter().copied().filter(|c| c.system == system).collect(),
+                Some(system) => many
+                    .iter()
+                    .copied()
+                    .filter(|c| c.system == system)
+                    .collect(),
                 None => Vec::new(),
             };
             match scoped.as_slice() {

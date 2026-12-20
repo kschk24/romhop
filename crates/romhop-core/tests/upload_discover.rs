@@ -33,7 +33,10 @@ fn game_file_path_prefers_flat_then_subfolder() {
     fs::create_dir_all(&disc_dir).unwrap();
     fs::write(disc_dir.join("Disc1.cue"), b"").unwrap();
     let sub = game("psx", "Final Fantasy", &["Disc1.cue"]);
-    assert_eq!(game_file_path(&sub, root, "Disc1.cue"), disc_dir.join("Disc1.cue"));
+    assert_eq!(
+        game_file_path(&sub, root, "Disc1.cue"),
+        disc_dir.join("Disc1.cue")
+    );
     // Flat file exists -> flat wins.
     let flat = root.join("psx").join("Mario.sfc");
     fs::write(&flat, b"").unwrap();
@@ -46,14 +49,17 @@ fn discover_buckets_resolvable_missing_and_unresolvable() {
     let platforms = vec![json!({"slug": "snes", "fs_slug": "snes", "id": 7})];
     let overrides: Overrides = Overrides::new();
     let games = vec![
-        game("snes", "A", &["A.sfc"]),       // platform exists
-        game("gba", "B", &["B.gba"]),        // slug derivable, not on RomM
+        game("snes", "A", &["A.sfc"]), // platform exists
+        game("gba", "B", &["B.gba"]),  // slug derivable, not on RomM
     ];
     let out = discover_uploadable(&games, &platforms, &overrides);
     assert_eq!(out.resolvable.len(), 1);
     assert_eq!(out.resolvable[0].0.game_name, "A");
     assert_eq!(out.resolvable[0].1["id"], 7);
-    assert_eq!(out.missing_platform, vec![(games[1].clone(), "gba".to_string())]);
+    assert_eq!(
+        out.missing_platform,
+        vec![(games[1].clone(), "gba".to_string())]
+    );
     // invert_to_slugs always yields the identity slug, so unresolvable stays empty.
     assert!(out.unresolvable.is_empty());
 }
@@ -64,5 +70,8 @@ fn discover_override_wins_for_missing_platform_slug() {
     overrides.insert("atari-st".into(), "atarist".into());
     let games = vec![game("atarist", "D", &["D.st"])];
     let out = discover_uploadable(&games, &[], &overrides);
-    assert_eq!(out.missing_platform, vec![(games[0].clone(), "atari-st".to_string())]);
+    assert_eq!(
+        out.missing_platform,
+        vec![(games[0].clone(), "atari-st".to_string())]
+    );
 }

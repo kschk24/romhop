@@ -4,7 +4,11 @@ use std::path::PathBuf;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("io error at {path:?}: {source}")]
-    Io { path: PathBuf, #[source] source: std::io::Error },
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
     /// Non-2xx response. `status` is the HTTP code, `body` a short snippet.
     #[error("HTTP {status}: {body}")]
     Http { status: u16, body: String },
@@ -42,13 +46,19 @@ pub type Result<T> = std::result::Result<T, Error>;
 impl Error {
     /// `500 Internal Server Error`: code plus the canonical reason phrase (what Python's httpx prints).
     pub fn http_status_line(status: u16) -> String {
-        match ureq::http::StatusCode::from_u16(status).ok().and_then(|c| c.canonical_reason()) {
+        match ureq::http::StatusCode::from_u16(status)
+            .ok()
+            .and_then(|c| c.canonical_reason())
+        {
             Some(reason) => format!("{status} {reason}"),
             None => status.to_string(),
         }
     }
 
     pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
-        Error::Io { path: path.into(), source }
+        Error::Io {
+            path: path.into(),
+            source,
+        }
     }
 }

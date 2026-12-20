@@ -26,7 +26,11 @@ pub fn invert_to_slugs(system: &str, overrides: &Overrides) -> Vec<String> {
 }
 
 /// First platform whose `fs_slug` or `slug` matches a candidate, else None.
-pub fn resolve_platform(system: &str, romm_platforms: &[Value], overrides: &Overrides) -> Option<Value> {
+pub fn resolve_platform(
+    system: &str,
+    romm_platforms: &[Value],
+    overrides: &Overrides,
+) -> Option<Value> {
     for slug in invert_to_slugs(system, overrides) {
         for p in romm_platforms {
             let matches = |key: &str| p.get(key).and_then(Value::as_str) == Some(slug.as_str());

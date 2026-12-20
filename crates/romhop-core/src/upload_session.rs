@@ -3,7 +3,10 @@
 //! Writes are atomic (`fsutil::write_atomic`); read errors/missing file = empty.
 use std::path::{Path, PathBuf};
 
-use crate::error::Result;
+use serde_json::{Value, json};
+
+use crate::error::{Error, Result};
+use crate::fsutil::write_atomic;
 use crate::romm_client::RommClient;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,31 +22,80 @@ pub struct UploadSession {
 
 impl UploadSession {
     pub fn new(path: &Path) -> Self {
-        UploadSession { path: path.to_path_buf() }
+        UploadSession {
+            path: path.to_path_buf(),
+        }
     }
     /// `<paths::data_dir()>/upload_session.json`.
     pub fn at_default_path() -> Self {
-        UploadSession { path: crate::paths::data_dir().join("upload_session.json") }
+        UploadSession {
+            path: crate::paths::data_dir().join("upload_session.json"),
+        }
     }
     /// Write `{"in_progress": true, "active_uploads": []}`.
     pub fn set_in_progress(&self) -> Result<()> {
-        todo!("upload-session: set_in_progress")
+        self.save(&json!({"in_progress": true, "active_uploads": []}))
     }
     /// Append an in-flight upload (right after `/start`) and set `in_progress`.
-    pub fn add_upload(&self, _upload_id: &str, _platform_id: i64, _file_name: &str) -> Result<()> {
-        todo!("upload-session: add_upload")
+    pub fn add_upload(&self, upload_id: &str, platform_id: i64, file_name: &str) -> Result<()> {
+        let mut data = self.load();
+        let mut uploads = data["active_uploads"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        uploads.push(
+            json!({"upload_id": upload_id, "platform_id": platform_id, "file_name": file_name}),
+        );
+        data["active_uploads"] = Value::Array(uploads);
+        data["in_progress"] = Value::Bool(true);
+        self.save(&data)
     }
     /// Drop `upload_id` from `active_uploads`.
-    pub fn remove_upload(&self, _upload_id: &str) -> Result<()> {
-        todo!("upload-session: remove_upload")
+    pub fn remove_upload(&self, upload_id: &str) -> Result<()> {
+        let mut data = self.load();
+        let uploads: Vec<Value> = data["active_uploads"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|u| u["upload_id"].as_str() != Some(upload_id))
+            .collect();
+        data["active_uploads"] = Value::Array(uploads);
+        self.save(&data)
     }
     /// Delete the file; missing is fine.
     pub fn clear(&self) -> Result<()> {
-        todo!("upload-session: clear")
+        match std::fs::remove_file(&self.path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(Error::io(&self.path, e)),
+        }
     }
     /// Cancel every leftover upload id via `client.cancel_upload` (infallible, best effort), clear the file, report.
     /// Idempotent: a second call finds nothing.
-    pub fn recover(&self, _client: &RommClient) -> Result<RecoveryInfo> {
-        todo!("upload-session: recover")
+    pub fn recover(&self, client: &RommClient) -> Result<RecoveryInfo> {
+        let data = self.load();
+        let was_dirty = data["in_progress"].as_bool().unwrap_or(false);
+        let mut reaped = 0;
+        for entry in data["active_uploads"].as_array().into_iter().flatten() {
+            if let Some(id) = entry["upload_id"].as_str().filter(|i| !i.is_empty()) {
+                client.cancel_upload(id);
+                reaped += 1;
+            }
+        }
+        self.clear()?;
+        Ok(RecoveryInfo { was_dirty, reaped })
+    }
+}
+
+impl UploadSession {
+    fn load(&self) -> Value {
+        std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_else(|| json!({}))
+    }
+    fn save(&self, data: &Value) -> Result<()> {
+        write_atomic(&self.path, serde_json::to_string(data)?.as_bytes())
     }
 }

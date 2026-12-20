@@ -25,9 +25,15 @@ fn update_from_roms_persists_and_reloads() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("p.json");
     let mut names = PlatformNames::load(path.clone()).unwrap();
-    names.update_from_roms(&[rom("gb", Some("Game Boy")), rom("snes", Some("Super Nintendo"))]);
+    names.update_from_roms(&[
+        rom("gb", Some("Game Boy")),
+        rom("snes", Some("Super Nintendo")),
+    ]);
     assert_eq!(names.name_for("gb"), "Game Boy");
-    assert_eq!(PlatformNames::load(path).unwrap().name_for("snes"), "Super Nintendo");
+    assert_eq!(
+        PlatformNames::load(path).unwrap().name_for("snes"),
+        "Super Nintendo"
+    );
 }
 
 #[test]
@@ -46,9 +52,15 @@ fn save_writes_python_compatible_json() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sub").join("p.json");
     let mut names = PlatformNames::load(path.clone()).unwrap();
-    names.update_from_roms(&[rom("snes", Some("Super Nintendo")), rom("gb", Some("Game Boy"))]);
+    names.update_from_roms(&[
+        rom("snes", Some("Super Nintendo")),
+        rom("gb", Some("Game Boy")),
+    ]);
     let text = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(text, "{\n  \"gb\": \"Game Boy\",\n  \"snes\": \"Super Nintendo\"\n}");
+    assert_eq!(
+        text,
+        "{\n  \"gb\": \"Game Boy\",\n  \"snes\": \"Super Nintendo\"\n}"
+    );
     assert!(!dir.path().join("sub").join("p.json.tmp").exists());
 }
 
@@ -57,7 +69,10 @@ fn display_name_prefers_rom_then_cache_then_slug() {
     let dir = tempfile::tempdir().unwrap();
     let mut names = PlatformNames::load(dir.path().join("p.json")).unwrap();
     names.update_from_roms(&[rom("gb", Some("Game Boy"))]);
-    assert_eq!(display_name(&rom("gb", Some("GB Color")), Some(&names)), "GB Color");
+    assert_eq!(
+        display_name(&rom("gb", Some("GB Color")), Some(&names)),
+        "GB Color"
+    );
     assert_eq!(display_name(&rom("gb", None), Some(&names)), "Game Boy");
     assert_eq!(display_name(&rom("gb", Some("")), Some(&names)), "Game Boy");
     assert_eq!(display_name(&rom("xyz", None), Some(&names)), "xyz");

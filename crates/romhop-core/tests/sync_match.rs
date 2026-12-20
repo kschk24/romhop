@@ -66,7 +66,14 @@ fn state_and_watched_filters_follow_python_rules() {
         assert!(!is_state_file(save), "{save} is not a savestate");
         assert!(is_watched_file(save), "{save} is watched");
     }
-    for other in ["Game.zip", "Game.state.bak", "state", "Game.statex1", ".srm", "Game"] {
+    for other in [
+        "Game.zip",
+        "Game.state.bak",
+        "state",
+        "Game.statex1",
+        ".srm",
+        "Game",
+    ] {
         assert!(!is_watched_file(other), "{other} is not watched");
     }
 }
@@ -83,10 +90,30 @@ fn unwatched_or_unknown_file_is_skipped_without_upload() {
     assert!(!push_save_file(&zip, &cache, &client, &mut seen, &Overrides::new(), None).unwrap());
 
     let unknown = write(dir.path(), "psx/Other.srm", b"x");
-    assert!(!push_save_file(&unknown, &cache, &client, &mut seen, &Overrides::new(), None).unwrap());
+    assert!(
+        !push_save_file(
+            &unknown,
+            &cache,
+            &client,
+            &mut seen,
+            &Overrides::new(),
+            None
+        )
+        .unwrap()
+    );
 
     let vanished = dir.path().join("psx/Game.srm");
-    assert!(!push_save_file(&vanished, &cache, &client, &mut seen, &Overrides::new(), None).unwrap());
+    assert!(
+        !push_save_file(
+            &vanished,
+            &cache,
+            &client,
+            &mut seen,
+            &Overrides::new(),
+            None
+        )
+        .unwrap()
+    );
     assert!(seen.is_empty());
 }
 
@@ -104,8 +131,15 @@ fn ambiguous_basename_reports_candidates_and_skips() {
 
     let mut reported: Vec<(PathBuf, usize)> = Vec::new();
     let mut on_ambiguous = |p: &Path, c: &[RomEntry]| reported.push((p.to_path_buf(), c.len()));
-    let uploaded =
-        push_save_file(&save, &cache, &client, &mut seen, &Overrides::new(), Some(&mut on_ambiguous)).unwrap();
+    let uploaded = push_save_file(
+        &save,
+        &cache,
+        &client,
+        &mut seen,
+        &Overrides::new(),
+        Some(&mut on_ambiguous),
+    )
+    .unwrap();
 
     assert!(!uploaded);
     assert_eq!(reported, vec![(save, 2)]);

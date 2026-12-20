@@ -39,7 +39,11 @@ fn is_timeout(e: &tungstenite::Error) -> bool {
 /// Python's `f"{timeout}"` for the common float cases: `60.0` prints as `60.0`, `0.05` as `0.05`.
 fn secs_text(d: Duration) -> String {
     let s = d.as_secs_f64();
-    if s.fract() == 0.0 { format!("{s:.1}") } else { s.to_string() }
+    if s.fract() == 0.0 {
+        format!("{s:.1}")
+    } else {
+        s.to_string()
+    }
 }
 
 impl RommClient {
@@ -56,12 +60,17 @@ impl RommClient {
             self.base_url.clone()
         };
         let url = format!("{ws_base}/ws/socket.io/?EIO=4&transport=websocket");
-        let mut request = url.into_client_request().map_err(|e| Error::ScanConnect(e.to_string()))?;
+        let mut request = url
+            .into_client_request()
+            .map_err(|e| Error::ScanConnect(e.to_string()))?;
         if let Some(h) = self.auth_header() {
-            let v = h.parse().map_err(|_| Error::ScanConnect("invalid Authorization header".into()))?;
+            let v = h
+                .parse()
+                .map_err(|_| Error::ScanConnect("invalid Authorization header".into()))?;
             request.headers_mut().insert("Authorization", v);
         }
-        let (mut ws, _) = tungstenite::connect(request).map_err(|e| Error::ScanConnect(e.to_string()))?;
+        let (mut ws, _) =
+            tungstenite::connect(request).map_err(|e| Error::ScanConnect(e.to_string()))?;
         let outcome = scan_session(&mut ws, platform_id, timeout);
         let _ = ws.send(Message::text("41"));
         let _ = ws.close(None);
@@ -70,7 +79,12 @@ impl RommClient {
     }
 
     /// `/api/roms` ignores platform_id: `list_roms(search_term)` then keep `platform_slug` match and `fs_name` in `fs_names`.
-    pub fn find_roms_by_fs_names(&self, platform_slug: &str, fs_names: &BTreeSet<String>, search_term: Option<&str>) -> Result<Vec<Rom>> {
+    pub fn find_roms_by_fs_names(
+        &self,
+        platform_slug: &str,
+        fs_names: &BTreeSet<String>,
+        search_term: Option<&str>,
+    ) -> Result<Vec<Rom>> {
         Ok(self
             .list_roms(search_term)?
             .into_iter()
@@ -93,32 +107,47 @@ fn scan_session(ws: &mut Socket, platform_id: i64, timeout: Duration) -> Result<
         set_read_timeout(ws, left.min(POLL));
         let text = match ws.read() {
             Ok(Message::Text(t)) => t.to_string(),
-            Ok(Message::Close(_)) => return Err(Error::Scan("connection closed before scan finished".into())),
+            Ok(Message::Close(_)) => {
+                return Err(Error::Scan("connection closed before scan finished".into()));
+            }
             Ok(_) => continue,
             Err(e) if is_timeout(&e) => continue,
             Err(e) => return Err(Error::Scan(e.to_string())),
         };
         match text.as_bytes().first() {
             // engine.io open: join the default socket.io namespace.
-            Some(b'0') => ws.send(Message::text("40")).map_err(|e| Error::ScanConnect(e.to_string()))?,
+            Some(b'0') => ws
+                .send(Message::text("40"))
+                .map_err(|e| Error::ScanConnect(e.to_string()))?,
             // engine.io ping -> pong.
-            Some(b'2') => ws.send(Message::text("3")).map_err(|e| Error::Scan(e.to_string()))?,
+            Some(b'2') => ws
+                .send(Message::text("3"))
+                .map_err(|e| Error::Scan(e.to_string()))?,
             Some(b'4') => match text.as_bytes().get(1) {
                 // socket.io CONNECT ack: now emit the scan.
                 Some(b'0') if !emitted => {
                     emitted = true;
                     let frame = format!("42{}", serde_json::json!(["scan", scan_payload]));
-                    ws.send(Message::text(frame)).map_err(|e| Error::Scan(e.to_string()))?;
+                    ws.send(Message::text(frame))
+                        .map_err(|e| Error::Scan(e.to_string()))?;
                 }
                 // socket.io CONNECT_ERROR.
                 Some(b'4') => return Err(Error::ScanConnect(text[2..].to_string())),
                 // socket.io EVENT: `["name", payload]`.
                 Some(b'2') => {
-                    let Ok(Value::Array(mut ev)) = serde_json::from_str::<Value>(&text[2..]) else { continue };
-                    let payload = if ev.len() > 1 { ev.swap_remove(1) } else { Value::Null };
+                    let Ok(Value::Array(mut ev)) = serde_json::from_str::<Value>(&text[2..]) else {
+                        continue;
+                    };
+                    let payload = if ev.len() > 1 {
+                        ev.swap_remove(1)
+                    } else {
+                        Value::Null
+                    };
                     match ev.first().and_then(Value::as_str) {
                         Some("scan:done") => return Ok(payload),
-                        Some("scan:done_ko") => return Err(Error::Scan(format!("scan:done_ko: {payload}"))),
+                        Some("scan:done_ko") => {
+                            return Err(Error::Scan(format!("scan:done_ko: {payload}")));
+                        }
                         _ => {}
                     }
                 }

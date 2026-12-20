@@ -2,19 +2,31 @@ use romhop_core::model::Overrides;
 use romhop_core::platform_map::{esde_system_for_slug, system_for_core};
 
 fn ov(pairs: &[(&str, &str)]) -> Overrides {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
 }
 
 #[test]
 fn identity_when_no_override() {
     assert_eq!(esde_system_for_slug("psx", &Overrides::new()), "psx");
-    assert_eq!(esde_system_for_slug("totally-unknown", &Overrides::new()), "totally-unknown");
+    assert_eq!(
+        esde_system_for_slug("totally-unknown", &Overrides::new()),
+        "totally-unknown"
+    );
 }
 
 #[test]
 fn override_wins() {
-    assert_eq!(esde_system_for_slug("genesis-slug", &ov(&[("genesis-slug", "genesis")])), "genesis");
-    assert_eq!(esde_system_for_slug("atari-st", &ov(&[("atari-st", "custom")])), "custom");
+    assert_eq!(
+        esde_system_for_slug("genesis-slug", &ov(&[("genesis-slug", "genesis")])),
+        "genesis"
+    );
+    assert_eq!(
+        esde_system_for_slug("atari-st", &ov(&[("atari-st", "custom")])),
+        "custom"
+    );
 }
 
 #[test]
@@ -32,8 +44,14 @@ fn builtin_default_slug_mismatch() {
 fn system_for_known_core() {
     let none = Overrides::new();
     assert_eq!(system_for_core("Snes9x", &none).as_deref(), Some("snes"));
-    assert_eq!(system_for_core("Genesis Plus GX", &none).as_deref(), Some("genesis"));
-    assert_eq!(system_for_core("Beetle Saturn", &none).as_deref(), Some("saturn"));
+    assert_eq!(
+        system_for_core("Genesis Plus GX", &none).as_deref(),
+        Some("genesis")
+    );
+    assert_eq!(
+        system_for_core("Beetle Saturn", &none).as_deref(),
+        Some("saturn")
+    );
 }
 
 #[test]
@@ -45,8 +63,14 @@ fn system_for_unknown_core_is_none() {
 
 #[test]
 fn core_override_takes_precedence() {
-    assert_eq!(system_for_core("MyCore", &ov(&[("MyCore", "n64")])).as_deref(), Some("n64"));
-    assert_eq!(system_for_core("Snes9x", &ov(&[("Snes9x", "sfc")])).as_deref(), Some("sfc"));
+    assert_eq!(
+        system_for_core("MyCore", &ov(&[("MyCore", "n64")])).as_deref(),
+        Some("n64")
+    );
+    assert_eq!(
+        system_for_core("Snes9x", &ov(&[("Snes9x", "sfc")])).as_deref(),
+        Some("sfc")
+    );
 }
 
 #[test]

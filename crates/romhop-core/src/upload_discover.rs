@@ -51,5 +51,8 @@ pub fn game_file_path(game: &LocalGame, roms_root: &Path, fname: &str) -> PathBu
     if flat.exists() {
         return flat;
     }
-    roms_root.join(&game.system).join(&game.game_name).join(fname)
+    roms_root
+        .join(&game.system)
+        .join(&game.game_name)
+        .join(fname)
 }

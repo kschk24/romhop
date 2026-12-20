@@ -1,6 +1,8 @@
 use std::fs;
 
-use romhop_core::library::{build_m3u, candidate_basenames, local_game_dir, norm, write_game, write_single_file};
+use romhop_core::library::{
+    build_m3u, candidate_basenames, local_game_dir, norm, write_game, write_single_file,
+};
 use romhop_core::{Error, Overrides, Rom};
 use tempfile::tempdir;
 
@@ -9,7 +11,10 @@ fn names(v: &[&str]) -> Vec<String> {
 }
 
 fn files(pairs: &[(&str, &[u8])]) -> Vec<(String, Vec<u8>)> {
-    pairs.iter().map(|(n, d)| (n.to_string(), d.to_vec())).collect()
+    pairs
+        .iter()
+        .map(|(n, d)| (n.to_string(), d.to_vec()))
+        .collect()
 }
 
 #[test]
@@ -49,8 +54,14 @@ fn build_m3u_falls_back_to_descriptor_exts_then_all_files() {
 
 #[test]
 fn build_m3u_sorts_discs_naturally() {
-    let content = build_m3u("G", &names(&["G (Disc 10).cue", "G (Disc 2).cue", "G (Disc 1).cue"]));
-    assert_eq!(content, "G/G (Disc 1).cue\nG/G (Disc 2).cue\nG/G (Disc 10).cue\n");
+    let content = build_m3u(
+        "G",
+        &names(&["G (Disc 10).cue", "G (Disc 2).cue", "G (Disc 1).cue"]),
+    );
+    assert_eq!(
+        content,
+        "G/G (Disc 1).cue\nG/G (Disc 2).cue\nG/G (Disc 10).cue\n"
+    );
 }
 
 #[test]
@@ -67,14 +78,24 @@ fn candidate_basenames_covers_m3u_and_disc_names() {
 #[test]
 fn write_game_creates_layout() {
     let tmp = tempdir().unwrap();
-    let f = files(&[("Silent Hill (USA).bin", b"BIN"), ("Silent Hill (USA).cue", b"CUE")]);
+    let f = files(&[
+        ("Silent Hill (USA).bin", b"BIN"),
+        ("Silent Hill (USA).cue", b"CUE"),
+    ]);
     let m3u = write_game(tmp.path(), "psx", "Silent Hill (USA)", &f).unwrap();
     assert_eq!(m3u, tmp.path().join("psx").join("Silent Hill (USA).m3u"));
     assert!(m3u.exists());
     let folder = tmp.path().join("psx").join("Silent Hill (USA)");
-    assert_eq!(fs::read(folder.join("Silent Hill (USA).bin")).unwrap(), b"BIN");
+    assert_eq!(
+        fs::read(folder.join("Silent Hill (USA).bin")).unwrap(),
+        b"BIN"
+    );
     assert!(folder.join("noload.txt").exists());
-    assert!(fs::read_to_string(&m3u).unwrap().contains("Silent Hill (USA)/Silent Hill (USA).cue"));
+    assert!(
+        fs::read_to_string(&m3u)
+            .unwrap()
+            .contains("Silent Hill (USA)/Silent Hill (USA).cue")
+    );
 }
 
 #[test]
@@ -100,9 +121,18 @@ fn write_game_rejects_unsafe_game_name() {
 #[test]
 fn write_game_strips_traversal_in_file_keys() {
     let tmp = tempdir().unwrap();
-    write_game(tmp.path(), "psx", "Game (USA)", &files(&[("../escape.bin", b"X")])).unwrap();
+    write_game(
+        tmp.path(),
+        "psx",
+        "Game (USA)",
+        &files(&[("../escape.bin", b"X")]),
+    )
+    .unwrap();
     // written as basename inside the game folder, not a sibling/parent
-    assert_eq!(fs::read(tmp.path().join("psx").join("Game (USA)").join("escape.bin")).unwrap(), b"X");
+    assert_eq!(
+        fs::read(tmp.path().join("psx").join("Game (USA)").join("escape.bin")).unwrap(),
+        b"X"
+    );
     assert!(!tmp.path().join("psx").join("escape.bin").exists());
 }
 
@@ -123,7 +153,10 @@ fn write_single_file_is_flat() {
     assert_eq!(p, tmp.path().join("gba").join("Sonic Advance (USA).zip"));
     assert_eq!(fs::read(&p).unwrap(), b"ROM");
     // no subfolder, no m3u, no noload
-    let entries: Vec<_> = fs::read_dir(tmp.path().join("gba")).unwrap().map(|e| e.unwrap().path()).collect();
+    let entries: Vec<_> = fs::read_dir(tmp.path().join("gba"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
     assert_eq!(entries, vec![p]);
 }
 
@@ -176,7 +209,10 @@ fn local_game_dir_multi_disc() {
     let game_dir = tmp.path().join("genesis").join("Sonic");
     fs::create_dir_all(&game_dir).unwrap();
     let r = rom("Sonic.zip", "Sonic", "genesis");
-    assert_eq!(local_game_dir(&r, Some(tmp.path()), &Overrides::new()), Some(game_dir));
+    assert_eq!(
+        local_game_dir(&r, Some(tmp.path()), &Overrides::new()),
+        Some(game_dir)
+    );
 }
 
 #[test]
@@ -187,13 +223,19 @@ fn local_game_dir_single_file() {
     fs::create_dir_all(&system_dir).unwrap();
     fs::write(system_dir.join("Sonic.md"), b"").unwrap();
     let r = rom("Sonic.md", "Sonic", "genesis");
-    assert_eq!(local_game_dir(&r, Some(tmp.path()), &Overrides::new()), Some(system_dir));
+    assert_eq!(
+        local_game_dir(&r, Some(tmp.path()), &Overrides::new()),
+        Some(system_dir)
+    );
 }
 
 #[test]
 fn local_game_dir_not_downloaded_or_no_root() {
     let tmp = tempdir().unwrap();
     let r = rom("Sonic.md", "Sonic", "genesis");
-    assert_eq!(local_game_dir(&r, Some(tmp.path()), &Overrides::new()), None);
+    assert_eq!(
+        local_game_dir(&r, Some(tmp.path()), &Overrides::new()),
+        None
+    );
     assert_eq!(local_game_dir(&r, None, &Overrides::new()), None);
 }

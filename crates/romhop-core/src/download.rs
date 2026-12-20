@@ -32,7 +32,11 @@ pub struct RateLimiter {
 impl RateLimiter {
     pub fn new(kbps: Box<dyn Fn() -> u64 + Send>) -> Self {
         let start = Instant::now();
-        Self::with_clock(kbps, Box::new(move || start.elapsed()), Box::new(std::thread::sleep))
+        Self::with_clock(
+            kbps,
+            Box::new(move || start.elapsed()),
+            Box::new(std::thread::sleep),
+        )
     }
 
     pub fn with_clock(
@@ -41,7 +45,13 @@ impl RateLimiter {
         sleep: Box<dyn Fn(Duration) + Send>,
     ) -> Self {
         let last_time = now();
-        Self { kbps, now, sleep, last_total: 0, last_time }
+        Self {
+            kbps,
+            now,
+            sleep,
+            last_total: 0,
+            last_time,
+        }
     }
 
     /// Call after each chunk with the cumulative byte count; sleeps the shortfall (token-bucket style).
@@ -86,7 +96,10 @@ pub fn fixed_limit(kbps: u64) -> RateLimitSource {
 /// the metadata but no file to serve; map that and auth failures to actionable text.
 pub fn friendly_download_error(rom_name: &str, rom_id: i64, err: &Error) -> String {
     match err {
-        Error::Http { status: code @ (401 | 403), .. } => format!(
+        Error::Http {
+            status: code @ (401 | 403),
+            ..
+        } => format!(
             "RomM rejected the request ({}). The API token is invalid or lacks scope \
              - re-run login/setup with a valid token.",
             Error::http_status_line(*code)
@@ -95,7 +108,9 @@ pub fn friendly_download_error(rom_name: &str, rom_id: i64, err: &Error) -> Stri
             "RomM has no downloadable files for '{rom_name}' (id {rom_id}). \
              It looks unscanned/missing on the server - try a rescan in RomM."
         ),
-        Error::Http { status, .. } => format!("RomM returned HTTP {}.", Error::http_status_line(*status)),
+        Error::Http { status, .. } => {
+            format!("RomM returned HTTP {}.", Error::http_status_line(*status))
+        }
         Error::Network(msg) => format!("Could not reach RomM: {msg}"),
         Error::Config(msg) => msg.clone(),
         other => other.to_string(),
@@ -157,7 +172,16 @@ pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -
     let file_name = base_name(&rom.fs_name).to_string();
     let part = system_dir.join(format!("{file_name}.part"));
 
-    let result = download_and_finalize(rom, client, opts, &system, game_name, &system_dir, &file_name, &part);
+    let result = download_and_finalize(
+        rom,
+        client,
+        opts,
+        &system,
+        game_name,
+        &system_dir,
+        &file_name,
+        &part,
+    );
     let _ = fs::remove_file(&part);
     result
 }
@@ -173,7 +197,15 @@ fn download_and_finalize(
     file_name: &str,
     part: &Path,
 ) -> Result<PathBuf> {
-    let DownloadOptions { roms_root, cache, is_multi_file, mut on_progress, cancel, rate_limit_kbps, .. } = opts;
+    let DownloadOptions {
+        roms_root,
+        cache,
+        is_multi_file,
+        mut on_progress,
+        cancel,
+        rate_limit_kbps,
+        ..
+    } = opts;
     let mut limiter = RateLimiter::new(Box::new(move || rate_limit_kbps()));
 
     let mut stream = client.stream_rom_content(rom.id, &rom.fs_name)?;
@@ -181,7 +213,10 @@ fn download_and_finalize(
     let mut buf = vec![0u8; CHUNK];
     let mut downloaded: u64 = 0;
     loop {
-        let n = stream.reader.read(&mut buf).map_err(|e| Error::Network(e.to_string()))?;
+        let n = stream
+            .reader
+            .read(&mut buf)
+            .map_err(|e| Error::Network(e.to_string()))?;
         if n == 0 {
             break;
         }

@@ -1,5 +1,5 @@
-use romhop_core::config::*;
 use romhop_core::Error;
+use romhop_core::config::*;
 use std::path::PathBuf;
 
 #[test]
@@ -11,7 +11,8 @@ fn roundtrip_and_flags() {
     s.roms_root = t.join("roms");
     s.saves_dir = t.join("saves");
     s.states_dir = t.join("states");
-    s.platform_overrides.insert("gba".into(), "Game Boy Advance".into());
+    s.platform_overrides
+        .insert("gba".into(), "Game Boy Advance".into());
     s.core_overrides.insert("MyCore".into(), "n64".into()); // case must survive
     s.sync_delay_seconds = 12.5;
     s.sync_enabled = true;
@@ -29,10 +30,15 @@ fn roundtrip_and_flags() {
 #[test]
 fn defaults() {
     let s = default_settings();
-    assert!(!s.sync_enabled && !s.start_on_login && !s.sort_saves_by_core && !s.sort_states_by_core);
+    assert!(
+        !s.sync_enabled && !s.start_on_login && !s.sort_saves_by_core && !s.sort_states_by_core
+    );
     assert!(s.auto_update_check);
     assert_eq!((s.download_rate_limit_kbps, s.sync_delay_seconds), (0, 8.0));
-    assert_eq!((s.theme_mode.as_str(), s.theme.as_str()), ("system", "default"));
+    assert_eq!(
+        (s.theme_mode.as_str(), s.theme.as_str()),
+        ("system", "default")
+    );
     assert!(s.core_overrides.is_empty());
     assert!(!roms_root_configured(&s));
 }
@@ -42,7 +48,12 @@ fn schema_shape() {
     let keys: Vec<_> = schema().iter().map(|f| f.key).collect();
     assert_eq!(keys.len(), 17);
     assert!(!keys.contains(&"platform_overrides") && !keys.contains(&"theme"));
-    for k in ["romm_url", "upload_chunk_size_mb", "theme_mode", "sync_enabled"] {
+    for k in [
+        "romm_url",
+        "upload_chunk_size_mb",
+        "theme_mode",
+        "sync_enabled",
+    ] {
         assert!(keys.contains(&k));
     }
     for f in schema() {
@@ -85,11 +96,17 @@ fn lenient_load() {
     assert_eq!(s.download_rate_limit_kbps, 0);
     assert_eq!(s.sync_delay_seconds, 3.5);
     assert!(s.sync_enabled && s.debug_logging);
-    assert_eq!((s.romm_url.as_str(), s.theme_mode.as_str()), ("http://x", "system"));
+    assert_eq!(
+        (s.romm_url.as_str(), s.theme_mode.as_str()),
+        ("http://x", "system")
+    );
     // corrupt + missing -> defaults
     std::fs::write(&p, "this is not = valid [ini\n at all ]]]\n").unwrap();
     assert_eq!(load_settings(&p), default_settings());
-    assert_eq!(load_settings(&d.path().join("nope.ini")), default_settings());
+    assert_eq!(
+        load_settings(&d.path().join("nope.ini")),
+        default_settings()
+    );
 }
 
 #[test]
@@ -109,7 +126,11 @@ fn migrates_legacy_json_and_ini_wins() {
     assert_eq!(s.platform_overrides["gba"], "Game Boy Advance");
     assert!(s.sync_enabled);
     assert_eq!(s.download_rate_limit_kbps, 256);
-    assert!(std::fs::read_to_string(&ini).unwrap().contains("romm_url = http://romm.legacy"));
+    assert!(
+        std::fs::read_to_string(&ini)
+            .unwrap()
+            .contains("romm_url = http://romm.legacy")
+    );
     // existing ini is authoritative
     std::fs::write(&ini, "[connection]\nromm_url = http://current\n").unwrap();
     assert_eq!(load_settings(&ini).romm_url, "http://current");
@@ -129,7 +150,11 @@ fn roms_root_checks() {
     assert!(msg.to_lowercase().contains("not set"));
     let file = d.path().join("f");
     std::fs::write(&file, "x").unwrap();
-    assert!(roms_root_problem(&file.join("games")).unwrap().contains("not a directory"));
+    assert!(
+        roms_root_problem(&file.join("games"))
+            .unwrap()
+            .contains("not a directory")
+    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -152,9 +177,20 @@ fn set_value_rules() {
     set_value(&mut s, "sync_delay_seconds", "2.5").unwrap();
     set_value(&mut s, "sync_enabled", "true").unwrap();
     set_value(&mut s, "roms_root", "~/games").unwrap();
-    assert_eq!((s.romm_url.as_str(), s.sync_delay_seconds, s.sync_enabled), ("http://a", 2.5, true));
+    assert_eq!(
+        (s.romm_url.as_str(), s.sync_delay_seconds, s.sync_enabled),
+        ("http://a", 2.5, true)
+    );
     assert!(!s.roms_root.to_string_lossy().starts_with('~'));
-    for (k, v) in [("sync_delay_seconds", "abc"), ("download_rate_limit_kbps", "1.5"), ("nope", "1"), ("theme_mode", "neon")] {
-        assert!(matches!(set_value(&mut s, k, v), Err(Error::Config(_))), "{k}={v}");
+    for (k, v) in [
+        ("sync_delay_seconds", "abc"),
+        ("download_rate_limit_kbps", "1.5"),
+        ("nope", "1"),
+        ("theme_mode", "neon"),
+    ] {
+        assert!(
+            matches!(set_value(&mut s, k, v), Err(Error::Config(_))),
+            "{k}={v}"
+        );
     }
 }

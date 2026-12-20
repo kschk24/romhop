@@ -27,7 +27,11 @@ impl RommClient {
             .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
             .build()
             .into();
-        RommClient { agent, base_url: base_url.trim_end_matches('/').to_string(), token: token.to_string() }
+        RommClient {
+            agent,
+            base_url: base_url.trim_end_matches('/').to_string(),
+            token: token.to_string(),
+        }
     }
     pub fn set_token(&mut self, token: &str) {
         self.token = token.to_string();
@@ -63,7 +67,12 @@ impl RommClient {
                 (page, None)
             } else {
                 let total = page.get("total").and_then(Value::as_u64);
-                (page.get("items").cloned().unwrap_or(Value::Array(Vec::new())), total)
+                (
+                    page.get("items")
+                        .cloned()
+                        .unwrap_or(Value::Array(Vec::new())),
+                    total,
+                )
             };
             let items: Vec<RawRom> = serde_json::from_value(items)?;
             let count = items.len();
@@ -84,7 +93,11 @@ impl RommClient {
     }
 
     /// GET with query pairs and the bearer header. Any 4xx/5xx -> `Error::Http`.
-    pub(crate) fn send_get(&self, path: &str, query: &[(&str, &str)]) -> Result<ureq::http::Response<ureq::Body>> {
+    pub(crate) fn send_get(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<ureq::http::Response<ureq::Body>> {
         let mut req = self.agent.get(&self.url(path));
         for (key, value) in query {
             req = req.query(*key, *value);
@@ -96,13 +109,25 @@ impl RommClient {
         let status = resp.status().as_u16();
         if status >= 400 {
             // Agent may return error statuses as Ok, so check here; keep a short body snippet.
-            let body = resp.body_mut().with_config().limit(4096).read_to_string().unwrap_or_default();
-            return Err(Error::Http { status, body: body.chars().take(200).collect() });
+            let body = resp
+                .body_mut()
+                .with_config()
+                .limit(4096)
+                .read_to_string()
+                .unwrap_or_default();
+            return Err(Error::Http {
+                status,
+                body: body.chars().take(200).collect(),
+            });
         }
         Ok(resp)
     }
 
-    fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
+    fn get_json<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<T> {
         let mut resp = self.send_get(path, query)?;
         let text = resp
             .body_mut()
@@ -117,7 +142,10 @@ impl RommClient {
 fn map_ureq_error(err: ureq::Error) -> Error {
     match err {
         // Status errors carry no body here; the caller sees the code only.
-        ureq::Error::StatusCode(status) => Error::Http { status, body: String::new() },
+        ureq::Error::StatusCode(status) => Error::Http {
+            status,
+            body: String::new(),
+        },
         other => Error::Network(other.to_string()),
     }
 }
@@ -154,7 +182,12 @@ impl From<RawRom> for Rom {
             platform_slug: raw.platform_slug,
             fs_name: raw.fs_name,
             fs_name_no_ext: raw.fs_name_no_ext,
-            file_names: raw.files.unwrap_or_default().into_iter().map(|f| f.file_name).collect(),
+            file_names: raw
+                .files
+                .unwrap_or_default()
+                .into_iter()
+                .map(|f| f.file_name)
+                .collect(),
             has_multiple_files: raw.has_multiple_files.unwrap_or(false),
             url_cover: raw.url_cover,
             platform_name: raw.platform_name,

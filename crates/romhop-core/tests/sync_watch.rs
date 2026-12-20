@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use romhop_core::CancelToken;
 use romhop_core::mapping_cache::{MappingCache, RomEntry};
 use romhop_core::romm_client::RommClient;
 use romhop_core::sync::Seen;
 use romhop_core::sync_watch::{SyncEvent, WatchOptions, load_seen, save_seen, watch_and_push};
-use romhop_core::CancelToken;
 
 /// Cache with two roms sharing the basename `game`, on different systems: a save named `game` is ambiguous
 /// unless its core maps to one of them. Such saves reach `on_ambiguous` without any upload.
@@ -24,7 +24,11 @@ fn ambiguous_cache(dir: &std::path::Path) -> MappingCache {
 }
 
 fn opts(state_path: Option<PathBuf>) -> WatchOptions {
-    WatchOptions { debounce: Duration::ZERO, core_overrides: Default::default(), state_path }
+    WatchOptions {
+        debounce: Duration::ZERO,
+        core_overrides: Default::default(),
+        state_path,
+    }
 }
 
 fn client() -> RommClient {
@@ -46,8 +50,14 @@ fn seen_digests_round_trip_through_disk() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sync_seen.json");
     let mut seen = Seen::new();
-    seen.insert("/saves/Pokémon.srm".to_string(), "d41d8cd98f00b204e9800998ecf8427e".to_string());
-    seen.insert("/saves/b.state1".to_string(), "00000000000000000000000000000000".to_string());
+    seen.insert(
+        "/saves/Pokémon.srm".to_string(),
+        "d41d8cd98f00b204e9800998ecf8427e".to_string(),
+    );
+    seen.insert(
+        "/saves/b.state1".to_string(),
+        "00000000000000000000000000000000".to_string(),
+    );
     save_seen(&path, &seen).unwrap();
     assert_eq!(load_seen(&path), seen);
     // Non-ASCII is escaped like Python's json.dumps, so the file stays readable on any locale.
@@ -118,7 +128,14 @@ fn cancel_stops_idle_watch() {
     let stopper = cancel.clone();
     std::thread::scope(|s| {
         s.spawn(move || stopper.cancel());
-        let result = watch_and_push(&[saves], &cache, &client(), &opts(None), &cancel, &mut |_| {});
+        let result = watch_and_push(
+            &[saves],
+            &cache,
+            &client(),
+            &opts(None),
+            &cancel,
+            &mut |_| {},
+        );
         assert!(result.is_ok());
     });
 }
