@@ -1,13 +1,138 @@
 //! platformdirs-compatible locations (spec §3). appname `romhop`, appauthor = appname, roaming=false.
 //! Linux: `$XDG_CONFIG_HOME|~/.config/romhop`, `$XDG_DATA_HOME|~/.local/share/romhop`.
 //! Windows: `%LOCALAPPDATA%\romhop\romhop` for BOTH config and data (NOT `%APPDATA%`).
+//! macOS: `~/Library/Application Support/romhop` for both.
+//!
+//! Resolution is split into a pure part (`*_for`, takes an explicit `Os` and `Env`)
+//! so every platform's rules can be tested on every host.
+use std::ffi::OsString;
 use std::path::PathBuf;
 
-pub fn config_dir() -> PathBuf { todo!("paths") }
-pub fn data_dir() -> PathBuf { todo!("paths") }
+const APP: &str = "romhop";
+
+/// Target platform whose directory rules apply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Os {
+    Linux,
+    Windows,
+    MacOs,
+}
+
+impl Os {
+    /// The platform this binary was built for.
+    pub fn current() -> Os {
+        if cfg!(windows) {
+            Os::Windows
+        } else if cfg!(target_os = "macos") {
+            Os::MacOs
+        } else {
+            Os::Linux
+        }
+    }
+}
+
+/// Environment inputs that affect the directory rules.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Env {
+    /// `$XDG_CONFIG_HOME`, raw value.
+    pub xdg_config_home: Option<OsString>,
+    /// `$XDG_DATA_HOME`, raw value.
+    pub xdg_data_home: Option<OsString>,
+    /// `%LOCALAPPDATA%`, raw value.
+    pub local_app_data: Option<OsString>,
+    /// User home directory.
+    pub home: PathBuf,
+}
+
+impl Env {
+    /// Read the inputs from the running process.
+    pub fn from_process() -> Env {
+        Env {
+            xdg_config_home: std::env::var_os("XDG_CONFIG_HOME"),
+            xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
+            local_app_data: std::env::var_os("LOCALAPPDATA"),
+            home: std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Config,
+    Data,
+}
+
+/// Non-blank XDG value, trimmed, as platformdirs reads it (no absolute-path check).
+fn xdg_value(raw: &Option<OsString>) -> Option<PathBuf> {
+    let s = raw.as_ref()?.to_str()?.trim();
+    if s.is_empty() { None } else { Some(PathBuf::from(s)) }
+}
+
+fn dir_for(os: Os, kind: Kind, env: &Env) -> PathBuf {
+    match os {
+        Os::Linux => {
+            let (xdg, fallback) = match kind {
+                Kind::Config => (&env.xdg_config_home, ".config"),
+                Kind::Data => (&env.xdg_data_home, ".local/share"),
+            };
+            let base = xdg_value(xdg).unwrap_or_else(|| env.home.join(fallback));
+            base.join(APP)
+        }
+        Os::Windows => {
+            let base = env
+                .local_app_data
+                .as_ref()
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| env.home.join("AppData").join("Local"));
+            // appauthor defaults to appname, so the path doubles the name.
+            base.join(APP).join(APP)
+        }
+        Os::MacOs => env.home.join("Library").join("Application Support").join(APP),
+    }
+}
+
+/// Config dir for `os` given `env`.
+pub fn config_dir_for(os: Os, env: &Env) -> PathBuf {
+    dir_for(os, Kind::Config, env)
+}
+
+/// Data dir for `os` given `env`.
+pub fn data_dir_for(os: Os, env: &Env) -> PathBuf {
+    dir_for(os, Kind::Data, env)
+}
+
+/// `<config_dir>/settings.ini` for an explicit platform and env.
+pub fn settings_path_for(os: Os, env: &Env) -> PathBuf {
+    config_dir_for(os, env).join("settings.ini")
+}
+
+/// Path-only helper shared by the data-file accessors.
+fn data_file(os: Os, env: &Env, name: &str) -> PathBuf {
+    data_dir_for(os, env).join(name)
+}
+
 /// `<config_dir>/settings.ini`
-pub fn settings_path() -> PathBuf { todo!("paths") }
+pub fn settings_path() -> PathBuf {
+    settings_path_for(Os::current(), &Env::from_process())
+}
+
+/// romhop config dir for the current platform.
+pub fn config_dir() -> PathBuf {
+    config_dir_for(Os::current(), &Env::from_process())
+}
+
+/// romhop data dir for the current platform.
+pub fn data_dir() -> PathBuf {
+    data_dir_for(Os::current(), &Env::from_process())
+}
+
 /// `<data_dir>/mapping_cache.json`
-pub fn mapping_cache_path() -> PathBuf { todo!("paths") }
+pub fn mapping_cache_path() -> PathBuf {
+    data_file(Os::current(), &Env::from_process(), "mapping_cache.json")
+}
+
 /// `<data_dir>/platform_names.json`
-pub fn platform_names_path() -> PathBuf { todo!("paths") }
+pub fn platform_names_path() -> PathBuf {
+    data_file(Os::current(), &Env::from_process(), "platform_names.json")
+}
