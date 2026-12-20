@@ -1,26 +1,63 @@
+//! Rom download into the ES-DE layout. Port of `download.py`.
+use std::fs;
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use crate::cancel::CancelToken;
-use crate::error::Result;
-use crate::mapping_cache::MappingCache;
+use crate::config::roms_root_problem;
+use crate::error::{Error, Result};
+use crate::library::write_game;
+use crate::mapping_cache::{MappingCache, seed_entry};
 use crate::model::{Overrides, Rom};
+use crate::platform_map::esde_system_for_slug;
 use crate::romm_client::RommClient;
+
+/// Rom files that are themselves archives: a zip payload IS the rom, not a server bundle.
+const ARCHIVE_EXTS: [&str; 2] = [".zip", ".7z"];
+const NOLOAD: &str = "noload.txt";
+const CHUNK: usize = 64 * 1024;
 
 /// Paces a download to a max rate. `kbps` is KiB/s (0 = unlimited), re-read on every tick so it can change mid-download.
 /// `now`/`sleep` injectable for tests.
 pub struct RateLimiter {
     pub(crate) kbps: Box<dyn Fn() -> u64 + Send>,
-    pub(crate) now: Box<dyn Fn() -> std::time::Duration + Send>,
-    pub(crate) sleep: Box<dyn Fn(std::time::Duration) + Send>,
+    pub(crate) now: Box<dyn Fn() -> Duration + Send>,
+    pub(crate) sleep: Box<dyn Fn(Duration) + Send>,
     pub(crate) last_total: u64,
-    pub(crate) last_time: std::time::Duration,
+    pub(crate) last_time: Duration,
 }
 
 impl RateLimiter {
-    pub fn new(kbps: Box<dyn Fn() -> u64 + Send>) -> Self { todo!("download") }
-    pub fn with_clock(kbps: Box<dyn Fn() -> u64 + Send>, now: Box<dyn Fn() -> std::time::Duration + Send>, sleep: Box<dyn Fn(std::time::Duration) + Send>) -> Self { todo!("download") }
+    pub fn new(kbps: Box<dyn Fn() -> u64 + Send>) -> Self {
+        let start = Instant::now();
+        Self::with_clock(kbps, Box::new(move || start.elapsed()), Box::new(std::thread::sleep))
+    }
+
+    pub fn with_clock(
+        kbps: Box<dyn Fn() -> u64 + Send>,
+        now: Box<dyn Fn() -> Duration + Send>,
+        sleep: Box<dyn Fn(Duration) + Send>,
+    ) -> Self {
+        let last_time = now();
+        Self { kbps, now, sleep, last_total: 0, last_time }
+    }
+
     /// Call after each chunk with the cumulative byte count; sleeps the shortfall (token-bucket style).
-    pub fn tick(&mut self, downloaded_total: u64) { todo!("download") }
+    /// Each segment is priced at the cap in effect when it arrived.
+    pub fn tick(&mut self, downloaded_total: u64) {
+        let delta = downloaded_total.saturating_sub(self.last_total);
+        let limit = (self.kbps)() as f64 * 1024.0;
+        if limit > 0.0 && delta > 0 {
+            let needed = Duration::from_secs_f64(delta as f64 / limit);
+            let actual = (self.now)().saturating_sub(self.last_time);
+            if needed > actual {
+                (self.sleep)(needed - actual);
+            }
+        }
+        self.last_total = downloaded_total;
+        self.last_time = (self.now)();
+    }
 }
 
 pub struct DownloadOptions<'a> {
@@ -35,7 +72,147 @@ pub struct DownloadOptions<'a> {
     pub rate_limit_kbps: u64,
 }
 
+/// User-facing message for a failed rom download. A bare 404 from `/api/roms/<id>/content` means RomM has
+/// the metadata but no file to serve; map that and auth failures to actionable text.
+pub fn friendly_download_error(rom_name: &str, rom_id: i64, err: &Error) -> String {
+    match err {
+        Error::Http { status: code @ (401 | 403), .. } => format!(
+            "RomM rejected the request ({code}). The API token is invalid or lacks scope \
+             - re-run login/setup with a valid token."
+        ),
+        Error::Http { status: 404, .. } => format!(
+            "RomM has no downloadable files for '{rom_name}' (id {rom_id}). \
+             It looks unscanned/missing on the server - try a rescan in RomM."
+        ),
+        Error::Http { status, .. } => format!("RomM returned HTTP {status}."),
+        Error::Network(msg) => format!("Could not reach RomM: {msg}"),
+        Error::Config(msg) => msg.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn base_name(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
+}
+
+/// Multi-file/disc bundle (subfolder + .m3u) or single flat rom, given the first payload bytes.
+fn is_multi_disc_head(rom: &Rom, head: &[u8]) -> bool {
+    let ext = Path::new(&rom.fs_name)
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
+        .unwrap_or_default();
+    if rom.has_multiple_files || ext == ".m3u" {
+        return true;
+    }
+    if ARCHIVE_EXTS.contains(&ext.as_str()) {
+        return false; // the rom is its own archive; keep it flat
+    }
+    head.starts_with(b"PK")
+}
+
+/// Flatten a zip into (basename, data), dropping RomM's own `.m3u` and `noload.txt` (rebuilt by `write_game`).
+fn zip_to_files(payload: Vec<u8>) -> Result<Vec<(String, Vec<u8>)>> {
+    let bad = |e: zip::result::ZipError| Error::Config(format!("invalid zip bundle: {e}"));
+    let mut archive = zip::ZipArchive::new(Cursor::new(payload)).map_err(bad)?;
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(bad)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = base_name(&entry.name().map_err(bad)?.replace('\\', "/")).to_string();
+        if name.to_lowercase().ends_with(".m3u") || name == NOLOAD {
+            continue;
+        }
+        let mut data = Vec::new();
+        entry
+            .read_to_end(&mut data)
+            .map_err(|e| Error::Config(format!("invalid zip bundle: {e}")))?;
+        match files.iter_mut().find(|(n, _)| *n == name) {
+            Some(slot) => slot.1 = data,
+            None => files.push((name, data)),
+        }
+    }
+    Ok(files)
+}
+
 /// Stream to `<system>/<name>.part`, then finalize (rename single file / extract multi-disc bundle via
 /// `library::write_game`), add a `mapping_cache::seed_entry` and save the cache. Cancel -> Err(Cancelled), `.part` removed.
 /// Returns the final path (single file) or the .m3u path.
-pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -> Result<PathBuf> { todo!("download") }
+pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -> Result<PathBuf> {
+    if let Some(problem) = roms_root_problem(opts.roms_root) {
+        return Err(Error::Config(problem));
+    }
+    let system = esde_system_for_slug(&rom.platform_slug, opts.overrides);
+    let game_name = rom.fs_name_no_ext.as_str();
+    let system_dir = opts.roms_root.join(&system);
+    fs::create_dir_all(&system_dir).map_err(|e| Error::io(&system_dir, e))?;
+    let file_name = base_name(&rom.fs_name).to_string();
+    let part = system_dir.join(format!("{file_name}.part"));
+
+    let result = download_and_finalize(rom, client, opts, &system, game_name, &system_dir, &file_name, &part);
+    let _ = fs::remove_file(&part);
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn download_and_finalize(
+    rom: &Rom,
+    client: &RommClient,
+    opts: DownloadOptions<'_>,
+    system: &str,
+    game_name: &str,
+    system_dir: &Path,
+    file_name: &str,
+    part: &Path,
+) -> Result<PathBuf> {
+    let DownloadOptions { roms_root, cache, is_multi_file, mut on_progress, cancel, rate_limit_kbps, .. } = opts;
+    let mut limiter = RateLimiter::new(Box::new(move || rate_limit_kbps));
+
+    let mut stream = client.stream_rom_content(rom.id, &rom.fs_name)?;
+    let mut out = fs::File::create(part).map_err(|e| Error::io(part, e))?;
+    let mut buf = vec![0u8; CHUNK];
+    let mut downloaded: u64 = 0;
+    loop {
+        let n = stream.reader.read(&mut buf).map_err(|e| Error::Network(e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        if cancel.is_some_and(|c| c.is_cancelled()) {
+            return Err(Error::Cancelled);
+        }
+        out.write_all(&buf[..n]).map_err(|e| Error::io(part, e))?;
+        downloaded += n as u64;
+        if let Some(cb) = on_progress.as_mut() {
+            cb(downloaded, stream.total);
+        }
+        limiter.tick(downloaded);
+    }
+    out.flush().map_err(|e| Error::io(part, e))?;
+    drop(out);
+
+    let multi = match is_multi_file {
+        Some(v) => v,
+        None => {
+            let mut head = [0u8; 2];
+            let mut f = fs::File::open(part).map_err(|e| Error::io(part, e))?;
+            let n = f.read(&mut head).map_err(|e| Error::io(part, e))?;
+            is_multi_disc_head(rom, &head[..n])
+        }
+    };
+
+    let (written, cache_files) = if multi {
+        let payload = fs::read(part).map_err(|e| Error::io(part, e))?;
+        let files = zip_to_files(payload)?;
+        let names: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
+        (write_game(roms_root, system, game_name, &files)?, names)
+    } else {
+        let target = system_dir.join(file_name);
+        fs::rename(part, &target).map_err(|e| Error::io(&target, e))?;
+        (target, vec![rom.fs_name.clone()])
+    };
+
+    cache.add(seed_entry(rom.id, system, game_name, &cache_files));
+    cache.save()?;
+    Ok(written)
+}

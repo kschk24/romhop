@@ -1,0 +1,210 @@
+use std::io::{Cursor, Write};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use romhop_core::cancel::CancelToken;
+use romhop_core::download::{DownloadOptions, RateLimiter, download_rom, friendly_download_error};
+use romhop_core::mapping_cache::MappingCache;
+use romhop_core::romm_client::RommClient;
+use romhop_core::{Error, Overrides, Rom};
+
+fn serve(payload: Vec<u8>) -> String {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.server_addr().to_ip().unwrap());
+    std::thread::spawn(move || {
+        if let Ok(req) = server.recv() {
+            let _ = req.respond(tiny_http::Response::from_data(payload));
+        }
+    });
+    url
+}
+
+fn zip_bytes(members: &[(&str, &str)]) -> Vec<u8> {
+    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, content) in members {
+        w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        w.write_all(content.as_bytes()).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+fn rom(id: i64, slug: &str, fs_name: &str, no_ext: &str, multi: bool) -> Rom {
+    Rom {
+        id,
+        name: no_ext.into(),
+        platform_slug: slug.into(),
+        fs_name: fs_name.into(),
+        fs_name_no_ext: no_ext.into(),
+        has_multiple_files: multi,
+        ..Default::default()
+    }
+}
+
+fn run<'a>(
+    rom: &Rom,
+    payload: Vec<u8>,
+    root: &'a std::path::Path,
+    cache: &'a mut MappingCache,
+    cancel: Option<&'a CancelToken>,
+    on_progress: Option<&'a mut dyn FnMut(u64, Option<u64>)>,
+) -> romhop_core::Result<std::path::PathBuf> {
+    let client = RommClient::new(&serve(payload), "tok");
+    let ov: &'static Overrides = Box::leak(Box::new(Overrides::new()));
+    download_rom(
+        rom,
+        &client,
+        DownloadOptions {
+            roms_root: root,
+            cache,
+            overrides: ov,
+            is_multi_file: None,
+            on_progress,
+            cancel,
+            rate_limit_kbps: 0,
+        },
+    )
+}
+
+fn no_part_files(root: &std::path::Path) -> bool {
+    fn walk(p: &std::path::Path) -> bool {
+        std::fs::read_dir(p).unwrap().all(|e| {
+            let p = e.unwrap().path();
+            if p.is_dir() { walk(&p) } else { p.extension().is_none_or(|x| x != "part") }
+        })
+    }
+    walk(root)
+}
+
+#[test]
+fn single_file_flat_cached_and_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    let r = rom(7, "genesis", "Sonic (USA).md", "Sonic (USA)", false);
+    let mut seen = Vec::new();
+    let mut cb = |d: u64, t: Option<u64>| seen.push((d, t));
+    let written = run(&r, b"MDDATA".to_vec(), dir.path(), &mut cache, None, Some(&mut cb)).unwrap();
+    assert_eq!(written, dir.path().join("genesis").join("Sonic (USA).md"));
+    assert_eq!(std::fs::read(&written).unwrap(), b"MDDATA");
+    assert!(!dir.path().join("genesis/Sonic (USA)").exists());
+    assert!(!dir.path().join("genesis/Sonic (USA).m3u").exists());
+    assert!(no_part_files(dir.path()));
+    assert_eq!(seen.last(), Some(&(6, Some(6))));
+    let reloaded = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    assert_eq!(reloaded.find_by_basename("Sonic (USA)", None).unwrap().rom_id, 7);
+}
+
+#[test]
+fn zip_rom_stays_flat() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    let payload = zip_bytes(&[("Sonic Advance (USA).gba", "ROM")]);
+    let r = rom(8, "gba", "Sonic Advance (USA).zip", "Sonic Advance (USA)", false);
+    let written = run(&r, payload.clone(), dir.path(), &mut cache, None, None).unwrap();
+    assert_eq!(written, dir.path().join("gba").join("Sonic Advance (USA).zip"));
+    assert_eq!(std::fs::read(&written).unwrap(), payload);
+}
+
+#[test]
+fn bundle_extracted_to_subfolder_with_own_m3u() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    // RomM's bundled .m3u and noload.txt must be dropped; write_game rebuilds them.
+    let payload = zip_bytes(&[
+        ("FF7.m3u", "x\n"),
+        ("FF7/noload.txt", ""),
+        ("FF7 (Disc 1).cue", "CUE1"),
+        ("FF7 (Disc 1).bin", "BIN1"),
+        ("FF7 (Disc 2).cue", "CUE2"),
+    ]);
+    let r = rom(9, "psx", "FF7.cue", "FF7", false); // non-archive ext + PK head => bundle
+    let m3u = run(&r, payload, dir.path(), &mut cache, None, None).unwrap();
+    let folder = dir.path().join("psx/FF7");
+    assert_eq!(m3u, dir.path().join("psx/FF7.m3u"));
+    assert_eq!(std::fs::read_to_string(&m3u).unwrap(), "FF7/FF7 (Disc 1).cue\nFF7/FF7 (Disc 2).cue\n");
+    assert_eq!(std::fs::read_to_string(folder.join("FF7 (Disc 1).cue")).unwrap(), "CUE1");
+    assert!(folder.join("noload.txt").exists());
+    assert!(!folder.join("FF7.m3u").exists());
+    assert!(no_part_files(dir.path()));
+    assert_eq!(cache.find_by_basename("FF7", None).unwrap().rom_id, 9);
+}
+
+#[test]
+fn cancel_midstream_cleans_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    let token = CancelToken::new();
+    let t2 = token.clone();
+    let mut cb = move |_: u64, _: Option<u64>| t2.cancel();
+    let r = rom(3, "3ds", "Big.3ds", "Big", false);
+    let err = run(&r, vec![7u8; 300_000], dir.path(), &mut cache, Some(&token), Some(&mut cb)).unwrap_err();
+    assert!(matches!(err, Error::Cancelled));
+    assert!(no_part_files(dir.path()));
+    assert!(!dir.path().join("3ds/Big.3ds").exists());
+}
+
+#[test]
+fn unusable_roms_root_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("afile");
+    std::fs::write(&file, "x").unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    let r = rom(1, "gba", "A.gba", "A", false);
+    let err = run(&r, b"D".to_vec(), &file.join("games"), &mut cache, None, None).unwrap_err();
+    assert!(matches!(err, Error::Config(_)));
+}
+
+#[test]
+fn friendly_errors() {
+    let http = |status| Error::Http { status, body: String::new() };
+    let m = friendly_download_error("Animal Crossing", 1542, &http(404));
+    assert!(m.contains("Animal Crossing") && m.contains("1542") && m.to_lowercase().contains("rescan"));
+    assert!(friendly_download_error("X", 1, &http(403)).to_lowercase().contains("token"));
+    assert!(friendly_download_error("X", 1, &http(500)).contains("500"));
+    assert_eq!(friendly_download_error("A", 1, &Error::Config("not writable".into())), "not writable");
+}
+
+type Clock = Arc<Mutex<Duration>>;
+
+fn limiter(kbps: Arc<Mutex<u64>>) -> (RateLimiter, Clock, Arc<Mutex<Vec<Duration>>>) {
+    let t: Clock = Arc::new(Mutex::new(Duration::ZERO));
+    let slept = Arc::new(Mutex::new(Vec::new()));
+    let (tc, sc) = (t.clone(), slept.clone());
+    let rl = RateLimiter::with_clock(
+        Box::new(move || *kbps.lock().unwrap()),
+        Box::new(move || *tc.lock().unwrap()),
+        Box::new(move |d| sc.lock().unwrap().push(d)),
+    );
+    (rl, t, slept)
+}
+
+fn total(s: &Arc<Mutex<Vec<Duration>>>) -> f64 {
+    s.lock().unwrap().iter().map(|d| d.as_secs_f64()).sum()
+}
+
+#[test]
+fn rate_limiter_unlimited_sleeps_when_ahead_not_when_under_and_follows_live_cap() {
+    // unlimited never sleeps
+    let (mut rl, _, slept) = limiter(Arc::new(Mutex::new(0)));
+    rl.tick(10_000_000);
+    assert!(slept.lock().unwrap().is_empty());
+
+    // ahead of cap: 200 KiB at 100 KiB/s, ~0 elapsed => ~2s
+    let (mut rl, _, slept) = limiter(Arc::new(Mutex::new(100)));
+    rl.tick(200 * 1024);
+    assert!((total(&slept) - 2.0).abs() < 0.05);
+
+    // under cap: 100 KiB after 10s => no sleep
+    let (mut rl, t, slept) = limiter(Arc::new(Mutex::new(100)));
+    *t.lock().unwrap() = Duration::from_secs(10);
+    rl.tick(100 * 1024);
+    assert!(slept.lock().unwrap().is_empty());
+
+    // cap dropped mid-stream
+    let cap = Arc::new(Mutex::new(0));
+    let (mut rl, _, slept) = limiter(cap.clone());
+    rl.tick(1_000_000);
+    assert!(slept.lock().unwrap().is_empty());
+    *cap.lock().unwrap() = 100;
+    rl.tick(1_000_000 + 200 * 1024);
+    assert!((total(&slept) - 2.0).abs() < 0.05);
+}
