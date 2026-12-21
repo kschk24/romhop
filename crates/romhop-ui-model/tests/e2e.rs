@@ -112,12 +112,13 @@ fn wizard_library_selection_download_sync() {
         bar.status_label()
     );
     gallery.set_filter(GalleryFilter::default());
-    let ribbons: Vec<i64> = gallery
+    let mut ribbons: Vec<i64> = gallery
         .visible()
         .iter()
         .filter(|t| t.downloaded)
         .map(|t| t.rom.id)
         .collect();
+    ribbons.sort_unstable(); // gallery order is Name A-Z, not id order
     assert_eq!(ribbons, vec![1, 4]);
     let done = activity
         .history()
@@ -200,7 +201,7 @@ fn removing_a_game_needs_the_strong_confirm_only_when_it_is_gone_from_the_server
         missing_from_fs: true,
         ..rom(2, "Gone")
     };
-    let mut vm = RemoveVm::new(vec![on_server.clone()]);
+    let vm = RemoveVm::new(vec![on_server.clone()]);
     assert_eq!(vm.tier(), ConfirmTier::Simple);
     assert!(vm.can_confirm());
     assert!(!vm.delete_saves(), "saves stay unless opted in");

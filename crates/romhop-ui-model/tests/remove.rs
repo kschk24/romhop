@@ -45,7 +45,7 @@ fn removes_files_and_cache_entry_and_keeps_saves_unless_asked() {
     }
     cache.save().unwrap();
 
-    let sum = svc.library.remove_local(&[a.clone()], false).unwrap();
+    let sum = svc.library.remove_local(std::slice::from_ref(&a), false).unwrap();
     assert_eq!((sum.games_removed, sum.files_removed, sum.saves_removed), (1, 1, 0));
     assert!(sum.errors.is_empty());
     assert!(!gb.join("Alpha.gb").exists() && gb.join("Beta.gb").exists());
