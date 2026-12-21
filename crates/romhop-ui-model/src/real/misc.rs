@@ -1,0 +1,82 @@
+use std::sync::Arc;
+
+use romhop_core::mapping_cache::MappingCache;
+use romhop_core::pull::{PullItem, PullOptions, pull_games};
+use romhop_core::scan::run_scan;
+
+use super::{Shared, svc_err};
+use crate::events::{ActivityKind, EventSink};
+use crate::services::*;
+use crate::vm::conflict::{ConflictChoice, PullConflict};
+
+pub struct RealPull(pub(super) Arc<Shared>);
+
+impl PullService for RealPull {
+    fn pull(
+        &self,
+        rom_ids: &[i64],
+        resolve: &(dyn Fn(&PullConflict) -> ConflictChoice + Sync),
+        events: &EventSink,
+    ) -> ServiceResult<PullSummary> {
+        let (settings, client) = self.0.connect()?;
+        let cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(svc_err)?;
+        let entries: Vec<_> = cache.entries().into_iter().filter(|e| rom_ids.contains(&e.rom_id)).collect();
+        if entries.is_empty() {
+            return Err(ServiceError(
+                "This game is not in the local library cache yet. Download it or run Scan first.".into(),
+            ));
+        }
+        let mut opts = PullOptions {
+            take_remote: false,
+            on_conflict: Some(Box::new(|item: &PullItem, _path, mtime| {
+                let conflict = PullConflict {
+                    file_name: item.file_name.clone(),
+                    local_modified: mtime,
+                    remote_updated: item.remote_updated.clone(),
+                };
+                resolve(&conflict) == ConflictChoice::UseRemote
+            })),
+            on_written: None,
+            on_error: Some(Box::new(|path, e| {
+                events.activity(ActivityKind::Error, format!("Could not write {}: {e}", path.display()));
+            })),
+        };
+        let s = pull_games(&client, &entries, &settings, &mut opts).map_err(svc_err)?;
+        Ok(PullSummary { written: s.written, skipped: s.skipped, kept: s.kept, failed: s.failed, missing: s.missing })
+    }
+}
+
+pub struct RealScan(pub(super) Arc<Shared>);
+
+impl ScanService for RealScan {
+    fn scan(&self) -> ServiceResult<ScanSummary> {
+        let (settings, client) = self.0.connect()?;
+        Shared::check_roms_root(&settings).map_err(ServiceError)?;
+        let mut cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(svc_err)?;
+        // Private names copy: the scan holds it across network calls, the shared one stays readable.
+        let mut names = self.0.fresh_names();
+        let result = run_scan(&client, &mut cache, &mut names, &settings).map_err(svc_err)?;
+        self.0.reload_names();
+        Ok(ScanSummary {
+            matched: result.matched.len(),
+            unmatched: result.unmatched.iter().map(|g| g.game_name.clone()).collect(),
+            collisions: result.collisions.len(),
+        })
+    }
+}
+
+/// No Rust updater yet (TASK-010): never offers an update.
+pub struct RealUpdate;
+
+impl UpdateService for RealUpdate {
+    fn check(&self, _include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>> {
+        Ok(None)
+    }
+    fn install(&self, _info: &UpdateInfo, _events: &EventSink) -> ServiceResult<()> {
+        Err(ServiceError("updater not implemented yet".into()))
+    }
+    fn restart(&self) -> ServiceResult<()> {
+        Err(ServiceError("updater not implemented yet".into()))
+    }
+}
+

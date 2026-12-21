@@ -9,6 +9,7 @@
 //! - View-models (`vm::*`) hold the screen's state and rules; GPUI views only render them.
 pub mod events;
 pub mod fakes;
+pub mod real;
 pub mod services;
 
 pub mod vm {

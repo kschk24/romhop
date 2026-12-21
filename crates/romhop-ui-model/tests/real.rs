@@ -1,0 +1,275 @@
+//! Real (core-backed) services against a local tiny_http RomM. Temp dirs only; the token store is in memory.
+use std::sync::Arc;
+use std::thread;
+
+use romhop_core::{CancelToken, Rom};
+use romhop_ui_model::real::{MemoryTokens, RealPaths, services_with};
+use romhop_ui_model::{AppEvent, AppServices, DownloadEvent, channel};
+
+const ROM_BYTES: &[u8] = b"GBROMDATA";
+
+fn item(id: i64) -> String {
+    format!(
+        r#"{{"id":{id},"name":"Game {id}","platform_slug":"gb","platform_name":"Game Boy","fs_name":"Game {id}.gb","fs_name_no_ext":"Game {id}","files":[{{"file_name":"Game {id}.gb"}}],"has_multiple_files":false,"url_cover":"/cover/{id}"}}"#
+    )
+}
+
+/// 150 roms (two pages). Token "good" is accepted, anything else gets 401.
+fn fake_romm() -> String {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let url = req.url().to_string();
+            let authed = req
+                .headers()
+                .iter()
+                .any(|h| h.field.equiv("Authorization") && h.value.as_str() == "Bearer good");
+            if !authed {
+                let _ = req.respond(tiny_http::Response::empty(401));
+            } else if url.starts_with("/api/roms/1/content/") {
+                let _ = req.respond(tiny_http::Response::from_data(ROM_BYTES.to_vec()));
+            } else if url.starts_with("/api/roms/1") && !url.contains('?') {
+                let body = r#"{"summary":"Sum","first_release_date_string":"1989-07-31","genres":[{"name":"Puzzle"},"Casual"],"fs_size_bytes":9}"#;
+                let _ = req.respond(tiny_http::Response::from_string(body));
+            } else if url.starts_with("/api/roms") {
+                let offset: usize = url
+                    .split("offset=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                let items: Vec<String> = (offset..150.min(offset + 100)).map(|i| item(i as i64 + 1)).collect();
+                let body = format!(r#"{{"items":[{}],"total":150}}"#, items.join(","));
+                let _ = req.respond(tiny_http::Response::from_string(body));
+            } else if url.starts_with("/cover/") {
+                let _ = req.respond(tiny_http::Response::from_data(b"IMG".to_vec()));
+            } else {
+                let _ = req.respond(tiny_http::Response::empty(404));
+            }
+        }
+    });
+    base
+}
+
+struct Env {
+    dir: tempfile::TempDir,
+    paths: RealPaths,
+    svc: AppServices,
+}
+
+fn env(token: Option<&str>) -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = RealPaths {
+        settings_path: dir.path().join("config/settings.ini"),
+        mapping_cache_path: dir.path().join("data/mapping_cache.json"),
+        platform_names_path: dir.path().join("data/platform_names.json"),
+        cache_dir: dir.path().join("cache"),
+    };
+    let svc = services_with(paths.clone(), Arc::new(MemoryTokens::new(token)));
+    Env { dir, paths, svc }
+}
+
+fn configure(e: &Env, url: &str) {
+    let mut s = e.svc.settings.load();
+    s.romm_url = url.into();
+    s.roms_root = e.dir.path().join("roms");
+    s.saves_dir = e.dir.path().join("saves");
+    s.states_dir = e.dir.path().join("states");
+    std::fs::create_dir_all(&s.roms_root).unwrap();
+    e.svc.settings.save(&s).unwrap();
+}
+
+#[test]
+fn settings_roundtrip_keeps_token_out_of_the_ini() {
+    let e = env(None);
+    assert!(!e.svc.settings.has_token());
+    configure(&e, "http://romm.example");
+    e.svc.settings.set_token("secret-token").unwrap();
+    assert!(e.svc.settings.has_token());
+    let loaded = e.svc.settings.load();
+    assert_eq!(loaded.romm_url, "http://romm.example");
+    let ini = std::fs::read_to_string(&e.paths.settings_path).unwrap();
+    assert!(ini.contains("http://romm.example"));
+    assert!(!ini.contains("secret-token"));
+}
+
+#[test]
+fn test_connection_ok_401_and_refused() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    e.svc.settings.test_connection(&base, "good").unwrap();
+    // Empty token = stored one.
+    e.svc.settings.test_connection(&base, "").unwrap();
+    let err = e.svc.settings.test_connection(&base, "bad").unwrap_err();
+    assert!(err.0.contains("401"), "{err}");
+    // Closed port: nothing listens there.
+    let closed = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    };
+    let err = e.svc.settings.test_connection(&closed, "good").unwrap_err();
+    assert!(err.0.contains("Could not reach RomM"), "{err}");
+}
+
+#[test]
+fn library_lists_all_pages_and_caches_covers_and_names() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let roms = e.svc.library.list_roms().unwrap();
+    assert_eq!(roms.len(), 150);
+    assert_eq!(e.svc.library.platform_name("gb"), "Game Boy");
+    assert_eq!(e.svc.library.platform_name("zzz"), "zzz");
+
+    let rom = &roms[0];
+    assert_eq!(e.svc.library.cover_bytes(rom).unwrap().unwrap(), b"IMG");
+    assert!(e.paths.cache_dir.join("covers/1.img").exists());
+    let no_cover = Rom { url_cover: None, ..rom.clone() };
+    assert_eq!(e.svc.library.cover_bytes(&no_cover).unwrap(), None);
+
+    let d = e.svc.library.rom_detail(rom).unwrap();
+    assert_eq!(d.summary.as_deref(), Some("Sum"));
+    assert_eq!(d.release_year, Some(1989));
+    assert_eq!(d.genres, ["Puzzle", "Casual"]);
+    assert_eq!(d.size_bytes, Some(9));
+    assert_eq!(d.romm_url, format!("{base}/rom/1"));
+    assert_eq!(d.local_dir, None);
+}
+
+#[test]
+fn library_without_token_says_so() {
+    let e = env(None);
+    configure(&e, "http://127.0.0.1:1");
+    let err = e.svc.library.list_roms().unwrap_err();
+    assert!(err.0.contains("No API token"), "{err}");
+}
+
+#[test]
+fn download_emits_batch_events_writes_file_and_marks_downloaded() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let roms = e.svc.library.list_roms().unwrap();
+    let (sink, rx) = channel();
+    let sum = e.svc.downloads.download(vec![roms[0].clone()], &sink, &CancelToken::new());
+    assert_eq!((sum.completed, sum.failed, sum.cancelled), (1, 0, false));
+
+    let events = rx.drain();
+    assert!(matches!(events.first(), Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 1 }))));
+    assert!(matches!(
+        events.last(),
+        Some(AppEvent::Download(DownloadEvent::BatchFinished { completed: 1, failed: 0, cancelled: false }))
+    ));
+    let path = events
+        .iter()
+        .find_map(|ev| match ev {
+            AppEvent::Download(DownloadEvent::ItemFinished { path, .. }) => Some(path.clone()),
+            _ => None,
+        })
+        .expect("ItemFinished");
+    assert_eq!(std::fs::read(&path).unwrap(), ROM_BYTES);
+    assert!(events.iter().any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::Progress { .. }))));
+
+    assert!(e.svc.library.downloaded_ids(&roms).contains(&1));
+    let d = e.svc.library.rom_detail(&roms[0]).unwrap();
+    assert_eq!(d.local_dir.as_deref(), path.parent());
+}
+
+#[test]
+fn download_cancel_ends_batch_cancelled() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let roms = e.svc.library.list_roms().unwrap();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let (sink, rx) = channel();
+    let sum = e.svc.downloads.download(roms[..2].to_vec(), &sink, &cancel);
+    assert!(sum.cancelled);
+    assert_eq!(sum.completed, 0);
+    let events = rx.drain();
+    assert!(matches!(events.first(), Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 2 }))));
+    assert!(matches!(
+        events.last(),
+        Some(AppEvent::Download(DownloadEvent::BatchFinished { cancelled: true, .. }))
+    ));
+}
+
+#[test]
+fn download_without_roms_root_fails_each_item_but_finishes_batch() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    let mut s = e.svc.settings.load();
+    s.romm_url = base;
+    e.svc.settings.save(&s).unwrap();
+    let rom = Rom { id: 1, name: "G".into(), platform_slug: "gb".into(), fs_name: "G.gb".into(), ..Rom::default() };
+    let (sink, rx) = channel();
+    let sum = e.svc.downloads.download(vec![rom], &sink, &CancelToken::new());
+    assert_eq!(sum.failed, 1);
+    let events = rx.drain();
+    assert!(events.iter().any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::ItemFailed { .. }))));
+    assert!(matches!(events.last(), Some(AppEvent::Download(DownloadEvent::BatchFinished { failed: 1, .. }))));
+}
+
+#[test]
+fn scan_summarises_matches_and_unmatched() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let root = e.svc.settings.load().roms_root;
+    std::fs::create_dir_all(root.join("gb")).unwrap();
+    std::fs::write(root.join("gb/Game 1.gb"), b"x").unwrap();
+    std::fs::write(root.join("gb/Homebrew.gb"), b"x").unwrap();
+    let s = e.svc.scan.scan().unwrap();
+    assert_eq!(s.matched, 1);
+    assert_eq!(s.unmatched, ["Homebrew.gb"]);
+    assert!(e.paths.mapping_cache_path.exists());
+}
+
+#[test]
+fn update_check_is_none_and_install_errors() {
+    let e = env(None);
+    assert_eq!(e.svc.update.check(true).unwrap(), None);
+    assert!(e.svc.update.restart().unwrap_err().0.contains("not implemented"));
+}
+
+#[test]
+fn upload_without_interrupted_session_is_clean() {
+    let e = env(None);
+    assert_eq!(e.svc.upload.interrupted_session(), None);
+    std::fs::create_dir_all(e.paths.mapping_cache_path.parent().unwrap()).unwrap();
+    std::fs::write(
+        e.paths.mapping_cache_path.with_file_name("upload_session.json"),
+        r#"{"in_progress":true,"active_uploads":[]}"#,
+    )
+    .unwrap();
+    assert!(e.svc.upload.interrupted_session().unwrap().contains("interrupted"));
+    // Recovery cleared it.
+    assert_eq!(e.svc.upload.interrupted_session(), None);
+}
+
+#[test]
+fn sync_without_dirs_stops_with_error_and_runs_until_cancel_with_dirs() {
+    use romhop_ui_model::{SyncEvent, SyncState};
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let (sink, rx) = channel();
+    e.svc.sync.run(&sink, &CancelToken::new());
+    assert!(rx.drain().iter().any(|ev| matches!(ev, AppEvent::Sync(SyncEvent::Stopped { error: Some(_) }))));
+
+    let s = e.svc.settings.load();
+    std::fs::create_dir_all(&s.saves_dir).unwrap();
+    let cancel = CancelToken::new();
+    let svc = e.svc.clone();
+    let (sink, rx) = channel();
+    let c2 = cancel.clone();
+    let h = thread::spawn(move || svc.sync.run(&sink, &c2));
+    thread::sleep(std::time::Duration::from_millis(500));
+    cancel.cancel();
+    h.join().unwrap();
+    let evs = rx.drain();
+    assert!(evs.iter().any(|ev| matches!(ev, AppEvent::Sync(SyncEvent::State(SyncState::Watching)))));
+    assert!(matches!(evs.last(), Some(AppEvent::Sync(SyncEvent::Stopped { error: None }))));
+}

@@ -1,0 +1,51 @@
+use std::sync::Arc;
+
+use romhop_core::config::{self, Settings};
+use romhop_core::retroarch_cfg;
+use romhop_core::romm_client::RommClient;
+
+use super::{Shared, svc_err};
+use crate::services::{RetroarchDetect, ServiceError, ServiceResult, SettingsService};
+
+pub struct RealSettings(pub(super) Arc<Shared>);
+
+impl SettingsService for RealSettings {
+    fn load(&self) -> Settings {
+        self.0.settings()
+    }
+
+    fn save(&self, settings: &Settings) -> ServiceResult<()> {
+        config::save_settings(settings, &self.0.paths.settings_path).map_err(svc_err)
+    }
+
+    fn has_token(&self) -> bool {
+        self.0.tokens.get().is_some_and(|t| !t.is_empty())
+    }
+
+    fn set_token(&self, token: &str) -> ServiceResult<()> {
+        self.0.tokens.set(token).map_err(svc_err)
+    }
+
+    fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()> {
+        let url = url.trim();
+        if url.is_empty() {
+            return Err(ServiceError("Enter the RomM URL first.".into()));
+        }
+        let token = if token.is_empty() { self.0.tokens.get().unwrap_or_default() } else { token.to_owned() };
+        if token.is_empty() {
+            return Err(ServiceError("Enter an API token first.".into()));
+        }
+        RommClient::new(url, &token).ping().map_err(svc_err)
+    }
+
+    fn detect_retroarch(&self) -> Option<RetroarchDetect> {
+        let found = retroarch_cfg::detect(None);
+        if found.saves_dir.is_none() && found.states_dir.is_none() {
+            return None;
+        }
+        Some(RetroarchDetect {
+            saves_dir: found.saves_dir.unwrap_or_default(),
+            states_dir: found.states_dir.unwrap_or_default(),
+        })
+    }
+}
