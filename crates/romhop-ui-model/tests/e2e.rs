@@ -153,3 +153,122 @@ fn wizard_library_selection_download_sync() {
     assert_eq!(sync.state(), SyncState::Off);
     assert!(!sync.enabled());
 }
+
+// ---- rust-gui-p3: queue, remove, sort, busy, scan picker, lamp, tray (fakes + real view-models) ----
+
+use romhop_ui_model::vm::busy::{self, BusyState};
+use romhop_ui_model::vm::connection::lamp_class;
+use romhop_ui_model::vm::gallery::SortOrder;
+use romhop_ui_model::vm::remove::{ConfirmTier, RemoveVm};
+use romhop_ui_model::vm::scan::ScanVm;
+use romhop_ui_model::vm::tray::{TrayAction, action_events};
+use romhop_ui_model::{ConnectionState, QueueEvent, Rom, UnmatchedGame};
+
+fn rom(id: i64, name: &str) -> Rom {
+    Rom {
+        id,
+        name: name.into(),
+        platform_slug: "snes".into(),
+        ..Rom::default()
+    }
+}
+
+#[test]
+fn queue_runs_to_the_update_barrier_and_reports_it() {
+    let fakes = Fakes::new();
+    let svc = fakes.services();
+    let (tx, rx) = channel();
+    svc.downloads.enqueue(vec![rom(1, "A"), rom(2, "B")], &tx);
+    svc.downloads.enqueue_update(&tx);
+    let snap = svc.downloads.queue_snapshot();
+    assert_eq!((snap.pending, snap.update_queued), (2, true));
+    let summary = svc.downloads.run_queue(&tx, &CancelToken::new());
+    assert_eq!(summary.completed, 2);
+    let events = rx.drain();
+    assert!(events.iter().any(|e| matches!(e, AppEvent::Queue(QueueEvent::UpdateBarrierReached))));
+    assert_eq!(svc.downloads.queue_snapshot().pending, 0);
+}
+
+#[test]
+fn removing_a_game_needs_the_strong_confirm_only_when_it_is_gone_from_the_server() {
+    let on_server = rom(1, "Here");
+    let gone = Rom {
+        missing_from_fs: true,
+        ..rom(2, "Gone")
+    };
+    let mut vm = RemoveVm::new(vec![on_server.clone()]);
+    assert_eq!(vm.tier(), ConfirmTier::Simple);
+    assert!(vm.can_confirm());
+    assert!(!vm.delete_saves(), "saves stay unless opted in");
+
+    let mut vm = RemoveVm::new(vec![on_server.clone(), gone]);
+    assert_eq!(vm.tier(), ConfirmTier::Strong);
+    assert!(!vm.can_confirm());
+    vm.set_understood(true);
+    assert!(vm.can_confirm());
+
+    let fakes = Fakes::new();
+    let svc = fakes.services();
+    let out = svc.library.remove_local(&[on_server], false).unwrap();
+    assert_eq!(out.games_removed, 1);
+    assert_eq!(*fakes.library.removed.lock().unwrap(), vec![(1, false)]);
+}
+
+#[test]
+fn gallery_sorts_by_size_and_release_year() {
+    let mut a = rom(1, "Alpha");
+    a.fs_size_bytes = Some(10);
+    a.release_year = Some(1995);
+    let mut b = rom(2, "Bravo");
+    b.fs_size_bytes = Some(900);
+    b.release_year = Some(2001);
+    let c = rom(3, "Charlie"); // sizes and year unknown: last
+    let mut vm = GalleryVm::new();
+    vm.set_roms(vec![a, b, c], []);
+    let order = |vm: &GalleryVm| vm.visible().iter().map(|t| t.rom.id).collect::<Vec<_>>();
+    assert_eq!(order(&vm), vec![1, 2, 3]);
+    vm.set_sort(SortOrder::FileSize);
+    assert_eq!(order(&vm), vec![2, 1, 3]);
+    vm.set_sort(SortOrder::ReleaseYear);
+    assert_eq!(order(&vm), vec![2, 1, 3]);
+    vm.set_sort(SortOrder::NameDesc);
+    assert_eq!(order(&vm), vec![3, 2, 1]);
+}
+
+#[test]
+fn busy_state_never_shows_the_empty_state_while_working() {
+    assert_eq!(busy::select(true, false, false, None), BusyState::Loaded);
+    assert_eq!(busy::select(true, true, false, None), BusyState::Loading);
+    assert_eq!(busy::select(true, true, true, None), BusyState::Scanning);
+    assert_eq!(busy::select(false, false, false, None), BusyState::NotConfigured);
+    assert_eq!(busy::label(&BusyState::Scanning), Some("Scan running…"));
+    assert_eq!(busy::label(&BusyState::Loaded), None);
+}
+
+#[test]
+fn scan_dialog_picker_feeds_the_upload_path() {
+    let game = |n: &str| UnmatchedGame {
+        game_name: n.into(),
+        system: "snes".into(),
+        platform_slug: "snes".into(),
+    };
+    let mut vm = ScanVm::new(romhop_ui_model::ScanSummary {
+        matched: 1,
+        unmatched: vec![game("Zed"), game("Abe")],
+        collisions: 2,
+    });
+    assert!(vm.collisions_text().is_some());
+    assert!(vm.unmatched_line(0).contains("snes"));
+    vm.select_all();
+    let picked = vm.selected_candidates();
+    assert_eq!(picked.iter().map(|c| c.game_name.as_str()).collect::<Vec<_>>(), ["Abe", "Zed"]);
+}
+
+#[test]
+fn lamp_and_tray_map_state_to_actions() {
+    use romhop_ui_model::vm::sync::StatusClass;
+    assert_eq!(lamp_class(&ConnectionState::Ok), StatusClass::Ok);
+    assert_eq!(lamp_class(&ConnectionState::Error("x".into())), StatusClass::Error);
+    let evs = action_events(TrayAction::ToggleSync, true);
+    assert!(evs.iter().any(|e| matches!(e, AppEvent::SyncToggleRequested(false))));
+}
