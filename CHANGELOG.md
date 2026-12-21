@@ -32,7 +32,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - remove-core: `romhop_core::remove_local::remove_local` deletes a game's ROM files/folder + `.m3u` and its mapping-cache entry, optionally its saves and savestates; failures are collected, never fatal.
 - remove-service: TODO changelog entry written by its unit
 - remove-vm: TODO changelog entry written by its unit
-- remove-dialog: TODO changelog entry written by its unit
+- remove-dialog: GUI "Remove from local library" dialog: single confirm for games on the server, an extra "I understand this cannot be undone" checkbox for local-only games (listed in red), opt-in deletion of saves and savestates (off by default), errors shown in the dialog.
 - Core persistent download queue (JSON, atomic save, update barrier item) for resumable downloads.
 - Single-file rom downloads resume after a dropped connection: `.part` + `.part.json` sidecar (size, ETag/Last-Modified), `Range` + `If-Range`; bundles, non-206 answers and stale validators restart from zero.
 - Real `DownloadService` runs the persisted download queue: `enqueue`/`enqueue_update`/`clear_queue`/`run_queue` over core `DownloadQueue` (`download_queue.json` next to the mapping cache). The runner re-resolves queued ids against RomM, removes each item as it settles, stops at an update barrier (`UpdateBarrierReached`), and a queue inherited from a previous run reports `Restored` for auto-resume.
