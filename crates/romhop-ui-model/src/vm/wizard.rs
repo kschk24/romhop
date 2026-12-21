@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use romhop_core::config::Settings;
 
-use crate::services::RetroarchDetect;
+use crate::services::{RetroarchDetect, ServiceResult, SettingsService};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WizardPage {
@@ -44,14 +44,62 @@ pub struct WizardVm {
 }
 
 /// Auto-launch at startup when the connection is incomplete: `!config::is_configured(settings) || !has_token`.
+/// (`is_configured` reads the keyring itself; here `has_token` comes from `SettingsService::has_token`,
+/// so only the URL half is checked on `settings`.)
 pub fn should_auto_launch(settings: &Settings, has_token: bool) -> bool {
-    todo!("wizard: should_auto_launch {settings:?} {has_token}")
+    settings.romm_url.trim().is_empty() || !has_token
+}
+
+/// `~` / `~/x` -> home dir (Python `Path.expanduser`). Other paths unchanged.
+fn expand_home(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    let home = || std::env::var_os("HOME").map(PathBuf::from);
+    if s == "~" {
+        return home().unwrap_or(p);
+    }
+    if let Some(rest) = s.strip_prefix("~/")
+        && let Some(h) = home()
+    {
+        return h.join(rest);
+    }
+    p
+}
+
+/// Empty or the cwd placeholder `"."` (Python wizard skips it).
+fn is_unset(p: &std::path::Path) -> bool {
+    let s = p.to_string_lossy();
+    s.trim().is_empty() || s == "."
 }
 
 impl WizardVm {
     /// Starts on Connection with values from `settings`; empty saves/states dirs take `detected`.
     pub fn new(settings: Settings, detected: Option<RetroarchDetect>) -> Self {
-        todo!("wizard: new {settings:?} {detected:?}")
+        let roms_root = if is_unset(&settings.roms_root) {
+            PathBuf::new()
+        } else {
+            settings.roms_root.clone()
+        };
+        let mut saves_dir = settings.saves_dir.clone();
+        let mut states_dir = settings.states_dir.clone();
+        if let Some(d) = detected {
+            if is_unset(&saves_dir) {
+                saves_dir = d.saves_dir;
+            }
+            if is_unset(&states_dir) {
+                states_dir = d.states_dir;
+            }
+        }
+        Self {
+            page: WizardPage::Connection,
+            url: settings.romm_url.clone(),
+            base: settings,
+            token: String::new(),
+            test: TestState::Untested,
+            roms_root,
+            saves_dir,
+            states_dir,
+            scan: true,
+        }
     }
     pub fn page(&self) -> WizardPage {
         self.page
@@ -59,21 +107,52 @@ impl WizardVm {
     pub fn url(&self) -> &str {
         &self.url
     }
-    pub fn set_url(&mut self, url: &str) {
-        todo!("wizard: set_url {url} {:?}", (&self.base, &self.token))
+    pub fn token(&self) -> &str {
+        &self.token
     }
+    /// Editing the URL re-locks Next (the earlier test no longer counts).
+    pub fn set_url(&mut self, url: &str) {
+        if self.url != url {
+            self.url = url.to_string();
+            self.test = TestState::Untested;
+        }
+    }
+    /// Editing the token re-locks Next.
     pub fn set_token(&mut self, token: &str) {
-        todo!("wizard: set_token {token}")
+        if self.token != token {
+            self.token = token.to_string();
+            self.test = TestState::Untested;
+        }
     }
     pub fn test(&self) -> &TestState {
         &self.test
     }
+    /// A test may start (not already running).
+    pub fn can_test(&self) -> bool {
+        self.page == WizardPage::Connection && self.test != TestState::Testing
+    }
     /// Test pressed: `Testing`. The view then calls `SettingsService::test_connection` off-thread.
     pub fn test_started(&mut self) {
-        todo!("wizard: test_started")
+        self.test = TestState::Testing;
     }
+    /// Result of the test. Ignored when url/token were edited meanwhile (state no longer `Testing`).
     pub fn test_finished(&mut self, result: Result<(), String>) {
-        todo!("wizard: test_finished {result:?}")
+        if self.test != TestState::Testing {
+            return;
+        }
+        self.test = match result {
+            Ok(()) => TestState::Ok,
+            Err(msg) => TestState::Failed(msg),
+        };
+    }
+    /// Status line under the Test button.
+    pub fn test_status(&self) -> String {
+        match &self.test {
+            TestState::Untested => String::new(),
+            TestState::Testing => "Testing\u{2026}".into(),
+            TestState::Ok => "Connection OK".into(),
+            TestState::Failed(msg) => msg.clone(),
+        }
     }
     pub fn roms_root(&self) -> &PathBuf {
         &self.roms_root
@@ -85,31 +164,92 @@ impl WizardVm {
         &self.states_dir
     }
     pub fn set_roms_root(&mut self, p: PathBuf) {
-        todo!("wizard: set_roms_root {p:?}")
+        self.roms_root = p;
     }
     pub fn set_saves_dir(&mut self, p: PathBuf) {
-        todo!("wizard: set_saves_dir {p:?}")
+        self.saves_dir = p;
     }
     pub fn set_states_dir(&mut self, p: PathBuf) {
-        todo!("wizard: set_states_dir {p:?} {:?}", self.scan)
+        self.states_dir = p;
     }
+    /// "Detect from RetroArch" button: overwrites saves/states with what was found.
+    pub fn apply_detect(&mut self, d: RetroarchDetect) {
+        if !is_unset(&d.saves_dir) {
+            self.saves_dir = d.saves_dir;
+        }
+        if !is_unset(&d.states_dir) {
+            self.states_dir = d.states_dir;
+        }
+    }
+    pub fn scan(&self) -> bool {
+        self.scan
+    }
+    /// Opt-in scan; only possible with a ROMs folder.
     pub fn set_scan(&mut self, scan: bool) {
-        todo!("wizard: set_scan {scan}")
+        self.scan = scan && !is_unset(&self.roms_root);
     }
+    /// Connection: test passed. Paths: ROMs folder set (saves/states fall back to defaults).
     pub fn can_next(&self) -> bool {
-        todo!("wizard: can_next")
+        match self.page {
+            WizardPage::Connection => self.test == TestState::Ok,
+            WizardPage::Paths => !is_unset(&self.roms_root),
+            WizardPage::Finish => false,
+        }
     }
     pub fn can_back(&self) -> bool {
-        todo!("wizard: can_back")
+        self.page != WizardPage::Connection
     }
     pub fn next(&mut self) {
-        todo!("wizard: next")
+        if !self.can_next() {
+            return;
+        }
+        self.page = match self.page {
+            WizardPage::Connection => WizardPage::Paths,
+            WizardPage::Paths | WizardPage::Finish => WizardPage::Finish,
+        };
+        if self.page == WizardPage::Finish && is_unset(&self.roms_root) {
+            self.scan = false;
+        }
     }
     pub fn back(&mut self) {
-        todo!("wizard: back")
+        self.page = match self.page {
+            WizardPage::Connection | WizardPage::Paths => WizardPage::Connection,
+            WizardPage::Finish => WizardPage::Paths,
+        };
+    }
+    /// Why Finish must not save (unusable ROMs folder, e.g. not writable), `None` = ok.
+    /// The view shows it and keeps the wizard open.
+    pub fn finish_problem(&self) -> Option<String> {
+        romhop_core::config::roms_root_problem(&expand_home(self.roms_root.clone()))
     }
     /// Only on Finish. Settings = base with url/paths replaced.
     pub fn finish(&self) -> Option<WizardResult> {
-        todo!("wizard: finish")
+        if self.page != WizardPage::Finish {
+            return None;
+        }
+        let mut settings = self.base.clone();
+        settings.romm_url = self.url.trim().to_string();
+        settings.roms_root = expand_home(self.roms_root.clone());
+        if !is_unset(&self.saves_dir) {
+            settings.saves_dir = expand_home(self.saves_dir.clone());
+        }
+        if !is_unset(&self.states_dir) {
+            settings.states_dir = expand_home(self.states_dir.clone());
+        }
+        Some(WizardResult {
+            settings,
+            token: self.token.trim().to_string(),
+            scan: self.scan,
+        })
     }
+}
+
+/// Finish side effects (blocking, run off the UI thread): save settings, then store the token
+/// only when one was typed (blank keeps the stored one).
+pub fn persist(result: &WizardResult, settings: &dyn SettingsService) -> ServiceResult<()> {
+    settings.save(&result.settings)?;
+    if !result.token.is_empty() {
+        settings.set_token(&result.token)?;
+    }
+    Ok(())
 }
