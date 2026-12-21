@@ -12,10 +12,16 @@ impl ScanVm {
     }
     /// e.g. "Matched 4 games. 1 not found in RomM."
     pub fn headline(&self) -> String {
-        todo!("scan: headline {:?}", self.summary)
+        format!(
+            "Matched {} games. {} not found in RomM.",
+            self.summary.matched,
+            self.summary.unmatched.len()
+        )
     }
     /// Unmatched names, sorted.
     pub fn unmatched(&self) -> Vec<String> {
-        todo!("scan: unmatched")
+        let mut names = self.summary.unmatched.clone();
+        names.sort();
+        names
     }
 }
