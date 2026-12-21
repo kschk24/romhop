@@ -241,6 +241,26 @@ impl WizardVm {
             self.states_dir = d.states_dir;
         }
     }
+    /// Startup detection: like `apply_detect` but never replaces a value already set or typed.
+    pub fn apply_detect_if_unset(&mut self, d: RetroarchDetect) {
+        if is_unset(&self.saves_dir) {
+            self.saves_dir = d.saves_dir;
+        }
+        if is_unset(&self.states_dir) {
+            self.states_dir = d.states_dir;
+        }
+    }
+    /// ES-DE's ROMs folder (`SettingsService::detect_roms_root`): fills `roms_root` only while it is
+    /// unset, never overwrites a user value. Returns whether it was filled.
+    pub fn apply_esde_roms_root(&mut self, found: Option<PathBuf>) -> bool {
+        match found {
+            Some(p) if is_unset(&self.roms_root) && !is_unset(&p) => {
+                self.roms_root = p;
+                true
+            }
+            _ => false,
+        }
+    }
     pub fn scan(&self) -> bool {
         self.scan
     }

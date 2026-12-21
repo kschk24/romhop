@@ -234,3 +234,37 @@ fn edit_during_next_test_cancels_advance() {
     vm.test_finished(Ok(()));
     assert_eq!(vm.page(), WizardPage::Connection);
 }
+
+#[test]
+fn esde_roms_root_fills_only_when_unset() {
+    let mut vm = WizardVm::new(default_settings(), None);
+    assert!(!vm.apply_esde_roms_root(None));
+    assert!(!vm.apply_esde_roms_root(Some(PathBuf::new())));
+    assert_eq!(vm.roms_root(), &PathBuf::new());
+    assert!(vm.apply_esde_roms_root(Some("/home/u/Games/Emulation".into())));
+    assert_eq!(vm.roms_root(), &PathBuf::from("/home/u/Games/Emulation"));
+
+    // A typed or saved value is never overwritten.
+    assert!(!vm.apply_esde_roms_root(Some("/other".into())));
+    assert_eq!(vm.roms_root(), &PathBuf::from("/home/u/Games/Emulation"));
+    let mut s = default_settings();
+    s.roms_root = "/saved".into();
+    let mut vm = WizardVm::new(s, None);
+    assert!(!vm.apply_esde_roms_root(Some("/esde".into())));
+    assert_eq!(vm.roms_root(), &PathBuf::from("/saved"));
+}
+
+#[test]
+fn startup_detect_keeps_set_values() {
+    let d = RetroarchDetect {
+        saves_dir: "/ra/saves".into(),
+        states_dir: "/ra/states".into(),
+    };
+    let mut s = default_settings();
+    s.saves_dir = PathBuf::new();
+    s.states_dir = "/mine".into();
+    let mut vm = WizardVm::new(s, None);
+    vm.apply_detect_if_unset(d);
+    assert_eq!(vm.saves_dir(), &PathBuf::from("/ra/saves"));
+    assert_eq!(vm.states_dir(), &PathBuf::from("/mine"));
+}

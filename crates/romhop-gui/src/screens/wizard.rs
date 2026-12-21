@@ -71,20 +71,17 @@ impl WizardDialog {
             Self::path_sub(&states, PathField::States, cx),
         ];
 
-        // Empty saves/states take what RetroArch detection finds (off-thread).
+        // Empty saves/states take what RetroArch detection finds, an unset ROMs folder the ES-DE one (off-thread).
         let svc = ui.services.settings.clone();
         run_bg(
             cx,
-            move || svc.detect_retroarch(),
-            |this: &mut Self, found, cx| {
-                if let Some(d) = found {
-                    if this.vm.saves_dir().as_os_str().is_empty() {
-                        this.set_path(PathField::Saves, d.saves_dir, cx);
-                    }
-                    if this.vm.states_dir().as_os_str().is_empty() {
-                        this.set_path(PathField::States, d.states_dir, cx);
-                    }
+            move || (svc.detect_retroarch(), svc.detect_roms_root()),
+            |this: &mut Self, (ra, esde), cx| {
+                if let Some(d) = ra {
+                    this.vm.apply_detect_if_unset(d);
                 }
+                this.vm.apply_esde_roms_root(esde);
+                this.sync_paths(cx);
             },
         );
 
@@ -163,17 +160,31 @@ impl WizardDialog {
         cx.notify();
     }
 
+    /// Push the VM's three paths into the input boxes.
+    fn sync_paths(&mut self, cx: &mut Context<Self>) {
+        for (field, p) in [
+            (PathField::Roms, self.vm.roms_root().clone()),
+            (PathField::Saves, self.vm.saves_dir().clone()),
+            (PathField::States, self.vm.states_dir().clone()),
+        ] {
+            let text = p.to_string_lossy().into_owned();
+            self.input_for(field).clone().update(cx, |i, cx| i.set_text(&text, cx));
+        }
+        cx.notify();
+    }
+
     fn detect(&mut self, cx: &mut Context<Self>) {
         let svc = self.ui.services.settings.clone();
         run_bg(
             cx,
-            move || svc.detect_retroarch(),
-            |this: &mut Self, found, cx| match found {
-                Some(d) => {
-                    this.set_path(PathField::Saves, d.saves_dir, cx);
-                    this.set_path(PathField::States, d.states_dir, cx);
+            move || (svc.detect_retroarch(), svc.detect_roms_root()),
+            |this: &mut Self, (ra, esde), cx| {
+                this.vm.apply_esde_roms_root(esde);
+                match ra {
+                    Some(d) => this.vm.apply_detect(d),
+                    None => this.error = Some("RetroArch not found".into()),
                 }
-                None => this.error = Some("RetroArch not found".into()),
+                this.sync_paths(cx);
             },
         );
     }
