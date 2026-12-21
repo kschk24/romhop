@@ -13,7 +13,7 @@ use crate::theme::theme;
 /// How often the toast host checks for expired toasts.
 const TICK: Duration = Duration::from_millis(250);
 
-/// Overlay of current toasts (bottom-right). Handles `Activity(..)`; expiry via a timer. Also sends desktop notifications through `ui.platform.notify` using `vm::notify::notification_for`.
+/// Overlay of current toasts (top-right, below the header: never over the bottom bar or a pinned footer). Handles `Activity(..)`; expiry via a timer. Also sends desktop notifications through `ui.platform.notify` using `vm::notify::notification_for`.
 pub struct ToastHost {
     pub ui: Ui,
     pub vm: ActivityVm,
@@ -80,8 +80,7 @@ impl Render for ToastHost {
             div()
                 .id(("toast", i))
                 .flex()
-                .items_center()
-                .justify_between()
+                .items_start()
                 .gap_3()
                 .w(px(320.))
                 .p_3()
@@ -91,10 +90,11 @@ impl Render for ToastHost {
                 .border_color(if is_error { t.error } else { t.border })
                 .text_color(if is_error { t.error } else { t.text })
                 .text_size(px(t.font_size))
-                .child(div().child(ev.message.clone()))
+                .child(div().flex_1().min_w_0().child(ev.message.clone()))
                 .child(
                     div()
                         .id(("toast-close", i))
+                        .flex_none()
                         .px_2()
                         .cursor_pointer()
                         .text_color(t.text_dim)
@@ -107,8 +107,8 @@ impl Render for ToastHost {
         });
         div()
             .absolute()
-            .bottom_4()
-            .right_4()
+            .top(px(52.))
+            .right(px(16.))
             .flex()
             .flex_col()
             .gap_2()

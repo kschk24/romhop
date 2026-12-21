@@ -51,6 +51,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- **Rust GUI: toasts wrap and stay dismissable; unconfigured gallery shows setup actions.** Toast position was applied twice and long messages pushed the close button out of the box. Without a RomM URL or token the gallery now shows "Not connected to RomM yet." with Run setup wizard / Open Settings instead of an error toast; real load errors get a Retry button.
 - **Rust GUI: Tab / Shift-Tab move focus between text fields; wizard Next runs the connection test.** Wizard, settings and every other dialog with inputs follow gpui tab stops. Next on an untested connection starts the test, advances on success and shows the error inline on failure; the result line reads `Connected to <host>`.
 - **Rust: GUI download skips already-local games like the CLI.** The GUI re-downloaded and overwrote games already in the ES-DE layout. Downloads, uploads (platform creation, session file path) and the save watcher are now single operations in `romhop-core` (`download::download_batch`, `upload_flow`, `sync_watch::watch_saves`) that the CLI and GUI both call and only render. Already-local games are mapped for save sync and reported as skipped in the download bar.
 

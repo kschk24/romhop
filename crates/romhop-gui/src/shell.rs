@@ -248,7 +248,7 @@ impl Render for Shell {
             .child(header)
             .child(main)
             .child(bottom)
-            .child(div().absolute().bottom(px(56.)).right(px(16.)).child(self.toasts.clone()))
+            .child(self.toasts.clone())
             .children(dialog)
     }
 }

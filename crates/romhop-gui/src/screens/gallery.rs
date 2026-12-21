@@ -7,8 +7,11 @@ use gpui::{
     AnyElement, Context, Entity, IntoElement, ModifiersChangedEvent, ObjectFit, Render, SharedString, Subscription,
     Window, div, img, prelude::*, px, uniform_list,
 };
-use romhop_ui_model::vm::gallery::{COVER_H, GAP, GalleryFilter, GalleryVm, PAD, ROW_H, TILE_W, Tile, gallery_columns, rows_for};
-use romhop_ui_model::{ActivityKind, AppEvent, DownloadEvent, Rom};
+use romhop_ui_model::vm::gallery::{
+    COVER_H, GAP, GalleryFilter, GalleryVm, LoadFailure, PAD, ROW_H, TILE_W, Tile, classify_load_failure, gallery_columns,
+    rows_for,
+};
+use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, Rom, Route};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
@@ -33,6 +36,8 @@ pub struct GalleryView {
     covers: Arc<CoverLoader>,
     loading: bool,
     error: Option<String>,
+    /// Load failed because RomM URL/token are missing: show the setup empty state.
+    not_configured: bool,
     shift_down: bool,
     /// Detail panel is showing: it takes `PANEL_W` off the right of the window.
     panel_open: bool,
@@ -60,6 +65,7 @@ impl GalleryView {
             covers,
             loading: true,
             error: None,
+            not_configured: false,
             shift_down: false,
             panel_open: false,
             library_key: ui_settings_key(&settings_at_start),
@@ -73,20 +79,33 @@ impl GalleryView {
     /// Fetch the library off-thread, then broadcast `LibraryLoaded` (this view and the download bar).
     pub fn reload(&self, cx: &mut Context<Self>) {
         let library = self.ui.services.library.clone();
+        let settings = self.ui.services.settings.clone();
         crate::run_bg(
             cx,
             move || {
-                library.list_roms().map(|roms| {
-                    let downloaded: Vec<i64> = library.downloaded_ids(&roms).into_iter().collect();
-                    (roms, downloaded)
-                })
+                library
+                    .list_roms()
+                    .map(|roms| {
+                        let downloaded: Vec<i64> = library.downloaded_ids(&roms).into_iter().collect();
+                        (roms, downloaded)
+                    })
+                    .map_err(|e| classify_load_failure(&settings.load(), settings.has_token(), &e.0))
             },
             |this, res, _cx| match res {
                 Ok((roms, downloaded)) => this.ui.events.emit(AppEvent::LibraryLoaded { roms, downloaded }),
-                Err(e) => {
+                Err(failure) => {
                     this.loading = false;
-                    this.error = Some(e.0.clone());
-                    this.ui.events.activity(ActivityKind::Error, format!("Library load failed: {e}"));
+                    match failure {
+                        LoadFailure::NotConfigured => {
+                            this.not_configured = true;
+                            this.error = None;
+                        }
+                        LoadFailure::Error(msg) => {
+                            this.not_configured = false;
+                            this.error = Some(msg.clone());
+                            this.ui.events.activity(ActivityKind::Error, format!("Library load failed: {msg}"));
+                        }
+                    }
                 }
             },
         );
@@ -167,6 +186,7 @@ impl GalleryView {
             AppEvent::LibraryLoaded { roms, downloaded } => {
                 self.loading = false;
                 self.error = None;
+                self.not_configured = false;
                 self.vm.set_roms(roms.clone(), downloaded.iter().copied());
                 // Drop a platform filter whose platform vanished from the new library.
                 let platforms = self.vm.platforms();
@@ -181,7 +201,7 @@ impl GalleryView {
             }
             AppEvent::SettingsSaved(s) => {
                 let key = ui_settings_key(s);
-                if key != self.library_key {
+                if key != self.library_key || self.not_configured || self.error.is_some() {
                     self.library_key = key;
                     self.loading = true;
                     self.reload(cx);
@@ -365,8 +385,41 @@ impl Render for GalleryView {
         let cols = gallery_columns(f32::from(window.viewport_size().width), self.panel_open);
         let rows = rows_for(self.tiles.len(), cols);
         let bar = self.filter_bar(cx);
-        let body = if let Some(err) = &self.error {
-            div().p_4().text_color(t.error).child(format!("Could not load library: {err}")).into_any_element()
+        let body = if self.not_configured {
+            div()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .items_start()
+                .child(div().text_color(t.text_dim).child("Not connected to RomM yet."))
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(button("gallery-setup", "Run setup wizard", true, cx).on_click(cx.listener(
+                            |this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard)),
+                        )))
+                        .child(button("gallery-settings", "Open Settings", false, cx).on_click(cx.listener(
+                            |this, _, _, _| this.ui.events.emit(AppEvent::Navigate(Route::Settings)),
+                        ))),
+                )
+                .into_any_element()
+        } else if let Some(err) = &self.error {
+            div()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .items_start()
+                .child(div().text_color(t.error).child(format!("Could not load library: {err}")))
+                .child(button("gallery-retry", "Retry", false, cx).on_click(cx.listener(|this, _, _, cx| {
+                    this.error = None;
+                    this.loading = true;
+                    this.reload(cx);
+                    cx.notify();
+                })))
+                .into_any_element()
         } else if self.loading {
             div().p_4().text_color(t.text_dim).child("Loading library…").into_any_element()
         } else if self.tiles.is_empty() {

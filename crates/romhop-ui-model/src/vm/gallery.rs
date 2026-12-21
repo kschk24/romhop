@@ -160,6 +160,63 @@ pub fn rows_for(count: usize, cols: usize) -> usize {
     count.div_ceil(cols.max(1))
 }
 
+/// What the gallery shows when the library load fails.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoadFailure {
+    /// App not set up (no URL or token): empty state with setup actions, no toast.
+    NotConfigured,
+    /// Configured but the load failed: inline error with Retry, plus a toast.
+    Error(String),
+}
+
+/// Decide empty state vs error. `should_auto_launch` is the shell's "connection incomplete" rule.
+pub fn classify_load_failure(
+    settings: &romhop_core::config::Settings,
+    has_token: bool,
+    error: &str,
+) -> LoadFailure {
+    if super::wizard::should_auto_launch(settings, has_token) {
+        LoadFailure::NotConfigured
+    } else {
+        LoadFailure::Error(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod load_failure_tests {
+    use super::*;
+    use romhop_core::config::{Settings, default_settings};
+
+    #[test]
+    fn missing_url_or_token_is_not_configured() {
+        let empty = default_settings();
+        assert_eq!(
+            classify_load_failure(&empty, true, "boom"),
+            LoadFailure::NotConfigured
+        );
+        let url = Settings {
+            romm_url: "http://x".into(),
+            ..default_settings()
+        };
+        assert_eq!(
+            classify_load_failure(&url, false, "boom"),
+            LoadFailure::NotConfigured
+        );
+    }
+
+    #[test]
+    fn configured_failure_is_an_error() {
+        let url = Settings {
+            romm_url: "http://x".into(),
+            ..default_settings()
+        };
+        assert_eq!(
+            classify_load_failure(&url, true, "boom"),
+            LoadFailure::Error("boom".into())
+        );
+    }
+}
+
 #[cfg(test)]
 mod width_tests {
     use super::*;
