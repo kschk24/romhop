@@ -256,6 +256,10 @@ impl GalleryView {
                 self.vm.mark_downloaded(*rom_id);
                 self.refresh(cx);
             }
+            AppEvent::LocalRemoved(ids) => {
+                self.vm.mark_removed(ids);
+                self.refresh(cx);
+            }
             _ => {}
         }
     }

@@ -123,6 +123,13 @@ impl DetailVm {
         }
     }
 
+    /// Roms were removed from the local library: the focused game, if among them, is no longer downloaded.
+    pub fn mark_removed(&mut self, rom_ids: &[i64]) {
+        if self.rom().is_some_and(|r| rom_ids.contains(&r.id)) {
+            self.downloaded = false;
+        }
+    }
+
     /// Fetched detail of the focused game (`None` while loading or after a failure).
     pub fn detail(&self) -> Option<&RomDetail> {
         self.detail.as_ref()

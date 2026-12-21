@@ -196,3 +196,14 @@ fn remove_only_offered_when_downloaded() {
     vm.set_downloaded(1, true);
     assert!(vm.actions().contains(&DetailAction::Remove));
 }
+
+#[test]
+fn mark_removed_clears_downloaded_of_focused_game_only() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), true);
+    vm.mark_removed(&[2, 3]);
+    assert!(vm.actions().contains(&DetailAction::Remove), "other ids leave it alone");
+    vm.mark_removed(&[3, 1]);
+    assert!(!vm.actions().contains(&DetailAction::Remove));
+    assert!(vm.actions().contains(&DetailAction::Download));
+}

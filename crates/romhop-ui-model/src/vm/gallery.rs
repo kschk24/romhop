@@ -238,6 +238,12 @@ impl GalleryVm {
     pub fn mark_downloaded(&mut self, rom_id: i64) {
         self.downloaded.insert(rom_id);
     }
+    /// Unmark after roms were removed from the local library (ribbon goes away without reload).
+    pub fn mark_removed(&mut self, rom_ids: &[i64]) {
+        for id in rom_ids {
+            self.downloaded.remove(id);
+        }
+    }
 }
 
 /// Tile geometry shared by the gallery view and the cover thumbnailer (`romhop_gui::covers`).

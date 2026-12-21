@@ -141,6 +141,16 @@ fn ribbon_only_on_downloaded_and_mark_downloaded_adds_it() {
 }
 
 #[test]
+fn mark_removed_drops_ribbon_and_downloaded_only_entry() {
+    let mut vm = GalleryVm::new();
+    vm.set_roms(vec![rom(1, "Sonic", "genesis"), rom(2, "Mario", "nes")], [1, 2]);
+    vm.mark_removed(&[1]);
+    assert!(!vm.is_downloaded(1) && vm.is_downloaded(2));
+    let ribbons: Vec<bool> = vm.visible().iter().map(|t| t.downloaded).collect();
+    assert_eq!(ribbons.iter().filter(|d| **d).count(), 1);
+}
+
+#[test]
 fn shift_click_ranges() {
     // Forward and reversed range.
     for (anchor, target) in [(1, 5), (5, 1)] {

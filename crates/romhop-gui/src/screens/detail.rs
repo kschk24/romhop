@@ -52,6 +52,13 @@ impl DetailPanel {
                 self.vm.set_downloaded(*rom_id, true);
                 cx.notify();
             }
+            AppEvent::LocalRemoved(ids) => {
+                for id in ids {
+                    self.downloaded.remove(id);
+                }
+                self.vm.mark_removed(ids);
+                cx.notify();
+            }
             _ => {}
         }
     }
