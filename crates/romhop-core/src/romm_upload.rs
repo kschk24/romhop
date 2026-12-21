@@ -132,7 +132,7 @@ impl RommClient {
             check_status(&mut resp)
         });
         if outcome.is_err() {
-            self.cancel_upload(&upload_id);
+            let _ = self.cancel_upload(&upload_id); // best effort; keep the original error
         }
         if let Some(cb) = opts.on_session_end.as_mut() {
             cb(&upload_id);
@@ -175,15 +175,16 @@ impl RommClient {
         Ok(())
     }
 
-    /// POST /api/roms/upload/{id}/cancel. Best effort: every error is swallowed.
-    pub fn cancel_upload(&self, upload_id: &str) {
+    /// POST /api/roms/upload/{id}/cancel. Returns the failure (network or HTTP >= 400) so callers can decide.
+    pub fn cancel_upload(&self, upload_id: &str) -> Result<()> {
         let mut req = self
             .agent
             .post(&self.url(&format!("/api/roms/upload/{upload_id}/cancel")));
         if let Some(h) = self.auth_header() {
             req = req.header("Authorization", h.as_str());
         }
-        let _ = req.send_empty();
+        let mut resp = req.send_empty().map_err(net)?;
+        check_status(&mut resp)
     }
 }
 
