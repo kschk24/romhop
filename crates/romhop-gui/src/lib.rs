@@ -99,7 +99,20 @@ pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Ap
     let shell = cx.new(|cx| Shell::new(ui, rx, tray, cx));
     cx.set_global(AppState { shell, window: None });
     show_window(cx);
-    if !has_tray {
+    if has_tray {
+        // Close-to-tray: tell the user once that romhop is still running.
+        let mut hint = romhop_ui_model::vm::notify::CloseHint::new();
+        cx.on_window_closed(move |cx, _| {
+            let ui = cx.global::<Ui>().clone();
+            if let Some(n) = hint.on_close(ui.services.settings.load().sync_enabled) {
+                cx.background_spawn(async move {
+                    let _ = ui.platform.notify(&n);
+                })
+                .detach();
+            }
+        })
+        .detach();
+    } else {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
     }
 }

@@ -19,8 +19,6 @@ pub struct ToastHost {
     pub vm: ActivityVm,
     /// `Settings.desktop_notifications`, kept current by `SettingsSaved`.
     notify_enabled: bool,
-    /// Window focus as of the last render (`on_event` has no window).
-    window_focused: bool,
     _tick: Task<()>,
 }
 
@@ -39,7 +37,6 @@ impl ToastHost {
             ui,
             vm: ActivityVm::new(),
             notify_enabled,
-            window_focused: true,
             _tick: tick,
         }
     }
@@ -54,7 +51,9 @@ impl ToastHost {
         match event {
             AppEvent::Activity(ev) => {
                 self.vm.push(ev.clone());
-                if let Some(n) = notification_for(ev, self.notify_enabled, self.window_focused) {
+                // Read focus now: a window closed to the tray no longer renders, so a cached value goes stale.
+                let focused = cx.active_window().is_some();
+                if let Some(n) = notification_for(ev, self.notify_enabled, focused) {
                     let platform = self.ui.platform.clone();
                     run_bg(cx, move || platform.notify(&n), |_, _, _| {});
                 }
@@ -69,8 +68,7 @@ impl ToastHost {
 }
 
 impl Render for ToastHost {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.window_focused = window.is_window_active();
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = SystemTime::now();
         // Keep stored toasts equal to the live ones so dismiss indexes match.
         self.vm.expire(now);

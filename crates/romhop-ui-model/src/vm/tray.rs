@@ -1,6 +1,6 @@
 //! Tray menu entries, actions and tooltip (TASK-072.23). Text and state here; the Linux tray in
 //! `romhop_gui::platform` only draws entries and calls [`action_events`] on a click.
-use crate::events::{AppEvent, SyncState};
+use crate::events::{AppEvent, DownloadEvent, Route, SyncEvent, SyncState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
@@ -18,10 +18,20 @@ pub struct TrayEntry {
     pub label: String,
 }
 
+/// Download shown in the tooltip: `index`/`total` are the batch position, `percent` the current item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Running {
+    name: String,
+    index: usize,
+    total: usize,
+    percent: Option<u8>,
+}
+
 /// Tray state fed by every `AppEvent` (the shell forwards them): sync state and the running download.
 #[derive(Debug, Default)]
 pub struct TrayVm {
     sync: Option<SyncState>,
+    download: Option<Running>,
 }
 
 impl TrayVm {
@@ -29,24 +39,84 @@ impl TrayVm {
         Self::default()
     }
     /// Returns true when the menu or tooltip text changed (the shell then pushes both to the tray).
-    pub fn on_event(&mut self, _event: &AppEvent) -> bool {
-        todo!("tray-vm")
+    pub fn on_event(&mut self, event: &AppEvent) -> bool {
+        let before = (self.sync_running(), self.tooltip());
+        match event {
+            AppEvent::Sync(SyncEvent::State(s)) => self.sync = Some(*s),
+            AppEvent::Download(DownloadEvent::ItemStarted { name, index, total, .. }) => {
+                self.download = Some(Running {
+                    name: name.clone(),
+                    index: *index,
+                    total: *total,
+                    percent: None,
+                });
+            }
+            AppEvent::Download(DownloadEvent::Progress { done, total, .. }) => {
+                if let (Some(run), Some(total)) = (self.download.as_mut(), total)
+                    && *total > 0
+                {
+                    run.percent = Some((u128::from(*done) * 100 / u128::from(*total)).min(100) as u8);
+                }
+            }
+            AppEvent::Download(DownloadEvent::BatchFinished { .. }) => self.download = None,
+            _ => {}
+        }
+        before != (self.sync_running(), self.tooltip())
     }
     /// Menu: Library, Settings, Activity, "Start sync" / "Stop sync" by state, Quit.
     pub fn entries(&self) -> Vec<TrayEntry> {
-        todo!("tray-vm")
+        let entry = |action, label: &str| TrayEntry {
+            action,
+            label: label.to_string(),
+        };
+        vec![
+            entry(TrayAction::ShowLibrary, "Library"),
+            entry(TrayAction::ShowSettings, "Settings"),
+            entry(TrayAction::ShowActivity, "Activity"),
+            entry(
+                TrayAction::ToggleSync,
+                if self.sync_running() { "Stop sync" } else { "Start sync" },
+            ),
+            entry(TrayAction::Quit, "Quit"),
+        ]
     }
     /// Hover text: "Downloading X (2/5) 43%" while a download runs, plus sync status; idle text otherwise.
     pub fn tooltip(&self) -> String {
-        todo!("tray-vm")
+        let sync = match self.sync.unwrap_or(SyncState::Off) {
+            SyncState::Off => "sync off",
+            SyncState::Starting => "sync starting",
+            SyncState::Watching => "sync watching",
+            SyncState::Pushing => "sync pushing",
+            SyncState::Error => "sync error",
+        };
+        match &self.download {
+            Some(run) => {
+                let pct = run.percent.map(|p| format!(" {p}%")).unwrap_or_default();
+                format!(
+                    "romhop: Downloading {} ({}/{}){pct} - {sync}",
+                    run.name, run.index, run.total
+                )
+            }
+            None => format!("romhop: idle - {sync}"),
+        }
     }
     pub fn sync_running(&self) -> bool {
-        todo!("tray-vm")
+        matches!(
+            self.sync,
+            Some(SyncState::Starting | SyncState::Watching | SyncState::Pushing)
+        )
     }
 }
 
 /// Events a menu click emits: screens -> `Navigate(route)` + `ShowWindow`; `ToggleSync` ->
 /// `SyncToggleRequested(!sync_running)`; `Quit` -> `Quit`.
-pub fn action_events(_action: TrayAction, _sync_running: bool) -> Vec<AppEvent> {
-    todo!("tray-vm")
+pub fn action_events(action: TrayAction, sync_running: bool) -> Vec<AppEvent> {
+    let screen = |route| vec![AppEvent::Navigate(route), AppEvent::ShowWindow];
+    match action {
+        TrayAction::ShowLibrary => screen(Route::Library),
+        TrayAction::ShowSettings => screen(Route::Settings),
+        TrayAction::ShowActivity => screen(Route::ActivityLog),
+        TrayAction::ToggleSync => vec![AppEvent::SyncToggleRequested(!sync_running)],
+        TrayAction::Quit => vec![AppEvent::Quit],
+    }
 }

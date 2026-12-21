@@ -1,4 +1,4 @@
-use romhop_ui_model::vm::notify::notification_for;
+use romhop_ui_model::vm::notify::{CloseHint, notification_for};
 use romhop_ui_model::{ActivityEvent, ActivityKind};
 
 fn ev(kind: ActivityKind, msg: &str) -> ActivityEvent {
@@ -48,4 +48,17 @@ fn non_error_uses_plain_title_and_info() {
         assert_eq!(n.title, "romhop");
         assert!(!n.critical);
     }
+}
+
+#[test]
+fn close_hint_once_with_sync_dependent_text() {
+    let mut h = CloseHint::new();
+    let first = h.on_close(true).unwrap();
+    assert_eq!(first.body, "Still running — save-sync active.");
+    assert!(!first.critical);
+    assert!(h.on_close(true).is_none() && h.on_close(false).is_none());
+    assert_eq!(
+        CloseHint::new().on_close(false).unwrap().body,
+        "Still running in the tray."
+    );
 }

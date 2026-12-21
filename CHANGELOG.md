@@ -8,7 +8,7 @@ All notable changes to romhop are documented here. Format loosely follows
 ### Added
 
 - Sync watcher restarts automatically when the saves/states folder or a sort-by-core setting changes while sync runs, and logs it to the activity feed.
-- notify-focus: TODO changelog entry written by its unit
+- Rust GUI desktop notifications now fire while the window is closed to the tray (focus is read when the event arrives), and the first close-to-tray shows a one-time "Still running" hint.
 - autostart: TODO changelog entry written by its unit
 - Update banner: the Update click is blocked with a hint while downloads run; "Queue update" adds an update barrier to the download queue and the update installs when the downloads ahead finish.
 - Upload dialog progress reads `Zelda (2/5) · 1.5 MB / 3.0 MB · 50%` (position and human sizes) instead of a bare percentage (TASK-072.14 #8).
@@ -25,7 +25,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust GUI wizard: the ROMs folder is pre-filled from ES-DE's settings while unset (never overwrites a typed or saved value); startup and the Detect button both go through the wizard view-model (`apply_detect_if_unset`, `apply_detect`, `apply_esde_roms_root`).
 - Gallery busy-state selection logic (scanning > loading > not configured > error > loaded) with `Scan running…` / `Loading library…` labels.
 - busy-view: Rust GUI `widgets::busy::busy_indicator`: label plus three dots with a looping opacity wave, used for the gallery Loading / Scanning states.
-- tray-vm: TODO changelog entry written by its unit
+- Tray menu and tooltip text built in `romhop-ui-model` (`vm::tray`): Library/Settings/Activity/Start-Stop sync/Quit entries and download plus sync status.
 - Linux tray menu now offers Library, Settings, Activity, Start/Stop sync and Quit, and shows a hover tooltip with download and sync status.
 - thumb-cache: GUI persists downscaled cover thumbnails as lossless WebP (`~/.cache/romhop/thumbs`, replaced when the cover url changes) and budgets the in-memory cover cache by bytes, so revisiting a platform no longer re-decodes covers.
 - frog: TODO changelog entry written by its unit
