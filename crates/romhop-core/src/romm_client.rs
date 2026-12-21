@@ -46,8 +46,9 @@ impl RommClient {
         self.token = token.to_string();
     }
     /// `base_url + path`.
+    /// Server-provided paths (covers, `?ts=2025-06-01 12:34:56`) may hold characters invalid in a URI.
     pub(crate) fn url(&self, path: &str) -> String {
-        format!("{}{}", self.base_url, path)
+        format!("{}{}", self.base_url, encode_uri(path))
     }
     /// `Some("Bearer <token>")` when a token is set.
     pub(crate) fn auth_header(&self) -> Option<String> {
@@ -155,7 +156,7 @@ impl RommClient {
 
     /// GET an absolute url on another host: no Authorization header. Any 4xx/5xx -> `Error::Http`.
     pub(crate) fn send_get_external(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>> {
-        let resp = self.agent.get(url).call().map_err(map_ureq_error)?;
+        let resp = self.agent.get(&encode_uri(url)).call().map_err(map_ureq_error)?;
         let status = resp.status().as_u16();
         if status >= 400 {
             return Err(Error::Http {
@@ -176,6 +177,25 @@ impl RommClient {
             .map_err(map_ureq_error)?;
         Ok(serde_json::from_str(&text)?)
     }
+}
+
+/// Characters not allowed raw in a URI (besides controls and non-ASCII, which are always encoded).
+const INVALID_URI: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'<')
+    .add(b'>')
+    .add(b'\\')
+    .add(b'^')
+    .add(b'`')
+    .add(b'{')
+    .add(b'|')
+    .add(b'}');
+
+/// Percent-encode what is invalid in a URI; reserved separators and existing `%XX` escapes stay intact
+/// (like Python httpx), so already-encoded input is not double-encoded.
+pub(crate) fn encode_uri(s: &str) -> String {
+    percent_encoding::utf8_percent_encode(s, INVALID_URI).to_string()
 }
 
 fn map_ureq_error(err: ureq::Error) -> Error {

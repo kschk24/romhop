@@ -51,6 +51,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- **Rust: covers failed with "http: invalid uri character".** RomM cover paths such as `path_cover_small` (`...small.png?ts=2025-06-01 12:34:56.123456`) contain raw spaces and non-ASCII characters, which the HTTP client rejects. Request urls built from server-provided paths are now percent-encoded (existing `%XX` escapes are kept).
+
 - **Rust GUI: tray "Show window" no longer panics.** It ran inside the shell's own update and re-entered it (`cannot update Shell while it is already being updated`); it is now deferred until the update ends.
 
 - **Rust GUI: covers load with real services.** Covers were fetched as RomM base URL plus `url_cover`, which breaks when RomM returns an absolute third-party (IGDB) url. Absolute and protocol-relative urls are now fetched as is (without the RomM token), RomM's own `path_cover_small` is preferred, and the first cover failure is logged once to Activity.

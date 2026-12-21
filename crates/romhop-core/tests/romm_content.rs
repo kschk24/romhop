@@ -136,3 +136,43 @@ fn download_cover_non_2xx_is_http_error() {
         Ok(_) => panic!("expected error on 500"),
     }
 }
+
+fn cover_request_line(cover: &str) -> String {
+    let (base, rx) = serve(|| tiny_http::Response::from_data(b"IMG".to_vec()));
+    let bytes = client(&base, "tok").download_cover(cover).unwrap();
+    assert_eq!(bytes, b"IMG");
+    rx.recv().unwrap().path
+}
+
+#[test]
+fn cover_timestamp_with_space_is_encoded() {
+    let got = cover_request_line("/assets/romm/resources/roms/1/2/cover/small.png?ts=2025-06-01 12:34:56.123456");
+    assert_eq!(
+        got,
+        "/assets/romm/resources/roms/1/2/cover/small.png?ts=2025-06-01%2012:34:56.123456"
+    );
+}
+
+#[test]
+fn cover_path_with_space_and_non_ascii_is_encoded() {
+    let got = cover_request_line("/assets/roms/Asterix & Obélix/cover/small.png?ts=1");
+    assert_eq!(got, "/assets/roms/Asterix%20&%20Ob%C3%A9lix/cover/small.png?ts=1");
+}
+
+#[test]
+fn cover_already_encoded_path_is_not_double_encoded() {
+    let got = cover_request_line("/assets/a%20b/c%C3%A9.png?ts=1%202");
+    assert_eq!(got, "/assets/a%20b/c%C3%A9.png?ts=1%202");
+}
+
+#[test]
+fn external_cover_url_is_encoded_without_token() {
+    let (base, rx) = serve(|| tiny_http::Response::from_data(b"EXT".to_vec()));
+    let bytes = client("http://127.0.0.1:1", "tok")
+        .download_cover(&format!("{base}/img/a b.jpg"))
+        .unwrap();
+    assert_eq!(bytes, b"EXT");
+    let seen = rx.recv().unwrap();
+    assert_eq!(seen.path, "/img/a%20b.jpg");
+    assert_eq!(seen.auth, None);
+}
