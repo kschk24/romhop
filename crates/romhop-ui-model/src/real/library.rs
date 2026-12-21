@@ -4,6 +4,8 @@ use std::sync::Arc;
 use romhop_core::Rom;
 use romhop_core::library::local_game_dir;
 use romhop_core::local_index::downloaded_rom_ids;
+use romhop_core::mapping_cache::MappingCache;
+use romhop_core::remove_local::{RemoveOptions, remove_local};
 
 use super::{Shared, svc_err};
 use crate::services::{LibraryService, RemoveSummary, RomDetail, ServiceResult};
@@ -11,8 +13,24 @@ use crate::services::{LibraryService, RemoveSummary, RomDetail, ServiceResult};
 pub struct RealLibrary(pub(super) Arc<Shared>);
 
 impl LibraryService for RealLibrary {
-    fn remove_local(&self, _roms: &[Rom], _delete_saves: bool) -> ServiceResult<RemoveSummary> {
-        todo!("remove-service")
+    fn remove_local(&self, roms: &[Rom], delete_saves: bool) -> ServiceResult<RemoveSummary> {
+        let settings = self.0.settings();
+        let mut cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(svc_err)?;
+        let opts = RemoveOptions { delete_saves };
+        let mut summary = RemoveSummary::default();
+        for rom in roms {
+            let report = remove_local(&settings, &mut cache, rom, &opts);
+            summary.files_removed += report.files_removed;
+            summary.saves_removed += report.saves_removed;
+            if report.errors.is_empty() {
+                summary.games_removed += 1;
+            }
+            summary
+                .errors
+                .extend(report.errors.into_iter().map(|e| format!("{}: {e}", rom.name)));
+        }
+        cache.save().map_err(svc_err)?;
+        Ok(summary)
     }
 
     fn list_roms(&self) -> ServiceResult<Vec<Rom>> {

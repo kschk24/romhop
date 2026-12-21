@@ -11,7 +11,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - notify-focus: TODO changelog entry written by its unit
 - autostart: TODO changelog entry written by its unit
 - Update banner: the Update click is blocked with a hint while downloads run; "Queue update" adds an update barrier to the download queue and the update installs when the downloads ahead finish.
-- upload-progress: TODO changelog entry written by its unit
+- Upload dialog progress reads `Zelda (2/5) · 1.5 MB / 3.0 MB · 50%` (position and human sizes) instead of a bare percentage (TASK-072.14 #8).
 - Scan dialog logic: unmatched picker with shift-range selection and select all, collisions in headline and section, `Uploading <name> (i/n)\u2026` progress with per-item log, and a "Create platform <x>?" prompt when an upload fails on a missing platform.
 - Scan dialog: unmatched picker with select all and shift-range, Upload selected with progress and log, collisions line, platform notice (TASK-072.14 #8)
 - Gallery sort control logic (Name A-Z/Z-A, Recently added, File size, Release year; unknown last) and regions/languages/tags filter chips values (`available_*`). Default order is now Name A-Z, not library order.
@@ -30,7 +30,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - thumb-cache: GUI persists downscaled cover thumbnails as lossless WebP (`~/.cache/romhop/thumbs`, replaced when the cover url changes) and budgets the in-memory cover cache by bytes, so revisiting a platform no longer re-decodes covers.
 - frog: TODO changelog entry written by its unit
 - remove-core: `romhop_core::remove_local::remove_local` deletes a game's ROM files/folder + `.m3u` and its mapping-cache entry, optionally its saves and savestates; failures are collected, never fatal.
-- remove-service: TODO changelog entry written by its unit
+- Real `LibraryService::remove_local` runs core `remove_local` per rom against the mapping cache (saved once at the end) and sums files/saves removed; per-game failures are collected as errors, not fatal (TASK-074).
 - remove-vm: TODO changelog entry written by its unit
 - remove-dialog: GUI "Remove from local library" dialog: single confirm for games on the server, an extra "I understand this cannot be undone" checkbox for local-only games (listed in red), opt-in deletion of saves and savestates (off by default), errors shown in the dialog.
 - Core persistent download queue (JSON, atomic save, update barrier item) for resumable downloads.

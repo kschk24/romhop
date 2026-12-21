@@ -87,13 +87,13 @@ fn events_drive_running_state_and_status() {
         total: 1,
         game_name: "Zelda".into(),
     });
-    assert_eq!(vm.status_label(), "Uploading 1/1: Zelda");
+    assert_eq!(vm.status_label(), "Uploading Zelda (1/1)\u{2026}");
     vm.apply(&UploadEvent::Progress {
         game_name: "Zelda".into(),
         sent: 50,
         total: 200,
     });
-    assert_eq!(vm.status_label(), "Zelda: 25%");
+    assert_eq!(vm.status_label(), "Zelda (1/1) \u{b7} 50 B / 200 B \u{b7} 25%");
     vm.apply(&UploadEvent::Message {
         is_error: true,
         message: "boom".into(),
@@ -112,5 +112,5 @@ fn zero_total_progress_reads_as_done() {
         sent: 0,
         total: 0,
     });
-    assert_eq!(vm.status_label(), "Empty: 100%");
+    assert_eq!(vm.status_label(), "Empty \u{b7} 0 B / 0 B \u{b7} 100%");
 }

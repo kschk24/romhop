@@ -1,6 +1,7 @@
 //! Upload dialog view-model (unit upload, TASK-072.08). Checklist: Python tests/test_gui_upload_dialog.py.
 //! The platform filter must filter the list fully (TASK-063); "select all" acts on visible rows only.
 use crate::events::UploadEvent;
+use crate::human_size;
 use crate::services::UploadCandidate;
 use crate::vm::selection::RangeSelection;
 
@@ -11,6 +12,8 @@ pub struct UploadVm {
     platform: Option<String>,
     running: bool,
     status: String,
+    /// 1-based position of the running item and the batch size, from the last `ItemStarted`.
+    position: Option<(usize, usize)>,
 }
 
 impl UploadVm {
@@ -21,6 +24,7 @@ impl UploadVm {
             platform: None,
             running: false,
             status: String::new(),
+            position: None,
         }
     }
 
@@ -112,6 +116,7 @@ impl UploadVm {
         match event {
             UploadEvent::BatchStarted { total } => {
                 self.running = true;
+                self.position = None;
                 self.status = format!("Uploading 0/{total}");
             }
             UploadEvent::ItemStarted {
@@ -119,11 +124,17 @@ impl UploadVm {
                 total,
                 game_name,
             } => {
-                self.status = format!("Uploading {index}/{total}: {game_name}");
+                self.position = Some((*index, *total));
+                self.status = format!("Uploading {game_name} ({index}/{total})\u{2026}");
             }
             UploadEvent::Progress { game_name, sent, total } => {
                 let pct = if *total == 0 { 100 } else { sent * 100 / total };
-                self.status = format!("{game_name}: {pct}%");
+                let at = self.position.map(|(i, n)| format!(" ({i}/{n})")).unwrap_or_default();
+                self.status = format!(
+                    "{game_name}{at} \u{b7} {} / {} \u{b7} {pct}%",
+                    human_size(*sent),
+                    human_size(*total)
+                );
             }
             UploadEvent::Message { is_error, message } => {
                 self.status = if *is_error {
