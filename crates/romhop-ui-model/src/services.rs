@@ -95,7 +95,7 @@ pub trait SettingsService: Send + Sync {
 }
 
 pub trait SyncService: Send + Sync {
-    /// Reconcile then watch saves/states and push changes until `cancel` is set. Emits
+    /// Watch saves/states and push files that change while watching (nothing at startup) until `cancel` is set. Emits
     /// `SyncEvent::State(Watching)` once watching, `Pushed`/`Failed`/`Ambiguous` per file,
     /// `Stopped { error }` at the end, and `ActivityKind::SyncPush` per push. Blocks.
     fn run(&self, events: &EventSink, cancel: &CancelToken);

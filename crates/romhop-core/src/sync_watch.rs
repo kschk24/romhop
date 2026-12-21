@@ -1,5 +1,6 @@
-//! Port of `sync.watch_and_push` on the `notify` crate, plus the startup reconciliation pass (TASK-060).
-use std::collections::{BTreeMap, HashMap};
+//! Port of `sync.watch_and_push` on the `notify` crate. Like Python, nothing is pushed at startup: only files that
+//! change while watching are uploaded.
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -9,11 +10,10 @@ use notify::{RecursiveMode, Watcher};
 use crate::cancel::CancelToken;
 use crate::config::Settings;
 use crate::error::{Error, Result};
-use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::mapping_cache::{MappingCache, RomEntry};
 use crate::model::Overrides;
 use crate::romm_client::RommClient;
-use crate::sync::{Seen, is_watched_file, push_save_file};
+use crate::sync::{Seen, push_save_file};
 
 /// How often the watch loop wakes up to check `cancel` and flush debounced paths.
 const TICK: Duration = Duration::from_millis(200);
@@ -45,7 +45,7 @@ pub fn debounce_from(seconds: f64) -> Duration {
 }
 
 /// Everything a frontend does to watch saves: load the mapping cache, build [`WatchOptions`] from `settings`
-/// (`sync_seen.json` sits beside the cache), announce [`SyncEvent::Started`], then [`watch_and_push`]. Blocks until
+/// announce [`SyncEvent::Started`], then [`watch_and_push`]. Blocks until
 /// `cancel` is set (or no dir exists).
 pub fn watch_saves(
     settings: &Settings,
@@ -59,10 +59,6 @@ pub fn watch_saves(
     let opts = WatchOptions {
         debounce: debounce_from(settings.sync_delay_seconds),
         core_overrides: settings.core_overrides.clone(),
-        state_path: Some(crate::paths::sibling_data_file(
-            mapping_cache_path,
-            "sync_seen.json",
-        )),
     };
     let watching = dirs.iter().filter(|d| d.is_dir()).cloned().collect();
     on_event(SyncEvent::Started { watching });
@@ -73,16 +69,13 @@ pub struct WatchOptions {
     /// Quiet period before a changed file is uploaded (`Settings.sync_delay_seconds`).
     pub debounce: Duration,
     pub core_overrides: Overrides,
-    /// JSON file holding the persisted `Seen` digests (path -> md5), written atomically via `fsutil::write_atomic`.
-    /// `None` disables persistence and reconciliation. CLI passes `<data_dir>/sync_seen.json`.
-    pub state_path: Option<PathBuf>,
 }
 
 /// Block until `cancel` is set. Only existing dirs are watched (recursively); none exist -> return `Ok(())` at once.
-/// 1. Reconcile: load persisted digests from `state_path`, walk the dirs and push every watched file whose digest differs
-///    (files that changed while not watching) via `sync::push_save_file`.
-/// 2. Watch with debounce; push each changed regular file; persist digests after each push;
-///    poll `cancel` often enough to stop within ~1 s.
+/// Nothing is pushed at startup (Python parity): files already present, changed or not, are ignored until they are
+/// written again. Watch with debounce; push each changed regular file via `sync::push_save_file`. The digests
+/// (`Seen`) live in memory for this call only and just skip no-op rewrites of a file already pushed in this session.
+/// Polls `cancel` often enough to stop within ~1 s.
 ///
 /// Per-file upload errors become `SyncEvent::Failed`, they do not end the watch.
 pub fn watch_and_push(
@@ -98,8 +91,6 @@ pub fn watch_and_push(
         return Ok(());
     }
 
-    // Start the watcher before reconciling: a change that lands during the walk is queued, not lost.
-    // Digests make a duplicate push a no-op.
     let (tx, rx) = mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |event| {
         let _ = tx.send(event);
@@ -111,24 +102,7 @@ pub fn watch_and_push(
             .map_err(|e| Error::Config(format!("cannot watch {}: {e}", dir.display())))?;
     }
 
-    let mut seen = match &opts.state_path {
-        Some(path) => load_seen(path),
-        None => Seen::new(),
-    };
-
-    if opts.state_path.is_some() {
-        let mut files = Vec::new();
-        for dir in &existing {
-            collect_watched_files(dir, &mut files);
-        }
-        files.sort();
-        for path in files {
-            if cancel.is_cancelled() {
-                return Ok(());
-            }
-            push_one(&path, cache, client, opts, &mut seen, on_event);
-        }
-    }
+    let mut seen = Seen::new();
 
     // Debounce: a path is pushed once no event for it arrived for `opts.debounce`.
     let mut pending: HashMap<PathBuf, Instant> = HashMap::new();
@@ -143,7 +117,7 @@ pub fn watch_and_push(
                     pending.insert(path, now);
                 }
             }
-            // A watcher backend error is not fatal: the next event or the next reconcile still catches up.
+            // A watcher backend error is not fatal: the next event still arrives.
             Ok(Err(_)) | Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
@@ -165,7 +139,7 @@ pub fn watch_and_push(
     }
 }
 
-/// Push one file, report the outcome, persist digests after a successful upload.
+/// Push one file and report the outcome.
 fn push_one(
     path: &Path,
     cache: &MappingCache,
@@ -197,14 +171,6 @@ fn push_one(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             on_event(SyncEvent::Pushed { file_name });
-            if let Some(state_path) = &opts.state_path
-                && let Err(e) = save_seen(state_path, seen)
-            {
-                on_event(SyncEvent::Failed {
-                    path: state_path.clone(),
-                    message: e.to_string(),
-                });
-            }
         }
         Ok(false) => {}
         Err(e) => on_event(SyncEvent::Failed {
@@ -212,34 +178,4 @@ fn push_one(
             message: e.to_string(),
         }),
     }
-}
-
-/// Every regular file under `dir` (recursive) whose name is a watched save or savestate.
-fn collect_watched_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_watched_files(&path, out);
-        } else if path.is_file() && is_watched_file(&entry.file_name().to_string_lossy()) {
-            out.push(path);
-        }
-    }
-}
-
-/// Persisted digests, missing/corrupt file -> empty.
-pub fn load_seen(path: &Path) -> Seen {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Seen>(&text).ok())
-        .unwrap_or_default()
-}
-
-/// Write digests as sorted, Python-compatible JSON (atomic). Read back by `load_seen`.
-pub fn save_seen(path: &Path, seen: &Seen) -> Result<()> {
-    let sorted: BTreeMap<&String, &String> = seen.iter().collect();
-    let text = to_json_ascii_pretty(&sorted)?;
-    write_atomic(path, text.as_bytes())
 }

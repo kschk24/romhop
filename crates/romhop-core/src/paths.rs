@@ -156,7 +156,7 @@ pub fn cache_dir() -> PathBuf {
     cache_dir_for(Os::current(), &Env::from_process())
 }
 
-/// State files (`upload_session.json`, `sync_seen.json`) live in the data dir next to the mapping cache.
+/// State files (`upload_session.json`) live in the data dir next to the mapping cache.
 pub fn sibling_data_file(mapping_cache_path: &std::path::Path, name: &str) -> PathBuf {
     mapping_cache_path.with_file_name(name)
 }
