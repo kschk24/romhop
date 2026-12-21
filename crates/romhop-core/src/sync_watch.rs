@@ -31,6 +31,15 @@ pub enum SyncEvent {
     Failed { path: PathBuf, message: String },
 }
 
+/// Settings seconds -> debounce window. Negative, NaN or infinite values fall back to no debounce.
+pub fn debounce_from(seconds: f64) -> Duration {
+    if seconds.is_finite() && seconds > 0.0 {
+        Duration::from_secs_f64(seconds)
+    } else {
+        Duration::ZERO
+    }
+}
+
 pub struct WatchOptions {
     /// Quiet period before a changed file is uploaded (`Settings.sync_delay_seconds`).
     pub debounce: Duration,

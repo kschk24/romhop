@@ -10,6 +10,15 @@ const PAGE_SIZE: u64 = 100;
 /// Body cap for JSON responses. ureq's default (10 MiB) is too small for a full rom list.
 const JSON_BODY_LIMIT: u64 = 64 << 20;
 
+/// Detail-panel metadata of one rom (`get_rom_detail`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RomMeta {
+    pub summary: Option<String>,
+    pub release_date: Option<String>,
+    pub genres: Vec<String>,
+    pub file_size: Option<u64>,
+}
+
 pub struct RommClient {
     pub(crate) agent: ureq::Agent,
     pub(crate) base_url: String,
@@ -84,6 +93,36 @@ impl RommClient {
             }
         }
         Ok(roms)
+    }
+
+    /// GET /api/roms/{id}: extra metadata for the detail panel. Every field is optional on the server.
+    /// Key names (`first_release_date_string`, `fs_size_bytes`) follow the Python client (unverified against a live server).
+    pub fn get_rom_detail(&self, rom_id: i64) -> Result<RomMeta> {
+        let item: Value = self.get_json(&format!("/api/roms/{rom_id}"), &[])?;
+        let text = |key: &str| {
+            item.get(key)
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let genres = item
+            .get("genres")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|g| match g {
+                Value::String(s) => Some(s.clone()),
+                Value::Object(o) => o.get("name").and_then(Value::as_str).map(str::to_owned),
+                _ => None,
+            })
+            .filter(|s| !s.is_empty())
+            .collect();
+        Ok(RomMeta {
+            summary: text("summary"),
+            release_date: text("first_release_date_string"),
+            genres,
+            file_size: item.get("fs_size_bytes").and_then(Value::as_u64),
+        })
     }
 
     /// GET /api/platforms (needs scope platforms.read; 403 -> Err(Http)).

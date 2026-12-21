@@ -35,6 +35,8 @@ pub struct Env {
     pub xdg_config_home: Option<OsString>,
     /// `$XDG_DATA_HOME`, raw value.
     pub xdg_data_home: Option<OsString>,
+    /// `$XDG_CACHE_HOME`, raw value.
+    pub xdg_cache_home: Option<OsString>,
     /// `%LOCALAPPDATA%`, raw value.
     pub local_app_data: Option<OsString>,
     /// User home directory.
@@ -47,6 +49,7 @@ impl Env {
         Env {
             xdg_config_home: std::env::var_os("XDG_CONFIG_HOME"),
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
+            xdg_cache_home: std::env::var_os("XDG_CACHE_HOME"),
             local_app_data: std::env::var_os("LOCALAPPDATA"),
             home: std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")),
         }
@@ -102,6 +105,17 @@ pub fn data_dir_for(os: Os, env: &Env) -> PathBuf {
     dir_for(os, Kind::Data, env)
 }
 
+/// Cache dir for `os` given `env` (platformdirs `user_cache_dir`): Linux `$XDG_CACHE_HOME|~/.cache/romhop`,
+/// Windows `%LOCALAPPDATA%\romhop\romhop\Cache`.
+pub fn cache_dir_for(os: Os, env: &Env) -> PathBuf {
+    match os {
+        Os::Linux => xdg_value(&env.xdg_cache_home)
+            .unwrap_or_else(|| env.home.join(".cache"))
+            .join(APP),
+        Os::Windows => data_dir_for(os, env).join("Cache"),
+    }
+}
+
 /// `<config_dir>/settings.ini` for an explicit platform and env.
 pub fn settings_path_for(os: Os, env: &Env) -> PathBuf {
     config_dir_for(os, env).join("settings.ini")
@@ -135,4 +149,9 @@ pub fn mapping_cache_path() -> PathBuf {
 /// `<data_dir>/platform_names.json`
 pub fn platform_names_path() -> PathBuf {
     data_file(Os::current(), &Env::from_process(), "platform_names.json")
+}
+
+/// romhop cache dir for the current platform (covers live in `<cache_dir>/covers`).
+pub fn cache_dir() -> PathBuf {
+    cache_dir_for(Os::current(), &Env::from_process())
 }

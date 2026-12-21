@@ -2,7 +2,6 @@
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Mutex, Once};
-use std::time::Duration;
 
 use clap::Args;
 use romhop_core::CancelToken;
@@ -109,14 +108,7 @@ pub fn watch_saves_with(
     }
 }
 
-/// Settings seconds -> debounce window. Negative, NaN or infinite values fall back to no debounce.
-pub fn debounce_from(seconds: f64) -> Duration {
-    if seconds.is_finite() && seconds > 0.0 {
-        Duration::from_secs_f64(seconds)
-    } else {
-        Duration::ZERO
-    }
-}
+pub use romhop_core::sync_watch::debounce_from;
 
 /// Print one watch event: `Synced <file>` to stdout; skips and failures to stderr. Write errors are ignored
 /// so a closed pipe does not stop the watch.

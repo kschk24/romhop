@@ -97,3 +97,27 @@ fn process_accessors_use_current_platform_names() {
         paths::data_dir().join("platform_names.json")
     );
 }
+
+#[test]
+fn cache_dir_follows_xdg_cache_home_then_dot_cache() {
+    let mut e = env("/h/u");
+    assert_eq!(
+        paths::cache_dir_for(Os::Linux, &e),
+        PathBuf::from("/h/u/.cache/romhop")
+    );
+    e.xdg_cache_home = Some(OsString::from("/x/cache"));
+    assert_eq!(
+        paths::cache_dir_for(Os::Linux, &e),
+        PathBuf::from("/x/cache/romhop")
+    );
+}
+
+#[test]
+fn windows_cache_dir_sits_under_the_doubled_app_dir() {
+    let mut e = env("C:/Users/u");
+    e.local_app_data = Some(OsString::from("C:/L"));
+    assert_eq!(
+        paths::cache_dir_for(Os::Windows, &e),
+        PathBuf::from("C:/L/romhop/romhop/Cache")
+    );
+}
