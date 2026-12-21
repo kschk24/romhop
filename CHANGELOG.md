@@ -20,11 +20,11 @@ All notable changes to romhop are documented here. Format loosely follows
 - dedup-settings: TODO changelog entry written by its unit
 - detail-panel: GUI detail panel shows the platform display name, collapses long descriptions to 10 lines (Show more/less), pins the action buttons below a scrolling body and offers Remove from library for downloaded games.
 - lamp-vm: TODO changelog entry written by its unit
-- lamp-view: TODO changelog entry written by its unit
+- lamp-view: Rust GUI bottom bar shows a RomM connection lamp with host and last error; it re-checks at startup, after settings save, on library load failure and every 60 s while the window is visible (paused while hidden in the tray, one re-check on show). Click opens Settings; state changes go to the activity log.
 - esde-core: `romhop_core::esde_cfg::detect_rom_dir` reads the ROMs folder from ES-DE's `es_settings.xml` (empty value -> `~/ROMs`, `%ESPATH%`/`~` expanded, legacy `~/.emulationstation` fallback, `None` without ES-DE).
 - wizard-detect: TODO changelog entry written by its unit
 - Gallery busy-state selection logic (scanning > loading > not configured > error > loaded) with `Scan running…` / `Loading library…` labels.
-- busy-view: TODO changelog entry written by its unit
+- busy-view: Rust GUI `widgets::busy::busy_indicator`: label plus three dots with a looping opacity wave, used for the gallery Loading / Scanning states.
 - tray-vm: TODO changelog entry written by its unit
 - Linux tray menu now offers Library, Settings, Activity, Start/Stop sync and Quit, and shows a hover tooltip with download and sync status.
 - thumb-cache: GUI persists downscaled cover thumbnails as lossless WebP (`~/.cache/romhop/thumbs`, replaced when the cover url changes) and budgets the in-memory cover cache by bytes, so revisiting a platform no longer re-decodes covers.
