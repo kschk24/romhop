@@ -33,6 +33,8 @@ pub struct GalleryView {
     loading: bool,
     error: Option<String>,
     shift_down: bool,
+    /// `(romm_url, roms_root)` the library was loaded with; a `SettingsSaved` that changes it reloads.
+    library_key: (String, std::path::PathBuf),
     _subs: Vec<Subscription>,
 }
 
@@ -44,6 +46,7 @@ impl GalleryView {
             let filter = GalleryFilter { search: text.clone(), ..this.vm.filter().clone() };
             this.set_filter(filter, cx);
         });
+        let settings_at_start = ui.services.settings.load();
         let covers = Arc::new(CoverLoader::new(ui.services.library.clone(), COVER_THREADS, COVER_CACHE));
         let this = Self {
             ui,
@@ -55,6 +58,7 @@ impl GalleryView {
             loading: true,
             error: None,
             shift_down: false,
+            library_key: ui_settings_key(&settings_at_start),
             _subs: vec![sub],
         };
         this.poll_covers(cx);
@@ -157,6 +161,14 @@ impl GalleryView {
                 self.load_platform_names(platforms.into_iter().map(|(s, _)| s).collect(), cx);
                 self.emit_selection();
                 self.refresh(cx);
+            }
+            AppEvent::SettingsSaved(s) => {
+                let key = ui_settings_key(s);
+                if key != self.library_key {
+                    self.library_key = key;
+                    self.loading = true;
+                    self.reload(cx);
+                }
             }
             AppEvent::Download(DownloadEvent::ItemFinished { rom_id, .. }) => {
                 self.vm.mark_downloaded(*rom_id);
@@ -388,4 +400,9 @@ impl Render for GalleryView {
             .child(bar)
             .child(body)
     }
+}
+
+/// What the library listing depends on: server URL and local roms root (wizard finish, settings edit).
+fn ui_settings_key(s: &romhop_ui_model::Settings) -> (String, std::path::PathBuf) {
+    (s.romm_url.clone(), s.roms_root.clone())
 }

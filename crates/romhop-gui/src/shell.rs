@@ -124,7 +124,8 @@ impl Shell {
             }
             AppEvent::PullRequested(ids) => return start_pull(&self.ui, ids),
             AppEvent::ShowWindow => return crate::show_window(cx),
-            AppEvent::Quit => return cx.quit(),
+            // Screens see Quit first (sync cancels its watcher), then the app exits below.
+            AppEvent::Quit => {}
             AppEvent::SettingsSaved(ref s) => {
                 cx.set_global(Theme::resolve(&s.theme_mode, cx.window_appearance()));
                 cx.notify();
@@ -151,6 +152,9 @@ impl Shell {
             Some(ActiveDialog::Scan(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Conflict(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             None => {}
+        }
+        if matches!(event, AppEvent::Quit) {
+            cx.quit();
         }
     }
 
