@@ -6,10 +6,20 @@ use crate::events::ActivityEvent;
 pub struct Notification {
     pub title: String,
     pub body: String,
+    /// Errors: critical urgency (Python `MessageIcon.Critical`); everything else informational.
+    pub critical: bool,
 }
 
 /// Notification for `event`, or `None`: only when `enabled` (`Settings.desktop_notifications`)
 /// and the window is not focused; which kinds notify follows the Python rules.
 pub fn notification_for(event: &ActivityEvent, enabled: bool, window_focused: bool) -> Option<Notification> {
-    todo!("notify: notification_for {event:?} {enabled} {window_focused}")
+    if !enabled || window_focused {
+        return None;
+    }
+    let critical = event.is_error();
+    Some(Notification {
+        title: if critical { "romhop — Error".to_string() } else { "romhop".to_string() },
+        body: event.message.clone(),
+        critical,
+    })
 }
