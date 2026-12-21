@@ -152,11 +152,14 @@ mod linux {
     use std::io::Write;
     use std::os::linux::net::SocketAddrExt;
     use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
-    use std::sync::mpsc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
     use romhop_ui_model::vm::sync::StatusClass;
+    use romhop_ui_model::vm::tray::{TrayAction, TrayEntry, action_events};
     use romhop_ui_model::{AppEvent, EventSink};
+    use tray_icon::menu::MenuItem;
 
     use super::{PlatformError, PlatformResult, Tray};
 
@@ -218,33 +221,82 @@ mod linux {
         tray_icon::Icon::from_rgba(rgba, 32, 32).expect("static icon")
     }
 
-    struct GtkTray(mpsc::Sender<StatusClass>);
+    enum TrayMsg {
+        Status(StatusClass),
+        Tooltip(String),
+        Menu(Vec<TrayEntry>),
+    }
+
+    struct GtkTray {
+        tx: mpsc::Sender<TrayMsg>,
+        sync_running: Arc<AtomicBool>,
+    }
 
     impl Tray for GtkTray {
         fn set_status(&self, status: StatusClass) {
-            let _ = self.0.send(status);
+            let _ = self.tx.send(TrayMsg::Status(status));
+        }
+        fn set_tooltip(&self, text: &str) {
+            let _ = self.tx.send(TrayMsg::Tooltip(text.to_owned()));
+        }
+        fn set_menu(&self, entries: &[TrayEntry], sync_running: bool) {
+            self.sync_running.store(sync_running, Ordering::SeqCst);
+            let _ = self.tx.send(TrayMsg::Menu(entries.to_vec()));
         }
     }
 
-    /// tray-icon lives on its own GTK thread (spike); status changes go there over a channel,
-    /// menu clicks come back as `ShowWindow` / `Quit`.
+    const ACTIONS: [(TrayAction, &str); 5] = [
+        (TrayAction::ShowLibrary, "library"),
+        (TrayAction::ShowSettings, "settings"),
+        (TrayAction::ShowActivity, "activity"),
+        (TrayAction::ToggleSync, "sync"),
+        (TrayAction::Quit, "quit"),
+    ];
+
+    fn action_id(action: TrayAction) -> &'static str {
+        ACTIONS.iter().find(|(a, _)| *a == action).map_or("", |(_, id)| id)
+    }
+
+    fn id_action(id: &str) -> Option<TrayAction> {
+        ACTIONS.iter().find(|(_, i)| *i == id).map(|(a, _)| *a)
+    }
+
+    fn build_menu(entries: &[TrayEntry]) -> Result<tray_icon::menu::Menu, tray_icon::menu::Error> {
+        let menu = tray_icon::menu::Menu::new();
+        for e in entries {
+            menu.append(&MenuItem::with_id(action_id(e.action), &e.label, true, None))?;
+        }
+        Ok(menu)
+    }
+
+    /// tray-icon lives on its own GTK thread (spike); status, tooltip and menu changes go there over a
+    /// channel, menu clicks come back as the events of `vm::tray::action_events`.
     pub fn tray(events: EventSink) -> PlatformResult<Box<dyn Tray>> {
-        let (status_tx, status_rx) = mpsc::channel::<StatusClass>();
+        let (status_tx, status_rx) = mpsc::channel::<TrayMsg>();
+        let sync_running = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
         std::thread::spawn(move || {
-            use tray_icon::menu::{Menu, MenuItem};
             if let Err(e) = gtk::init() {
                 let _ = ready_tx.send(Err(e.to_string()));
                 return;
             }
-            let menu = Menu::new();
-            let built = menu
-                .append(&MenuItem::with_id("show", "Show window", true, None))
-                .and_then(|_| menu.append(&MenuItem::with_id("quit", "Quit", true, None)));
-            if let Err(e) = built {
-                let _ = ready_tx.send(Err(e.to_string()));
-                return;
-            }
+            let initial = [
+                TrayEntry {
+                    action: TrayAction::ShowLibrary,
+                    label: "Library".into(),
+                },
+                TrayEntry {
+                    action: TrayAction::Quit,
+                    label: "Quit".into(),
+                },
+            ];
+            let menu = match build_menu(&initial) {
+                Ok(m) => m,
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e.to_string()));
+                    return;
+                }
+            };
             let tray = match tray_icon::TrayIconBuilder::new()
                 .with_menu(Box::new(menu))
                 .with_tooltip("romhop")
@@ -259,24 +311,40 @@ mod linux {
             };
             let _ = ready_tx.send(Ok(()));
             gtk::glib::timeout_add_local(Duration::from_millis(200), move || {
-                while let Ok(s) = status_rx.try_recv() {
-                    let _ = tray.set_icon(Some(icon(s)));
+                while let Ok(msg) = status_rx.try_recv() {
+                    match msg {
+                        TrayMsg::Status(s) => {
+                            let _ = tray.set_icon(Some(icon(s)));
+                        }
+                        TrayMsg::Tooltip(t) => {
+                            let _ = tray.set_tooltip(Some(t));
+                        }
+                        TrayMsg::Menu(entries) => {
+                            if let Ok(m) = build_menu(&entries) {
+                                tray.set_menu(Some(Box::new(m)));
+                            }
+                        }
+                    }
                 }
                 gtk::glib::ControlFlow::Continue
             });
             gtk::main();
         });
+        let running = sync_running.clone();
         std::thread::spawn(move || {
             while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().recv() {
-                match ev.id.0.as_str() {
-                    "show" => events.emit(AppEvent::ShowWindow),
-                    "quit" => events.emit(AppEvent::Quit),
-                    _ => {}
+                if let Some(action) = id_action(ev.id.0.as_str()) {
+                    for e in action_events(action, running.load(Ordering::SeqCst)) {
+                        events.emit(e);
+                    }
                 }
             }
         });
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(())) => Ok(Box::new(GtkTray(status_tx))),
+            Ok(Ok(())) => Ok(Box::new(GtkTray {
+                tx: status_tx,
+                sync_running,
+            })),
             Ok(Err(e)) => Err(PlatformError::Other(e)),
             Err(_) => Err(PlatformError::Other("tray did not start".into())),
         }

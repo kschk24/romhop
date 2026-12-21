@@ -26,14 +26,14 @@ All notable changes to romhop are documented here. Format loosely follows
 - busy-vm: TODO changelog entry written by its unit
 - busy-view: TODO changelog entry written by its unit
 - tray-vm: TODO changelog entry written by its unit
-- tray-platform: TODO changelog entry written by its unit
+- Linux tray menu now offers Library, Settings, Activity, Start/Stop sync and Quit, and shows a hover tooltip with download and sync status.
 - thumb-cache: TODO changelog entry written by its unit
 - frog: TODO changelog entry written by its unit
 - remove-core: TODO changelog entry written by its unit
 - remove-service: TODO changelog entry written by its unit
 - remove-vm: TODO changelog entry written by its unit
 - remove-dialog: TODO changelog entry written by its unit
-- queue-core: TODO changelog entry written by its unit
+- Core persistent download queue (JSON, atomic save, update barrier item) for resumable downloads.
 - range-resume: TODO changelog entry written by its unit
 - queue-service: TODO changelog entry written by its unit
 - queue-ui: TODO changelog entry written by its unit
