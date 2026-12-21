@@ -2,6 +2,7 @@
 //! The panel keeps a fixed width; its size does not change between games.
 use romhop_core::Rom;
 
+use crate::human_size;
 use crate::services::RomDetail;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,41 +18,152 @@ pub struct DetailVm {
     rom: Option<Rom>,
     detail: Option<RomDetail>,
     downloaded: bool,
+    /// The fetch for the focused game failed; `summary` shows the error text.
+    failed: bool,
 }
 
 /// Fixed panel width in px.
 pub const PANEL_W: f32 = 320.;
 
+/// Summary text while the detail fetch runs (Python "Loading details…").
+pub const LOADING_TEXT: &str = "Loading details\u{2026}";
+/// Summary text when the detail fetch failed (Python "Couldn't load details.").
+pub const FAILED_TEXT: &str = "Couldn't load details.";
+
+/// Python `_strip_tags`: `re.sub(r"\s*\([^)]*\)", "")` repeated until stable, then trim.
+fn strip_tags(name: &str) -> String {
+    let mut out = name.to_string();
+    while let Some(open) = out.find('(') {
+        // A group without its ')' is not a tag: stop there, the rest stays as is.
+        let Some(close_rel) = out[open..].find(')') else {
+            break;
+        };
+        let before = out[..open].trim_end();
+        let after = &out[open + close_rel + 1..];
+        out = format!("{before}{after}");
+    }
+    out.trim().to_string()
+}
+
 impl DetailVm {
     pub fn new() -> Self {
         Self::default()
     }
+
     /// Focus a game; previous detail is dropped until `set_detail`.
     pub fn show(&mut self, rom: Rom, downloaded: bool) {
-        todo!("detail: show {} {downloaded} {:?}", rom.id, (&self.rom, &self.detail, self.downloaded))
+        self.rom = Some(rom);
+        self.detail = None;
+        self.failed = false;
+        self.downloaded = downloaded;
     }
+
     /// Ignored when `rom_id` is no longer the focused game (late response).
     pub fn set_detail(&mut self, rom_id: i64, detail: RomDetail) {
-        todo!("detail: set_detail {rom_id} {detail:?}")
+        if self.is_focused(rom_id) {
+            self.detail = Some(detail);
+            self.failed = false;
+        }
     }
+
+    /// Downloaded flag of the focused game changed (a download finished, or the library reloaded).
+    pub fn set_downloaded(&mut self, rom_id: i64, downloaded: bool) {
+        if self.is_focused(rom_id) {
+            self.downloaded = downloaded;
+        }
+    }
+
+    /// Fetched detail of the focused game (`None` while loading or after a failure).
+    pub fn detail(&self) -> Option<&RomDetail> {
+        self.detail.as_ref()
+    }
+
+    /// Ignored when `rom_id` is no longer the focused game (late response).
+    pub fn set_failed(&mut self, rom_id: i64) {
+        if self.is_focused(rom_id) {
+            self.detail = None;
+            self.failed = true;
+        }
+    }
+
+    fn is_focused(&self, rom_id: i64) -> bool {
+        self.rom.as_ref().is_some_and(|r| r.id == rom_id)
+    }
+
     pub fn rom(&self) -> Option<&Rom> {
         self.rom.as_ref()
     }
+
     pub fn clear(&mut self) {
-        todo!("detail: clear")
+        *self = Self::default();
     }
+
+    /// Display name: the rom name without `(...)` groups (USA, Rev 1, ...).
     pub fn title(&self) -> String {
-        todo!("detail: title")
+        self.rom.as_ref().map(|r| strip_tags(&r.name)).unwrap_or_default()
     }
+
     /// `(label, value)` rows: platform, regions, languages, revision, size (human_size), year, genres; empty values omitted.
     pub fn fields(&self) -> Vec<(String, String)> {
-        todo!("detail: fields")
+        let Some(rom) = self.rom.as_ref() else {
+            return Vec::new();
+        };
+        let mut rows = Vec::new();
+        let mut push = |label: &str, value: String| {
+            if !value.is_empty() {
+                rows.push((label.to_string(), value));
+            }
+        };
+        push("Platform", rom.platform_name.clone().unwrap_or_else(|| rom.platform_slug.clone()));
+        push("Regions", rom.regions.join(", "));
+        push("Languages", rom.languages.join(", "));
+        push("Revision", rom.revision.clone().unwrap_or_default());
+        if let Some(bytes) = self.detail.as_ref().and_then(|d| d.size_bytes) {
+            push("Size", human_size(bytes));
+        }
+        if let Some(year) = self.detail.as_ref().and_then(|d| d.release_year) {
+            push("Year", year.to_string());
+        }
+        if let Some(d) = self.detail.as_ref() {
+            push("Genres", d.genres.join(", "));
+        }
+        rows
     }
+
+    /// Detail summary; `LOADING_TEXT` while fetching, `FAILED_TEXT` after an error, `None` when
+    /// the rom has no summary (or no game is focused).
     pub fn summary(&self) -> Option<String> {
-        todo!("detail: summary")
+        if self.rom.is_none() {
+            return None;
+        }
+        if self.failed {
+            return Some(FAILED_TEXT.to_string());
+        }
+        match self.detail.as_ref() {
+            None => Some(LOADING_TEXT.to_string()),
+            Some(d) => d.summary.clone().filter(|s| !s.is_empty()),
+        }
     }
+
     /// Enabled actions: Download when not downloaded, OpenFolder/Pull when downloaded, OpenInRomm when detail loaded.
+    /// Order is the Python button order.
     pub fn actions(&self) -> Vec<DetailAction> {
-        todo!("detail: actions")
+        if self.rom.is_none() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if !self.downloaded {
+            out.push(DetailAction::Download);
+        }
+        if self.downloaded {
+            out.push(DetailAction::Pull);
+        }
+        if self.detail.is_some() {
+            out.push(DetailAction::OpenInRomm);
+        }
+        if self.downloaded {
+            out.push(DetailAction::OpenFolder);
+        }
+        out
     }
 }

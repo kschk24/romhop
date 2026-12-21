@@ -1,0 +1,145 @@
+//! Detail panel view-model rules (TASK-072.04). Checklist: Python tests/test_gui_detail_panel.py.
+use romhop_core::Rom;
+use romhop_ui_model::services::RomDetail;
+use romhop_ui_model::vm::detail::{DetailAction, DetailVm, FAILED_TEXT, LOADING_TEXT};
+
+fn rom(id: i64, name: &str) -> Rom {
+    Rom {
+        id,
+        name: name.to_string(),
+        platform_slug: "snes".to_string(),
+        ..Default::default()
+    }
+}
+
+fn detail(summary: Option<&str>) -> RomDetail {
+    RomDetail {
+        summary: summary.map(str::to_string),
+        romm_url: "https://romm.example/rom/1".to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn title_drops_tag_groups_and_trims() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic (USA) (Rev 1)"), false);
+    assert_eq!(vm.title(), "Sonic");
+    vm.show(rom(2, "Zelda (Europe) [!]"), false);
+    assert_eq!(vm.title(), "Zelda [!]");
+    vm.show(rom(3, "Unclosed (tail"), false);
+    assert_eq!(vm.title(), "Unclosed (tail");
+}
+
+#[test]
+fn fields_show_rom_values_and_omit_empty_ones() {
+    let mut vm = DetailVm::new();
+    let mut r = rom(1, "Sonic");
+    r.platform_name = Some("Super Nintendo".to_string());
+    r.regions = vec!["USA".into(), "Europe".into()];
+    r.languages = vec![];
+    r.revision = Some("Rev 1".to_string());
+    vm.show(r, false);
+    assert_eq!(
+        vm.fields(),
+        vec![
+            ("Platform".to_string(), "Super Nintendo".to_string()),
+            ("Regions".to_string(), "USA, Europe".to_string()),
+            ("Revision".to_string(), "Rev 1".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn fields_platform_falls_back_to_slug_and_detail_rows_need_detail() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    assert_eq!(vm.fields(), vec![("Platform".to_string(), "snes".to_string())]);
+    vm.set_detail(
+        1,
+        RomDetail {
+            size_bytes: Some(1536),
+            release_year: Some(1991),
+            genres: vec!["Platformer".into(), "Action".into()],
+            ..detail(None)
+        },
+    );
+    let rows = vm.fields();
+    assert!(rows.contains(&("Size".to_string(), "1.5 KB".to_string())));
+    assert!(rows.contains(&("Year".to_string(), "1991".to_string())));
+    assert!(rows.contains(&("Genres".to_string(), "Platformer, Action".to_string())));
+}
+
+#[test]
+fn late_detail_for_another_game_is_ignored() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    vm.show(rom(2, "Mario"), false);
+    vm.set_detail(1, detail(Some("old game")));
+    assert_eq!(vm.summary(), Some(LOADING_TEXT.to_string()));
+    vm.set_detail(2, detail(Some("Mario summary")));
+    assert_eq!(vm.summary(), Some("Mario summary".to_string()));
+}
+
+#[test]
+fn showing_a_new_game_drops_the_previous_detail() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    vm.set_detail(1, detail(Some("Fast.")));
+    vm.show(rom(2, "Mario"), false);
+    assert_eq!(vm.summary(), Some(LOADING_TEXT.to_string()));
+    assert!(!vm.actions().contains(&DetailAction::OpenInRomm));
+}
+
+#[test]
+fn failed_fetch_shows_error_text_for_focused_game_only() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    vm.set_failed(9);
+    assert_eq!(vm.summary(), Some(LOADING_TEXT.to_string()));
+    vm.set_failed(1);
+    assert_eq!(vm.summary(), Some(FAILED_TEXT.to_string()));
+}
+
+#[test]
+fn summary_is_none_without_text_or_focus() {
+    let mut vm = DetailVm::new();
+    assert_eq!(vm.summary(), None);
+    vm.show(rom(1, "Sonic"), false);
+    vm.set_detail(1, detail(Some("")));
+    assert_eq!(vm.summary(), None);
+}
+
+#[test]
+fn actions_not_downloaded_offer_download_only_until_detail_loads() {
+    let mut vm = DetailVm::new();
+    assert!(vm.actions().is_empty());
+    vm.show(rom(1, "Sonic"), false);
+    assert_eq!(vm.actions(), vec![DetailAction::Download]);
+    vm.set_detail(1, detail(None));
+    assert_eq!(vm.actions(), vec![DetailAction::Download, DetailAction::OpenInRomm]);
+}
+
+#[test]
+fn actions_downloaded_offer_pull_and_folder_not_download() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), true);
+    assert_eq!(vm.actions(), vec![DetailAction::Pull, DetailAction::OpenFolder]);
+    vm.set_detail(1, detail(None));
+    assert_eq!(
+        vm.actions(),
+        vec![DetailAction::Pull, DetailAction::OpenInRomm, DetailAction::OpenFolder]
+    );
+}
+
+#[test]
+fn clear_resets_everything() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), true);
+    vm.set_detail(1, detail(Some("Fast.")));
+    vm.clear();
+    assert!(vm.rom().is_none());
+    assert_eq!(vm.summary(), None);
+    assert!(vm.actions().is_empty());
+    assert!(vm.fields().is_empty());
+}
