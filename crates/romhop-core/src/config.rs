@@ -483,12 +483,17 @@ pub fn check_roms_root(settings: &Settings) -> std::result::Result<(), RomsRootI
 
 /// `~` / `~/x` -> home dir (Python `Path.expanduser`); other paths unchanged.
 pub fn expanduser(p: &Path) -> PathBuf {
+    expanduser_with(p, &home())
+}
+
+/// [`expanduser`] against an explicit home dir (testable without touching `$HOME`).
+pub fn expanduser_with(p: &Path, home: &Path) -> PathBuf {
     let s = p.to_string_lossy();
     if s == "~" {
-        return home();
+        return home.to_path_buf();
     }
     match s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")) {
-        Some(rest) => home().join(rest),
+        Some(rest) => home.join(rest),
         None => p.to_path_buf(),
     }
 }

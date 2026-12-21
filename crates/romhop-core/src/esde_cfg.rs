@@ -1,4 +1,5 @@
 //! ES-DE settings detection (TASK-072.18).
+use crate::config::expanduser_with;
 use std::path::{Path, PathBuf};
 
 /// ROMs folder from ES-DE's `es_settings.xml` under the real home dir. `None` = no ES-DE install found.
@@ -70,8 +71,5 @@ fn unescape(s: &str) -> String {
 /// `%ESPATH%` -> ES-DE data dir, leading `~` -> home.
 fn expand(value: &str, home: &Path, esde: &Path) -> PathBuf {
     let value = value.replace("%ESPATH%", &esde.to_string_lossy());
-    match value.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
-        _ => PathBuf::from(value),
-    }
+    expanduser_with(Path::new(&value), home)
 }
