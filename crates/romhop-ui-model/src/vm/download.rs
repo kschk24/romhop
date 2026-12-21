@@ -7,7 +7,12 @@
 //! - A failed item shows "Failed: <name> — <reason>" in the download area; the batch goes on.
 //! - Cancel stops the whole batch; a cancelled batch is not an error ("Cancelled").
 //! - The Cancel button exists only while a batch runs; after a click it reads "Cancelling…".
-use crate::events::DownloadEvent;
+//! - Persistent queue (TASK-072.26): "N queued" shows from `QueueEvent::Changed`; "Cancel all" exists while
+//!   a batch runs or anything is queued and also drops the queue.
+//! - "Remove (N)" counts selected roms that are downloaded (batch remove, TASK-074); hidden at 0.
+use std::collections::BTreeSet;
+
+use crate::events::{DownloadEvent, QueueEvent};
 use crate::{human_size, human_speed};
 
 /// Progress scale: 1000 = 100 %.
@@ -22,6 +27,10 @@ pub struct DownloadVm {
     /// Current item: rom id, name, 1-based index, batch size.
     item: Option<(i64, String, usize, usize)>,
     cancelling: bool,
+    queue_pending: usize,
+    update_queued: bool,
+    selected_ids: Vec<i64>,
+    downloaded: BTreeSet<i64>,
 }
 
 impl DownloadVm {
@@ -80,7 +89,8 @@ impl DownloadVm {
                     }
                 }
             }
-            DownloadEvent::ItemFinished { .. } => {
+            DownloadEvent::ItemFinished { rom_id, .. } => {
+                self.downloaded.insert(*rom_id);
                 self.permille = PROGRESS_SCALE;
             }
             DownloadEvent::ItemFailed { rom_id, message } => {
@@ -114,6 +124,68 @@ impl DownloadVm {
                 };
             }
         }
+    }
+
+    /// Queue state from `AppEvent::Queue`.
+    pub fn apply_queue(&mut self, event: &QueueEvent) {
+        if let QueueEvent::Changed { pending, update_queued } = event {
+            self.queue_pending = *pending;
+            self.update_queued = *update_queued;
+        }
+    }
+    /// "3 queued" / "3 queued · update" / "update queued"; empty when nothing is queued.
+    pub fn queue_label(&self) -> String {
+        match (self.queue_pending, self.update_queued) {
+            (0, false) => String::new(),
+            (0, true) => "Update queued".to_string(),
+            (n, false) => format!("{n} queued"),
+            (n, true) => format!("{n} queued · update"),
+        }
+    }
+    /// Cancel all: shown while a batch runs or the queue is not empty.
+    pub fn cancel_all_visible(&self) -> bool {
+        self.running || self.queue_pending > 0 || self.update_queued
+    }
+    /// Cancel all clicked: also asks the running batch to stop. Returns whether the batch was told to cancel.
+    pub fn request_cancel_all(&mut self) -> bool {
+        self.queue_pending = 0;
+        self.update_queued = false;
+        self.request_cancel()
+    }
+    /// Toast text for `QueueEvent::Restored`.
+    pub fn resumed_message(count: usize) -> String {
+        let noun = if count == 1 { "download" } else { "downloads" };
+        format!("Resumed {count} queued {noun}")
+    }
+    /// Library (re)loaded: which rom ids are downloaded.
+    pub fn set_downloaded(&mut self, ids: impl IntoIterator<Item = i64>) {
+        self.downloaded = ids.into_iter().collect();
+    }
+    /// Roms removed from the local library.
+    pub fn mark_removed(&mut self, ids: &[i64]) {
+        for id in ids {
+            self.downloaded.remove(id);
+        }
+    }
+    /// Current selection by id; also sets the selection count.
+    pub fn set_selected_ids(&mut self, ids: Vec<i64>) {
+        self.selection = ids.len();
+        self.selected_ids = ids;
+    }
+    /// Selected rom ids that are downloaded (the batch Remove targets).
+    pub fn removable_ids(&self) -> Vec<i64> {
+        self.selected_ids
+            .iter()
+            .copied()
+            .filter(|id| self.downloaded.contains(id))
+            .collect()
+    }
+    pub fn remove_visible(&self) -> bool {
+        !self.removable_ids().is_empty()
+    }
+    /// "Remove (N)".
+    pub fn remove_label(&self) -> String {
+        format!("Remove ({})", self.removable_ids().len())
     }
 
     /// Current gallery selection count (from `AppEvent::SelectionChanged`).

@@ -1,7 +1,7 @@
 //! Screen `download`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::download`.
 use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px, relative};
 use romhop_ui_model::vm::download::{DownloadVm, PROGRESS_SCALE};
-use romhop_ui_model::{AppEvent, CancelToken, DownloadEvent, Rom};
+use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, DialogRequest, DownloadEvent, QueueEvent, Rom};
 
 use crate::theme::theme;
 use crate::widgets::{button, button_disabled};
@@ -18,13 +18,37 @@ pub struct DownloadBar {
 
 impl DownloadBar {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
-        let _ = cx;
-        Self {
+        let mut bar = Self {
             ui,
             vm: DownloadVm::new(),
             selected: Vec::new(),
             cancel: None,
-        }
+        };
+        bar.resume_queue(cx);
+        bar
+    }
+
+    /// Startup: a queue persisted by an earlier run auto-resumes (the service emits `Restored`).
+    fn resume_queue(&mut self, cx: &mut Context<Self>) {
+        let svc = self.ui.services.downloads.clone();
+        let events = self.ui.events.clone();
+        let token = CancelToken::new();
+        self.cancel = Some(token.clone());
+        run_bg(
+            cx,
+            move || {
+                if svc.queue_snapshot().pending == 0 {
+                    return false;
+                }
+                svc.run_queue(&events, &token);
+                true
+            },
+            |this, _ran, _cx| {
+                if !this.vm.is_running() {
+                    this.cancel = None;
+                }
+            },
+        );
     }
 
     pub fn vm(&self) -> &DownloadVm {
@@ -35,8 +59,16 @@ impl DownloadBar {
         match event {
             AppEvent::SelectionChanged(roms) => {
                 self.selected = roms.clone();
-                self.vm.set_selection(roms.len());
+                self.vm.set_selected_ids(roms.iter().map(|r| r.id).collect());
             }
+            AppEvent::LibraryLoaded { downloaded, .. } => self.vm.set_downloaded(downloaded.iter().copied()),
+            AppEvent::LocalRemoved(ids) => self.vm.mark_removed(ids),
+            AppEvent::Queue(QueueEvent::Restored { count }) => {
+                self.ui
+                    .events
+                    .activity(ActivityKind::DownloadDone, DownloadVm::resumed_message(*count));
+            }
+            AppEvent::Queue(ev) => self.vm.apply_queue(ev),
             AppEvent::DownloadRequested(roms) => self.start(roms.clone(), cx),
             AppEvent::Download(ev) => {
                 self.vm.apply(ev);
@@ -87,6 +119,19 @@ impl DownloadBar {
             cx.notify();
         }
     }
+
+    /// Stop the running batch and drop everything queued.
+    fn cancel_all(&mut self, cx: &mut Context<Self>) {
+        if self.vm.request_cancel_all()
+            && let Some(token) = &self.cancel
+        {
+            token.cancel();
+        }
+        let svc = self.ui.services.downloads.clone();
+        let events = self.ui.events.clone();
+        run_bg(cx, move || svc.clear_queue(&events), |_, _, _| {});
+        cx.notify();
+    }
 }
 
 impl Render for DownloadBar {
@@ -124,6 +169,23 @@ impl Render for DownloadBar {
             );
         }
 
+        if self.vm.remove_visible() {
+            bar = bar.child(
+                button("download-remove", self.vm.remove_label(), false, cx).on_click(cx.listener(
+                    |this, _, _, _cx| {
+                        let ids = this.vm.removable_ids();
+                        let roms: Vec<Rom> = this.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect();
+                        this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
+                    },
+                )),
+            );
+        }
+
+        let queue = self.vm.queue_label();
+        if !queue.is_empty() {
+            bar = bar.child(div().flex_none().text_color(t.text_dim).child(queue));
+        }
+
         let status = self.vm.status_label();
         if !status.is_empty() {
             let color = if status.starts_with("Failed:") {
@@ -142,6 +204,12 @@ impl Render for DownloadBar {
                 button_disabled("download-cancel", self.vm.cancel_label(), cx)
             };
             bar = bar.child(cancel);
+        }
+        if self.vm.cancel_all_visible() {
+            bar = bar.child(
+                button("download-cancel-all", "Cancel all", false, cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_all(cx))),
+            );
         }
         bar
     }

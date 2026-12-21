@@ -187,3 +187,48 @@ fn fake_service_events_drive_vm_and_cancel_stops_batch() {
     assert!(!saw_item);
     assert_eq!(vm.status_label(), "Cancelled");
 }
+
+#[test]
+fn queue_count_cancel_all_and_batch_remove() {
+    use romhop_ui_model::QueueEvent;
+    let mut vm = DownloadVm::new();
+    assert_eq!(vm.queue_label(), "");
+    assert!(!vm.cancel_all_visible());
+
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 3,
+        update_queued: false,
+    });
+    assert_eq!(vm.queue_label(), "3 queued");
+    assert!(vm.cancel_all_visible()); // queue alone, no batch running
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 3,
+        update_queued: true,
+    });
+    assert_eq!(vm.queue_label(), "3 queued · update");
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 0,
+        update_queued: true,
+    });
+    assert_eq!(vm.queue_label(), "Update queued");
+
+    vm.apply(&E::BatchStarted { total: 2 });
+    assert!(vm.request_cancel_all()); // running batch is told to stop
+    assert_eq!(vm.queue_label(), "");
+    assert!(vm.cancel_all_visible()); // batch still running until BatchFinished
+    assert_eq!(DownloadVm::resumed_message(1), "Resumed 1 queued download");
+    assert_eq!(DownloadVm::resumed_message(4), "Resumed 4 queued downloads");
+
+    // Batch Remove counts only downloaded selected roms.
+    vm.set_downloaded([1, 2]);
+    vm.set_selected_ids(vec![2, 3]);
+    assert_eq!(vm.removable_ids(), vec![2]);
+    assert_eq!(vm.remove_label(), "Remove (1)");
+    vm.apply(&E::ItemFinished {
+        rom_id: 3,
+        path: PathBuf::from("/r/x"),
+    });
+    assert_eq!(vm.removable_ids(), vec![2, 3]);
+    vm.mark_removed(&[2, 3]);
+    assert!(!vm.remove_visible());
+}
