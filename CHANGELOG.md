@@ -15,7 +15,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Scan dialog logic: unmatched picker with shift-range selection and select all, collisions in headline and section, `Uploading <name> (i/n)\u2026` progress with per-item log, and a "Create platform <x>?" prompt when an upload fails on a missing platform.
 - Scan dialog: unmatched picker with select all and shift-range, Upload selected with progress and log, collisions line, platform notice (TASK-072.14 #8)
 - Gallery sort control logic (Name A-Z/Z-A, Recently added, File size, Release year; unknown last) and regions/languages/tags filter chips values (`available_*`). Default order is now Name A-Z, not library order.
-- gallery-view: TODO changelog entry written by its unit
+- Rust GUI gallery: Sort button cycles Name A-Z/Z-A, Recently added, File size, Release year; Region/Language/Tag chip rows filter the library; an animated banner shows `Loading library…` / `Scan running…` instead of the stale not-configured text; the gallery emits `Busy` around loads and `LibraryFailed` on error (lamp re-checks).
 - pull-bg: TODO changelog entry written by its unit
 - dedup-settings: TODO changelog entry written by its unit
 - detail-panel: TODO changelog entry written by its unit
