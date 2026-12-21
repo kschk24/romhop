@@ -168,3 +168,26 @@ fn cancel_all_drops_the_queued_update() {
     assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
     assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
 }
+
+#[test]
+fn barrier_without_remembered_update_rechecks_and_installs_found_update() {
+    // Fresh VM = app restarted with a persisted barrier: nothing remembered.
+    let mut vm = UpdateVm::new();
+    assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
+    assert!(vm.take_recheck());
+    assert!(!vm.take_recheck(), "only once");
+    assert!(vm.take_install_ready().is_none());
+    vm.apply(&UpdateEvent::Available(info("0.5.0")));
+    assert_eq!(vm.take_install_ready().map(|i| i.version), Some("0.5.0".to_string()));
+    assert!(vm.take_install_ready().is_none());
+}
+
+#[test]
+fn recheck_that_finds_nothing_installs_nothing() {
+    let mut vm = UpdateVm::new();
+    vm.apply_queue(&QueueEvent::UpdateBarrierReached);
+    assert!(vm.take_recheck());
+    vm.apply(&UpdateEvent::UpToDate);
+    vm.apply(&UpdateEvent::Available(info("0.5.0")));
+    assert!(vm.take_install_ready().is_none());
+}

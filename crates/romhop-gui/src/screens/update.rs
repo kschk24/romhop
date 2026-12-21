@@ -30,11 +30,19 @@ impl UpdateBanner {
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
         match event {
-            AppEvent::Update(ev) => self.vm.apply(ev),
+            AppEvent::Update(ev) => {
+                self.vm.apply(ev);
+                if let Some(info) = self.vm.take_install_ready() {
+                    self.install(info, cx);
+                }
+            }
             AppEvent::Download(ev) => self.vm.apply_download(ev),
             AppEvent::Queue(ev) => {
                 if let Some(info) = self.vm.apply_queue(ev) {
                     self.install(info, cx);
+                } else if self.vm.take_recheck() {
+                    // Barrier survived a restart, so the update to install was forgotten: look it up again.
+                    self.check(cx);
                 }
             }
             _ => return,

@@ -20,6 +20,11 @@ pub struct UpdateVm {
     update_queued: bool,
     /// Update the user queued behind running downloads; installed when the barrier is reached.
     queued_info: Option<UpdateInfo>,
+    /// Barrier reached with no remembered update (app restarted with a persisted barrier): the caller must
+    /// re-run the check; the next `Available` is then installed straight away.
+    recheck_pending: bool,
+    install_when_found: bool,
+    install_ready: Option<UpdateInfo>,
 }
 
 /// What the banner offers for an available update.
@@ -42,6 +47,9 @@ impl Default for UpdateVm {
             pending: 0,
             update_queued: false,
             queued_info: None,
+            recheck_pending: false,
+            install_when_found: false,
+            install_ready: None,
         }
     }
 }
@@ -53,8 +61,14 @@ impl UpdateVm {
     pub fn apply(&mut self, event: &UpdateEvent) {
         match event {
             UpdateEvent::Checking => {}
-            UpdateEvent::UpToDate => self.state = BannerState::Hidden,
+            UpdateEvent::UpToDate => {
+                self.state = BannerState::Hidden;
+                self.install_when_found = false;
+            }
             UpdateEvent::Available(info) => {
+                if std::mem::take(&mut self.install_when_found) {
+                    self.install_ready = Some(info.clone());
+                }
                 // "Later" on this version sticks for the session; a newer version shows again.
                 self.state = if self.dismissed.as_deref() == Some(info.version.as_str()) {
                     BannerState::Hidden
@@ -68,8 +82,24 @@ impl UpdateVm {
                 };
             }
             UpdateEvent::ReadyToRestart => self.state = BannerState::ReadyToRestart,
-            UpdateEvent::Failed(msg) => self.state = BannerState::Failed(msg.clone()),
+            UpdateEvent::Failed(msg) => {
+                self.state = BannerState::Failed(msg.clone());
+                self.install_when_found = false;
+            }
         }
+    }
+    /// True once after a barrier arrived without a remembered update: re-run the update check. The update it
+    /// finds comes out of [`take_install_ready`](Self::take_install_ready).
+    pub fn take_recheck(&mut self) -> bool {
+        let r = std::mem::take(&mut self.recheck_pending);
+        if r {
+            self.install_when_found = true;
+        }
+        r
+    }
+    /// Update found by the barrier-triggered re-check; install it now.
+    pub fn take_install_ready(&mut self) -> Option<UpdateInfo> {
+        self.install_ready.take()
     }
     /// Track whether a download batch runs (blocks the Update click).
     pub fn apply_download(&mut self, event: &DownloadEvent) {
@@ -94,7 +124,9 @@ impl UpdateVm {
             QueueEvent::UpdateBarrierReached => {
                 self.update_queued = false;
                 self.downloads_running = false;
-                self.queued_info.take()
+                let info = self.queued_info.take();
+                self.recheck_pending = info.is_none();
+                info
             }
         }
     }
