@@ -2,7 +2,7 @@
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
@@ -93,8 +93,10 @@ pub fn pull_entries(
                     o,
                     "{}: local {} vs RomM {}",
                     item.file_name,
-                    format_utc_minute(mtime),
-                    item.remote_updated.as_deref().unwrap_or("None")
+                    format_local_minute(mtime),
+                    item.remote_updated
+                        .as_deref()
+                        .map_or_else(|| "None".to_string(), format_remote)
                 );
                 let _ = write!(o, "Take RomM's version? (n = keep local) [y/N]: ");
                 let _ = o.flush();
@@ -191,27 +193,47 @@ fn read_yes() -> bool {
     }
 }
 
-/// `YYYY-MM-DD HH:MM` in UTC. Python prints local time; the workspace has no time-zone crate, so this differs by the local offset.
-fn format_utc_minute(t: SystemTime) -> String {
-    let secs = t
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    // Civil date from day count (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
-        rem / 3600,
-        rem % 3600 / 60
-    )
+/// `%Y-%m-%d %H:%M`, same as Python's `f"{dt:%Y-%m-%d %H:%M}"`, in the given offset.
+fn format_minute<Tz: chrono::TimeZone>(t: chrono::DateTime<Tz>) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    t.format("%Y-%m-%d %H:%M").to_string()
+}
+
+/// Local-time wrapper, like Python `datetime.fromtimestamp`.
+fn format_local_minute(t: SystemTime) -> String {
+    format_minute(chrono::DateTime::<chrono::Local>::from(t))
+}
+
+/// RomM `updated_at` (RFC 3339) shown in local time; unparsable input is shown as-is.
+fn format_remote(s: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(s)
+        .map(|d| format_minute(d.with_timezone(&chrono::Local)))
+        .unwrap_or_else(|_| s.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{FixedOffset, TimeZone};
+
+    #[test]
+    fn format_minute_uses_given_offset() {
+        let utc = chrono::Utc
+            .with_ymd_and_hms(2026, 12, 21, 23, 30, 45)
+            .unwrap();
+        let plus2 = FixedOffset::east_opt(2 * 3600).unwrap();
+        assert_eq!(format_minute(utc.with_timezone(&plus2)), "2026-12-22 01:30");
+        let minus5 = FixedOffset::west_opt(5 * 3600).unwrap();
+        assert_eq!(
+            format_minute(utc.with_timezone(&minus5)),
+            "2026-12-21 18:30"
+        );
+    }
+
+    #[test]
+    fn format_remote_falls_back_to_raw() {
+        assert_eq!(format_remote("not a date"), "not a date");
+    }
 }

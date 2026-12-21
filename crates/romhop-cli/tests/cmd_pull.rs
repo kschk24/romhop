@@ -154,8 +154,16 @@ fn conflict_keeps_local_when_prompt_declines() {
 
     assert_eq!(code, 0);
     assert_eq!(asked, 1);
+    // Printed in the machine's local zone (like Python); derive expectations the same way.
+    let fmt = |t: chrono::DateTime<chrono::Local>| t.format("%Y-%m-%d %H:%M").to_string();
+    let want_local = fmt(mtime.into());
+    let want_remote = fmt(chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+        .unwrap()
+        .into());
     assert!(
-        out.contains("Alpha Game.srm: local 2023-11-14 22:13 vs RomM 2026-01-01T00:00:00Z"),
+        out.contains(&format!(
+            "Alpha Game.srm: local {want_local} vs RomM {want_remote}"
+        )),
         "{out}"
     );
     assert!(
