@@ -24,7 +24,7 @@ pub fn is_enabled(dir: &Path) -> bool {
     dir.join(FILE_NAME).is_file()
 }
 
-/// Write (or remove) the entry; `exec` = binary to start (args `gui --minimized` as in Python).
+/// Write (or remove) the entry; `exec` = binary to start (args `gui --tray`: start hidden in the tray, Python parity).
 pub fn set_enabled(dir: &Path, enabled: bool, exec: &Path) -> std::io::Result<()> {
     let path = dir.join(FILE_NAME);
     if enabled {
@@ -53,7 +53,7 @@ fn desktop_entry(exec: &Path) -> String {
     )
 }
 
-/// `Exec=` value: the binary plus `gui --minimized`, the binary path quoted when it has whitespace.
+/// `Exec=` value: the binary plus `gui --tray`, the binary path quoted when it has whitespace.
 fn exec_line(exec: &Path) -> String {
     let raw = exec.to_string_lossy();
     let bin = if raw.contains(char::is_whitespace) {
@@ -67,5 +67,5 @@ fn exec_line(exec: &Path) -> String {
     } else {
         raw.into_owned()
     };
-    format!("{bin} gui --minimized")
+    format!("{bin} gui --tray")
 }

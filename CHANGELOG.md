@@ -9,7 +9,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - Sync watcher restarts automatically when the saves/states folder or a sort-by-core setting changes while sync runs, and logs it to the activity feed.
 - Rust GUI desktop notifications now fire while the window is closed to the tray (focus is read when the event arrives), and the first close-to-tray shows a one-time "Still running" hint.
-- autostart: TODO changelog entry written by its unit
+- Start on login now writes `romhop gui --tray` (same as the Python app) and `romhop gui --tray` starts hidden behind the tray icon (window shown anyway when no tray exists). Saving Settings registers or removes the autostart entry when the checkbox changed; a failure is logged to the activity feed, never blocks saving.
 - Update banner: the Update click is blocked with a hint while downloads run; "Queue update" adds an update barrier to the download queue and the update installs when the downloads ahead finish.
 - Upload dialog progress reads `Zelda (2/5) · 1.5 MB / 3.0 MB · 50%` (position and human sizes) instead of a bare percentage (TASK-072.14 #8).
 - Scan dialog logic: unmatched picker with shift-range selection and select all, collisions in headline and section, `Uploading <name> (i/n)\u2026` progress with per-item log, and a "Create platform <x>?" prompt when an upload fails on a missing platform.
@@ -28,7 +28,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Tray menu and tooltip text built in `romhop-ui-model` (`vm::tray`): Library/Settings/Activity/Start-Stop sync/Quit entries and download plus sync status.
 - Linux tray menu now offers Library, Settings, Activity, Start/Stop sync and Quit, and shows a hover tooltip with download and sync status.
 - thumb-cache: GUI persists downscaled cover thumbnails as lossless WebP (`~/.cache/romhop/thumbs`, replaced when the cover url changes) and budgets the in-memory cover cache by bytes, so revisiting a platform no longer re-decodes covers.
-- frog: TODO changelog entry written by its unit
+- `romhop --help` on a terminal draws the frog art (copied from the Python app) in a left gutter beside the help text; piped output, `NO_COLOR` and subcommand help stay plain (TASK-070).
 - remove-core: `romhop_core::remove_local::remove_local` deletes a game's ROM files/folder + `.m3u` and its mapping-cache entry, optionally its saves and savestates; failures are collected, never fatal.
 - Real `LibraryService::remove_local` runs core `remove_local` per rom against the mapping cache (saved once at the end) and sums files/saves removed; per-game failures are collected as errors, not fatal (TASK-074).
 - remove-vm: Remove dialog logic: Simple/Strong confirm tiers (local-only games need the "cannot be undone" checkbox), title, red local-only list, opt-in save deletion, result line listing errors.

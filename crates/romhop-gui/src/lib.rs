@@ -58,6 +58,12 @@ pub fn run_bg<V: 'static, T: Send + 'static>(
 /// smoke test with `Fakes`. Takes the single-instance lock first: a second instance asks the first
 /// to show its window and returns at once.
 pub fn run(services: AppServices) {
+    run_with(services, false);
+}
+
+/// [`run`], optionally starting hidden behind the tray (`romhop gui --tray`, what autostart launches).
+/// Without a working tray the window is shown anyway, so the app is never invisible and unreachable.
+pub fn run_with(services: AppServices, start_hidden: bool) {
     let (events, rx) = romhop_ui_model::channel();
     let platform: Arc<dyn Platform> = Arc::new(LinuxPlatform);
     if let Ok(false) = platform.single_instance(events.clone()) {
@@ -76,7 +82,7 @@ pub fn run(services: AppServices) {
         platform,
     };
     gpui_platform::application().run(move |cx: &mut App| {
-        start(ui, rx, tray, cx);
+        start_with(ui, rx, tray, start_hidden, cx);
     });
 }
 
@@ -91,6 +97,11 @@ impl Global for AppState {}
 /// Build the shell inside a running GPUI app and open the window. Used by [`run`] and the smoke test.
 /// Without a tray the app quits when the window closes; with one it stays (`QuitMode::Explicit`).
 pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut App) {
+    start_with(ui, rx, tray, false, cx);
+}
+
+/// [`start`] with `start_hidden`: skip the initial window when a tray exists (the tray shows it later).
+pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_hidden: bool, cx: &mut App) {
     cx.set_quit_mode(QuitMode::Explicit);
     let mode = ui.services.settings.load().theme_mode;
     cx.set_global(theme::Theme::resolve(&mode, cx.window_appearance()));
@@ -98,7 +109,9 @@ pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Ap
     let has_tray = tray.is_some();
     let shell = cx.new(|cx| Shell::new(ui, rx, tray, cx));
     cx.set_global(AppState { shell, window: None });
-    show_window(cx);
+    if !(start_hidden && has_tray) {
+        show_window(cx);
+    }
     if has_tray {
         // Close-to-tray: tell the user once that romhop is still running.
         let mut hint = romhop_ui_model::vm::notify::CloseHint::new();

@@ -157,21 +157,27 @@ impl SettingsView {
         self.saving = true;
         self.notice = None;
         let svc = self.ui.services.settings.clone();
+        let platform = self.ui.platform.clone();
         run_bg(
             cx,
-            move || -> Result<(Settings, bool, Option<String>), String> {
+            move || -> Result<(Settings, bool, Option<String>, Option<String>), String> {
                 svc.save(&apply.settings).map_err(|e| e.0)?;
                 // Token lives in the keyring only; blank = keep the current one.
                 if let Some(token) = &apply.token {
                     svc.set_token(token).map_err(|e| e.0)?;
                 }
                 let warning = roms_root_warning(&apply.settings);
-                Ok((apply.settings, svc.has_token(), warning))
+                // Best effort, like Python: a failing OS entry never breaks saving.
+                let autostart_error = sync_autostart(platform.as_ref(), apply.settings.start_on_login);
+                Ok((apply.settings, svc.has_token(), warning, autostart_error))
             },
             |this, result, cx| {
                 this.saving = false;
                 match result {
-                    Ok((settings, has_token, warning)) => {
+                    Ok((settings, has_token, warning, autostart_error)) => {
+                        if let Some(msg) = autostart_error {
+                            this.ui.events.activity(ActivityKind::Error, msg);
+                        }
                         this.load(settings.clone(), has_token, cx);
                         this.notice = Some(match warning {
                             Some(w) => Notice::Warn(w),
@@ -197,14 +203,20 @@ impl SettingsView {
             return;
         }
         self.vm.set_scanning(true);
-        self.ui.events.emit(AppEvent::Busy { kind: BusyKind::Scanning, active: true });
+        self.ui.events.emit(AppEvent::Busy {
+            kind: BusyKind::Scanning,
+            active: true,
+        });
         let svc = self.ui.services.scan.clone();
         run_bg(
             cx,
             move || svc.scan(),
             |this, result, _cx| {
                 this.vm.set_scanning(false);
-                this.ui.events.emit(AppEvent::Busy { kind: BusyKind::Scanning, active: false });
+                this.ui.events.emit(AppEvent::Busy {
+                    kind: BusyKind::Scanning,
+                    active: false,
+                });
                 match result {
                     Ok(summary) => this
                         .ui
@@ -398,5 +410,76 @@ impl Render for SettingsView {
             .text_size(px(t.font_size))
             .child(scroll)
             .child(footer)
+    }
+}
+
+/// Make the OS autostart entry match `start_on_login` (only touches it on a difference);
+/// `Some(message)` on failure.
+fn sync_autostart(platform: &dyn crate::platform::Platform, want: bool) -> Option<String> {
+    if platform.autostart_enabled().ok() == Some(want) {
+        return None;
+    }
+    platform
+        .set_autostart(want)
+        .err()
+        .map(|e| format!("Updating start on login failed: {e}"))
+}
+
+#[cfg(test)]
+mod autostart_tests {
+    use super::sync_autostart;
+    use crate::platform::{Platform, PlatformError, PlatformResult, Tray};
+    use romhop_ui_model::EventSink;
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct P {
+        on: Mutex<bool>,
+        calls: Mutex<Vec<bool>>,
+        fail: bool,
+    }
+    impl Platform for P {
+        fn single_instance(&self, _: EventSink) -> PlatformResult<bool> {
+            Ok(true)
+        }
+        fn tray(&self, _: EventSink) -> PlatformResult<Box<dyn Tray>> {
+            Err(PlatformError::Unsupported)
+        }
+        fn autostart_enabled(&self) -> PlatformResult<bool> {
+            Ok(*self.on.lock().unwrap())
+        }
+        fn set_autostart(&self, enabled: bool) -> PlatformResult<()> {
+            self.calls.lock().unwrap().push(enabled);
+            if self.fail {
+                return Err(PlatformError::Other("denied".into()));
+            }
+            *self.on.lock().unwrap() = enabled;
+            Ok(())
+        }
+        fn open_url(&self, _: &str) -> PlatformResult<()> {
+            Ok(())
+        }
+        fn open_folder(&self, _: &Path) -> PlatformResult<()> {
+            Ok(())
+        }
+        fn notify(&self, _: &romhop_ui_model::vm::notify::Notification) -> PlatformResult<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn sync_autostart_only_acts_on_change_and_reports_failure() {
+        let p = P::default();
+        assert_eq!(sync_autostart(&p, false), None);
+        assert!(p.calls.lock().unwrap().is_empty());
+        assert_eq!(sync_autostart(&p, true), None);
+        assert_eq!(sync_autostart(&p, true), None);
+        assert_eq!(*p.calls.lock().unwrap(), vec![true]);
+        let bad = P {
+            fail: true,
+            ..P::default()
+        };
+        assert!(sync_autostart(&bad, true).unwrap().contains("denied"));
     }
 }
