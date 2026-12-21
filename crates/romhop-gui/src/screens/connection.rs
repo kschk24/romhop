@@ -181,6 +181,13 @@ impl Render for ConnectionLamp {
             })
             .on_click(cx.listener(|this, _, _, _cx| this.ui.events.emit(AppEvent::Navigate(Route::Settings))))
             .child(div().flex_none().w(px(10.)).h(px(10.)).rounded_full().bg(color))
-            .child(div().max_w(px(260.)).text_sm().text_color(t.text_dim).truncate().child(text))
+            .child(
+                div()
+                    .max_w(px(260.))
+                    .text_sm()
+                    .text_color(t.text_dim)
+                    .truncate()
+                    .child(text),
+            )
     }
 }

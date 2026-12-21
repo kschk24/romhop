@@ -26,32 +26,13 @@ pub fn category_label(category: &str) -> &'static str {
     }
 }
 
-/// A field's saved value as form text. Bools "true"/"false", floats keep ".0", empty paths "".
+/// A field's saved value as form text: core `render_field`, but an unset path is "" (not ".").
 pub fn field_text(s: &Settings, key: &str) -> String {
-    let b = |v: bool| if v { "true" } else { "false" }.to_string();
-    let p = |v: &std::path::Path| {
-        let t = v.to_string_lossy();
-        if t == "." { String::new() } else { t.into_owned() }
-    };
-    match key {
-        "romm_url" => s.romm_url.clone(),
-        "roms_root" => p(&s.roms_root),
-        "saves_dir" => p(&s.saves_dir),
-        "states_dir" => p(&s.states_dir),
-        "sort_saves_by_core" => b(s.sort_saves_by_core),
-        "sort_states_by_core" => b(s.sort_states_by_core),
-        "sync_enabled" => b(s.sync_enabled),
-        "start_on_login" => b(s.start_on_login),
-        "auto_update_check" => b(s.auto_update_check),
-        "update_include_prereleases" => b(s.update_include_prereleases),
-        "debug_logging" => b(s.debug_logging),
-        "desktop_notifications" => b(s.desktop_notifications),
-        "theme_mode" => s.theme_mode.clone(),
-        "sync_delay_seconds" => format!("{:?}", s.sync_delay_seconds),
-        "download_rate_limit_kbps" => s.download_rate_limit_kbps.to_string(),
-        "scan_timeout_seconds" => s.scan_timeout_seconds.to_string(),
-        "upload_chunk_size_mb" => s.upload_chunk_size_mb.to_string(),
-        _ => String::new(),
+    let text = config::render_field(s, key);
+    if text == "." && matches!(key, "roms_root" | "saves_dir" | "states_dir") {
+        String::new()
+    } else {
+        text
     }
 }
 

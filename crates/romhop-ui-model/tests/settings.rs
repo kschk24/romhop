@@ -163,3 +163,20 @@ fn scan_button_needs_roms_root_and_shows_busy() {
     assert!(vm.scan_enabled());
     assert_eq!(vm.scan_label(), "Scan local library");
 }
+
+#[test]
+fn field_text_matches_core_render_field_but_blanks_unset_paths() {
+    use romhop_ui_model::vm::settings::field_text;
+    let mut s = config::default_settings();
+    s.roms_root = PathBuf::new();
+    s.sync_delay_seconds = 8.0;
+    s.sync_enabled = true;
+    assert_eq!(field_text(&s, "roms_root"), "");
+    assert_eq!(
+        field_text(&s, "sync_delay_seconds"),
+        config::render_field(&s, "sync_delay_seconds")
+    );
+    assert_eq!(field_text(&s, "sync_enabled"), "true");
+    s.roms_root = PathBuf::from("/games");
+    assert_eq!(field_text(&s, "roms_root"), "/games");
+}

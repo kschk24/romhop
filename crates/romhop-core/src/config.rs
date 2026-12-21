@@ -283,7 +283,8 @@ fn render_float(v: f64) -> String {
     format!("{v:?}")
 }
 
-fn render_field(s: &Settings, key: &str) -> String {
+/// One field as ini text (paths: empty -> "."). Shared by `format_ini` and frontends.
+pub fn render_field(s: &Settings, key: &str) -> String {
     let b = |v: bool| if v { "true" } else { "false" }.to_string();
     match key {
         "romm_url" => s.romm_url.clone(),
@@ -480,7 +481,8 @@ pub fn check_roms_root(settings: &Settings) -> std::result::Result<(), RomsRootI
     }
 }
 
-fn expanduser(p: &Path) -> PathBuf {
+/// `~` / `~/x` -> home dir (Python `Path.expanduser`); other paths unchanged.
+pub fn expanduser(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
     if s == "~" {
         return home();

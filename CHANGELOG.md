@@ -17,7 +17,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Gallery sort control logic (Name A-Z/Z-A, Recently added, File size, Release year; unknown last) and regions/languages/tags filter chips values (`available_*`). Default order is now Name A-Z, not library order.
 - Rust GUI gallery: Sort button cycles Name A-Z/Z-A, Recently added, File size, Release year; Region/Language/Tag chip rows filter the library; an animated banner shows `Loading library…` / `Scan running…` instead of the stale not-configured text; the gallery emits `Busy` around loads and `LibraryFailed` on error (lamp re-checks).
 - Rust GUI pull (`start_pull`) now runs on GPUI's background executor instead of a bare `std::thread`.
-- dedup-settings: TODO changelog entry written by its unit
+- dedup-settings: Settings form text now comes from core `config::render_field` (made public together with `expanduser`) instead of a copy in the view-model.
 - detail-panel: GUI detail panel shows the platform display name, collapses long descriptions to 10 lines (Show more/less), pins the action buttons below a scrolling body and offers Remove from library for downloaded games.
 - Connection lamp logic: state-to-color mapping, host + last-error tooltip, visible-and-idle poll rule and activity line only on color change.
 - lamp-view: Rust GUI bottom bar shows a RomM connection lamp with host and last error; it re-checks at startup, after settings save, on library load failure and every 60 s while the window is visible (paused while hidden in the tray, one re-check on show). Click opens Settings; state changes go to the activity log.
@@ -31,7 +31,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - frog: TODO changelog entry written by its unit
 - remove-core: `romhop_core::remove_local::remove_local` deletes a game's ROM files/folder + `.m3u` and its mapping-cache entry, optionally its saves and savestates; failures are collected, never fatal.
 - Real `LibraryService::remove_local` runs core `remove_local` per rom against the mapping cache (saved once at the end) and sums files/saves removed; per-game failures are collected as errors, not fatal (TASK-074).
-- remove-vm: TODO changelog entry written by its unit
+- remove-vm: Remove dialog logic: Simple/Strong confirm tiers (local-only games need the "cannot be undone" checkbox), title, red local-only list, opt-in save deletion, result line listing errors.
 - remove-dialog: GUI "Remove from local library" dialog: single confirm for games on the server, an extra "I understand this cannot be undone" checkbox for local-only games (listed in red), opt-in deletion of saves and savestates (off by default), errors shown in the dialog.
 - Core persistent download queue (JSON, atomic save, update barrier item) for resumable downloads.
 - Single-file rom downloads resume after a dropped connection: `.part` + `.part.json` sidecar (size, ETag/Last-Modified), `Range` + `If-Range`; bundles, non-206 answers and stale validators restart from zero.

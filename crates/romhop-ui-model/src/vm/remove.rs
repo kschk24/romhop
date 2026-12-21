@@ -18,21 +18,32 @@ pub struct RemoveVm {
 
 impl RemoveVm {
     pub fn new(roms: Vec<Rom>) -> Self {
-        Self { roms, delete_saves: false, understood: false }
+        Self {
+            roms,
+            delete_saves: false,
+            understood: false,
+        }
     }
     pub fn roms(&self) -> &[Rom] {
         &self.roms
     }
     pub fn tier(&self) -> ConfirmTier {
-        todo!("remove-vm")
+        if self.roms.iter().any(|r| !r.on_server()) {
+            ConfirmTier::Strong
+        } else {
+            ConfirmTier::Simple
+        }
     }
     /// Games that cannot be re-downloaded (listed in red).
     pub fn local_only(&self) -> Vec<&Rom> {
-        todo!("remove-vm")
+        self.roms.iter().filter(|r| !r.on_server()).collect()
     }
     /// "Remove 3 games from your local library?" / single game name.
     pub fn title(&self) -> String {
-        todo!("remove-vm")
+        match self.roms.as_slice() {
+            [one] => format!("Remove {} from your local library?", one.name),
+            many => format!("Remove {} games from your local library?", many.len()),
+        }
     }
     pub fn delete_saves(&self) -> bool {
         self.delete_saves
@@ -49,10 +60,22 @@ impl RemoveVm {
     }
     /// Simple tier: always; Strong tier: only once `understood`.
     pub fn can_confirm(&self) -> bool {
-        todo!("remove-vm")
+        self.tier() == ConfirmTier::Simple || self.understood
     }
     /// Result line for the activity log / toast from a service result (errors listed, no crash).
-    pub fn result_line(&self, _summary: &crate::services::RemoveSummary) -> String {
-        todo!("remove-vm")
+    pub fn result_line(&self, summary: &crate::services::RemoveSummary) -> String {
+        let n = summary.games_removed;
+        let mut line = format!("Removed {n} game{}", if n == 1 { "" } else { "s" });
+        if summary.saves_removed > 0 {
+            line.push_str(&format!(" and {} save file(s)", summary.saves_removed));
+        }
+        if !summary.errors.is_empty() {
+            line.push_str(&format!(
+                "; {} error(s): {}",
+                summary.errors.len(),
+                summary.errors.join("; ")
+            ));
+        }
+        line
     }
 }

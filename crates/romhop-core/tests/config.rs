@@ -174,3 +174,20 @@ fn set_value_rules() {
         assert!(matches!(set_value(&mut s, k, v), Err(Error::Config(_))), "{k}={v}");
     }
 }
+
+#[test]
+fn render_field_and_expanduser_are_public_and_consistent() {
+    use romhop_core::config::{default_settings, expanduser, render_field};
+    use std::path::Path;
+    let mut s = default_settings();
+    s.roms_root = std::path::PathBuf::new();
+    s.sync_delay_seconds = 8.0;
+    s.sync_enabled = true;
+    assert_eq!(render_field(&s, "roms_root"), ".");
+    assert_eq!(render_field(&s, "sync_delay_seconds"), "8.0");
+    assert_eq!(render_field(&s, "sync_enabled"), "true");
+    assert_eq!(expanduser(Path::new("/abs/x")), Path::new("/abs/x"));
+    let home = std::env::home_dir().unwrap_or_default();
+    assert_eq!(expanduser(Path::new("~")), home);
+    assert_eq!(expanduser(Path::new("~/g")), home.join("g"));
+}
