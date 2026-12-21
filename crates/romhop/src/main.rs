@@ -22,8 +22,12 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
-/// Services for `romhop gui`. Real core-backed services are not wired yet: both paths use fakes.
+/// Services for `romhop gui`: core-backed (real settings, keyring token, RomM) by default;
+/// `--fake` swaps in the in-memory fakes (no network, no disk).
 fn romhop_gui_services(fake: bool) -> romhop_ui_model::AppServices {
-    let _ = fake;
-    romhop_ui_model::fakes::Fakes::new().services()
+    if fake {
+        romhop_ui_model::fakes::Fakes::new().services()
+    } else {
+        romhop_ui_model::real::services()
+    }
 }
