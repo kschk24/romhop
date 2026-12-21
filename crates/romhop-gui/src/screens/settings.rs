@@ -376,7 +376,7 @@ impl Render for SettingsView {
                 }),
             )
         } else {
-            button_disabled("settings-upload", "Upload local games to RomM", cx)
+            button_disabled("settings-upload-disabled", "Upload local games to RomM", cx)
         };
         let setup = button("settings-setup", "Run setup wizard", false, cx).on_click(cx.listener(
             |this, _, _, _| {
@@ -392,6 +392,37 @@ impl Render for SettingsView {
             Notice::Error(m) => div().text_color(t.error).child(m),
         });
 
+        // Column: scrolling form on top, action bar pinned at the bottom.
+        let scroll = div()
+            .id("settings-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(16.))
+            .child(div().w(px(320.)).child(self.search.clone()))
+            .child(form)
+            .children(notice);
+        let footer = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap(px(8.))
+            .px(px(16.))
+            .py(px(10.))
+            .border_t_1()
+            .border_color(t.border)
+            .bg(t.panel)
+            .child(cancel)
+            .child(save)
+            .child(div().flex_1())
+            .child(scan)
+            .child(upload)
+            .child(setup);
+
         div()
             .id("settings-view")
             .track_focus(&self.focus)
@@ -402,33 +433,12 @@ impl Render for SettingsView {
                 }
             }))
             .size_full()
-            .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .p(px(16.))
             .bg(t.bg)
             .text_color(t.text)
             .text_size(px(t.font_size))
-            .child(div().w(px(320.)).child(self.search.clone()))
-            .child(form)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(px(8.))
-                    .child(cancel)
-                    .child(save),
-            )
-            .children(notice)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(px(8.))
-                    .child(scan)
-                    .child(upload)
-                    .child(setup),
-            )
+            .child(scroll)
+            .child(footer)
     }
 }
