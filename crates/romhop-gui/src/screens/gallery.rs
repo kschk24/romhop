@@ -1,27 +1,391 @@
 //! Screen `gallery`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::gallery`.
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
-use romhop_ui_model::AppEvent;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, Context, Entity, IntoElement, ModifiersChangedEvent, ObjectFit, Render, SharedString, Subscription,
+    Window, div, img, prelude::*, px, uniform_list,
+};
+use romhop_ui_model::vm::gallery::{COVER_H, GAP, GalleryFilter, GalleryVm, PAD, ROW_H, TILE_W, Tile, columns_for_width, rows_for};
+use romhop_ui_model::{ActivityKind, AppEvent, DownloadEvent, Rom};
 
 use crate::Ui;
+use crate::covers::{CoverLoader, CoverState};
+use crate::theme::theme;
+use crate::widgets::button;
+use crate::widgets::text_input::{TextInput, TextInputEvent};
+
+/// Cover worker threads and thumbnail cache size (bounded memory, spec §7/§11).
+const COVER_THREADS: usize = 8;
+const COVER_CACHE: usize = 600;
 
 /// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `Download(ItemFinished)` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
 pub struct GalleryView {
     pub ui: Ui,
+    vm: GalleryVm,
+    /// Filtered tiles, recomputed on every model change (not per frame).
+    tiles: Vec<Tile>,
+    /// Platform slug -> display name (filled off-thread after each load).
+    platform_names: HashMap<String, String>,
+    search: Entity<TextInput>,
+    covers: Arc<CoverLoader>,
+    loading: bool,
+    error: Option<String>,
+    shift_down: bool,
+    _subs: Vec<Subscription>,
 }
 
 impl GalleryView {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
-        let _ = cx;
-        Self { ui }
+        let search = cx.new(|cx| TextInput::new(cx, "Search games", false));
+        let sub = cx.subscribe(&search, |this: &mut Self, _, ev: &TextInputEvent, cx| {
+            let (TextInputEvent::Changed(text) | TextInputEvent::Submitted(text)) = ev;
+            let filter = GalleryFilter { search: text.clone(), ..this.vm.filter().clone() };
+            this.set_filter(filter, cx);
+        });
+        let covers = Arc::new(CoverLoader::new(ui.services.library.clone(), COVER_THREADS, COVER_CACHE));
+        let this = Self {
+            ui,
+            vm: GalleryVm::new(),
+            tiles: Vec::new(),
+            platform_names: HashMap::new(),
+            search,
+            covers,
+            loading: true,
+            error: None,
+            shift_down: false,
+            _subs: vec![sub],
+        };
+        this.poll_covers(cx);
+        this.reload(cx);
+        this
+    }
+
+    /// Fetch the library off-thread, then broadcast `LibraryLoaded` (this view and the download bar).
+    pub fn reload(&self, cx: &mut Context<Self>) {
+        let library = self.ui.services.library.clone();
+        crate::run_bg(
+            cx,
+            move || {
+                library.list_roms().map(|roms| {
+                    let downloaded: Vec<i64> = library.downloaded_ids(&roms).into_iter().collect();
+                    (roms, downloaded)
+                })
+            },
+            |this, res, _cx| match res {
+                Ok((roms, downloaded)) => this.ui.events.emit(AppEvent::LibraryLoaded { roms, downloaded }),
+                Err(e) => {
+                    this.loading = false;
+                    this.error = Some(e.0.clone());
+                    this.ui.events.activity(ActivityKind::Error, format!("Library load failed: {e}"));
+                }
+            },
+        );
+    }
+
+    /// Repaint when cover loads finish. Stops once the view is gone.
+    fn poll_covers(&self, cx: &mut Context<Self>) {
+        let covers = self.covers.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(80)).await;
+                let ready = !covers.poll_ready().is_empty();
+                let alive = this
+                    .update(cx, |_, cx| {
+                        if ready {
+                            cx.notify();
+                        }
+                    })
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.tiles = self.vm.visible();
+        cx.notify();
+    }
+
+    fn set_filter(&mut self, filter: GalleryFilter, cx: &mut Context<Self>) {
+        if &filter == self.vm.filter() {
+            return;
+        }
+        if filter.platform != self.vm.filter().platform {
+            // Tiles of the old platform left the view: their queued loads are wasted work.
+            self.covers.cancel_pending();
+        }
+        self.vm.set_filter(filter);
+        self.refresh(cx);
+    }
+
+    fn emit_selection(&self) {
+        self.ui.events.emit(AppEvent::SelectionChanged(self.vm.selected_roms()));
+    }
+
+    fn on_check(&mut self, rom_id: i64, shift: bool, cx: &mut Context<Self>) {
+        self.vm.click(rom_id, shift);
+        self.emit_selection();
+        self.refresh(cx);
+    }
+
+    fn on_modifiers(&mut self, ev: &ModifiersChangedEvent) {
+        let shift = ev.modifiers.shift;
+        if self.shift_down && !shift {
+            self.vm.shift_released();
+        }
+        self.shift_down = shift;
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
-        let _ = (event, cx); // todo: gallery
+        match event {
+            AppEvent::LibraryLoaded { roms, downloaded } => {
+                self.loading = false;
+                self.error = None;
+                self.vm.set_roms(roms.clone(), downloaded.iter().copied());
+                // Drop a platform filter whose platform vanished from the new library.
+                let platforms = self.vm.platforms();
+                let mut filter = self.vm.filter().clone();
+                if filter.platform.as_ref().is_some_and(|p| !platforms.iter().any(|(s, _)| s == p)) {
+                    filter.platform = None;
+                    self.vm.set_filter(filter);
+                }
+                self.load_platform_names(platforms.into_iter().map(|(s, _)| s).collect(), cx);
+                self.emit_selection();
+                self.refresh(cx);
+            }
+            AppEvent::Download(DownloadEvent::ItemFinished { rom_id, .. }) => {
+                self.vm.mark_downloaded(*rom_id);
+                self.refresh(cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn load_platform_names(&self, slugs: Vec<String>, cx: &mut Context<Self>) {
+        let library = self.ui.services.library.clone();
+        crate::run_bg(
+            cx,
+            move || slugs.into_iter().map(|s| (library.platform_name(&s), s)).map(|(n, s)| (s, n)).collect::<HashMap<_, _>>(),
+            |this, names, _cx| this.platform_names = names,
+        );
+    }
+
+    fn platform_label(&self, rom: &Rom) -> String {
+        self.platform_names
+            .get(&rom.platform_slug)
+            .cloned()
+            .or_else(|| rom.platform_name.clone())
+            .unwrap_or_else(|| rom.platform_slug.clone())
+    }
+
+    fn filter_bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let t = theme(cx);
+        let current = self.vm.filter().platform.clone();
+        let mut chips: Vec<AnyElement> = Vec::new();
+        let all = button("platform-all", format!("All platforms ({})", self.vm.platforms().iter().map(|(_, n)| n).sum::<usize>()), current.is_none(), cx)
+            .on_click(cx.listener(|this, _, _, cx| {
+                let filter = GalleryFilter { platform: None, ..this.vm.filter().clone() };
+                this.set_filter(filter, cx);
+            }));
+        chips.push(all.into_any_element());
+        for (i, (slug, count)) in self.vm.platforms().into_iter().enumerate() {
+            let name = self.platform_names.get(&slug).cloned().unwrap_or_else(|| slug.clone());
+            let active = current.as_deref() == Some(slug.as_str());
+            chips.push(
+                button(("platform", i), format!("{name} ({count})"), active, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let filter = GalleryFilter { platform: Some(slug.clone()), ..this.vm.filter().clone() };
+                        this.set_filter(filter, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
+        let downloaded_only = self.vm.filter().downloaded_only;
+        let dl = button("downloaded-only", "Downloaded only", downloaded_only, cx).on_click(cx.listener(|this, _, _, cx| {
+            let f = this.vm.filter().clone();
+            this.set_filter(GalleryFilter { downloaded_only: !f.downloaded_only, ..f }, cx);
+        }));
+        let summary = format!("{} games · {} selected", self.tiles.len(), self.vm.selection_count());
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .px(px(PAD))
+            .py_2()
+            .border_b_1()
+            .border_color(t.border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().w(px(260.)).child(self.search.clone()))
+                    .child(dl)
+                    .child(div().flex_1())
+                    .child(div().text_sm().text_color(t.text_dim).child(summary)),
+            )
+            .child(div().flex().flex_wrap().gap_1().children(chips))
+    }
+
+    // `use<>`: the element owns its data, so tiles can be built in a loop (see spike).
+    fn tile(&mut self, idx: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let t = theme(cx);
+        let tile = &self.tiles[idx];
+        let rom = tile.rom.clone();
+        let id = rom.id;
+        let cover_state = match self.covers.get(id) {
+            Some(state) => state,
+            None => {
+                self.covers.request(&rom);
+                CoverState::Loading
+            }
+        };
+        let pill: SharedString = self.platform_label(&rom).into();
+        let cover = match cover_state {
+            CoverState::Ready(image) => img(image).w(px(TILE_W)).h(px(COVER_H)).object_fit(ObjectFit::Cover).into_any_element(),
+            other => div()
+                .w(px(TILE_W))
+                .h(px(COVER_H))
+                .bg(t.bg)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .text_color(t.text_dim)
+                .child(if matches!(other, CoverState::Loading) { "…" } else { "No cover" })
+                .into_any_element(),
+        };
+        let mut cover_box = div()
+            .relative()
+            .w(px(TILE_W))
+            .h(px(COVER_H))
+            .overflow_hidden()
+            .child(cover)
+            .child(
+                div()
+                    .absolute()
+                    .top_1()
+                    .left_1()
+                    .px_1()
+                    .rounded(px(t.radius))
+                    .bg(t.panel)
+                    .text_xs()
+                    .text_color(t.text)
+                    .max_w(px(TILE_W - 8.))
+                    .truncate()
+                    .child(pill),
+            );
+        if tile.downloaded {
+            cover_box = cover_box.child(
+                div()
+                    .absolute()
+                    .top_1()
+                    .right_1()
+                    .px_1()
+                    .rounded(px(t.radius))
+                    .bg(t.ok)
+                    .text_xs()
+                    .text_color(t.bg)
+                    .child("Downloaded"),
+            );
+        }
+        let selected = tile.selected;
+        let check = div()
+            .id(("check", id as u64))
+            .flex_none()
+            .w(px(16.))
+            .h(px(16.))
+            .rounded(px(3.))
+            .border_1()
+            .border_color(if selected { t.accent } else { t.border })
+            .bg(if selected { t.accent } else { t.bg })
+            .text_xs()
+            .text_color(t.bg)
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .child(if selected { "✓" } else { "" })
+            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.on_check(id, ev.modifiers().shift, cx);
+            }));
+        let name: SharedString = rom.name.clone().into();
+        div()
+            .id(("tile", id as u64))
+            .w(px(TILE_W))
+            .flex_none()
+            .bg(t.panel)
+            .rounded(px(t.radius))
+            .overflow_hidden()
+            .border_2()
+            .border_color(if selected { t.accent } else { t.border })
+            .cursor_pointer()
+            .hover(move |s| s.border_color(t.accent))
+            .on_click(cx.listener(move |this, _, _, _cx| {
+                this.ui.events.emit(AppEvent::RomFocused(rom.clone()));
+            }))
+            .child(cover_box)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_1()
+                    .py_1()
+                    .child(check)
+                    .child(div().flex_1().min_w_0().text_xs().text_color(t.text).truncate().child(name)),
+            )
     }
 }
 
 impl Render for GalleryView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().child("todo: GalleryView")
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme(cx);
+        let cols = columns_for_width(f32::from(window.viewport_size().width));
+        let rows = rows_for(self.tiles.len(), cols);
+        let bar = self.filter_bar(cx);
+        let body = if let Some(err) = &self.error {
+            div().p_4().text_color(t.error).child(format!("Could not load library: {err}")).into_any_element()
+        } else if self.loading {
+            div().p_4().text_color(t.text_dim).child("Loading library…").into_any_element()
+        } else if self.tiles.is_empty() {
+            div().p_4().text_color(t.text_dim).child("No games match the filter.").into_any_element()
+        } else {
+            uniform_list(
+                "gallery-rows",
+                rows,
+                cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                    range
+                        .map(|row| {
+                            let start = row * cols;
+                            let end = (start + cols).min(this.tiles.len());
+                            let mut tiles = Vec::with_capacity(end.saturating_sub(start));
+                            for i in start..end {
+                                tiles.push(this.tile(i, cx));
+                            }
+                            div().h(px(ROW_H)).px(px(PAD)).pt(px(GAP)).flex().gap(px(GAP)).children(tiles)
+                        })
+                        .collect::<Vec<_>>()
+                }),
+            )
+            .flex_1()
+            .into_any_element()
+        };
+        div()
+            .id("gallery")
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(t.bg)
+            .text_color(t.text)
+            .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)))
+            .child(bar)
+            .child(body)
     }
 }

@@ -23,8 +23,41 @@ impl SyncVm {
     pub fn new(enabled: bool) -> Self {
         Self { state: SyncState::Off, enabled, last_message: None }
     }
+    /// Fold one service event in. While disabled, late `State` events from a run that is
+    /// winding down are ignored (only `Off`/`Error` stick), so the dot never flips back to green.
     pub fn apply(&mut self, event: &SyncEvent) {
-        todo!("sync: apply {event:?} {:?}", self.last_message)
+        match event {
+            SyncEvent::State(s) => {
+                if self.enabled || matches!(s, SyncState::Off | SyncState::Error) {
+                    // Keep the last per-file message across Watching/Pushing flips; Off clears it.
+                    if *s == SyncState::Off {
+                        self.last_message = None;
+                    }
+                    self.state = *s;
+                }
+            }
+            SyncEvent::Pushed { file_name } => {
+                self.last_message = Some(format!("Synced {file_name}"));
+            }
+            SyncEvent::Failed { path, message } => {
+                self.last_message = Some(format!("{}: {message}", file_name(path)));
+            }
+            SyncEvent::Ambiguous { path, candidates } => {
+                self.last_message = Some(format!(
+                    "{} matches several systems ({}): set a core mapping",
+                    file_name(path),
+                    candidates.join(", ")
+                ));
+            }
+            SyncEvent::Stopped { error: Some(e) } => {
+                self.state = SyncState::Error;
+                self.last_message = Some(e.clone());
+            }
+            SyncEvent::Stopped { error: None } => {
+                self.state = SyncState::Off;
+                self.last_message = None;
+            }
+        }
     }
     pub fn state(&self) -> SyncState {
         self.state
@@ -33,12 +66,47 @@ impl SyncVm {
         self.enabled
     }
     /// Toggle / settings change. The view starts or stops `SyncService::run` accordingly.
+    /// Enabling moves to `Starting` (until the service reports `Watching`); disabling to `Off` at once.
+    /// No-op when already in that mode (enabled and not `Off`, or disabled and `Off`). On startup with
+    /// `sync_enabled` the view calls `set_enabled(true)` to go `Off -> Starting` and start the run.
     pub fn set_enabled(&mut self, enabled: bool) {
-        todo!("sync: set_enabled {enabled}")
+        let running = self.state != SyncState::Off;
+        if enabled == self.enabled && enabled == running {
+            return;
+        }
+        self.enabled = enabled;
+        self.state = if enabled { SyncState::Starting } else { SyncState::Off };
+        self.last_message = None;
+    }
+    /// Latest per-file message (`Synced foo.srm`, failure, ambiguity hint) or the loop error.
+    pub fn last_message(&self) -> Option<&str> {
+        self.last_message.as_deref()
     }
     /// Indicator text, e.g. "Sync: watching", "Sync: off", "Synced foo.srm", error message.
     pub fn label(&self) -> String {
-        todo!("sync: label")
+        match (self.state, &self.last_message) {
+            (SyncState::Error, Some(m)) => format!("Sync error: {m}"),
+            (SyncState::Error, None) => "Sync: error".into(),
+            (SyncState::Off, _) => "Sync: off".into(),
+            (_, Some(m)) => m.clone(),
+            (SyncState::Starting, None) => "Sync: starting".into(),
+            (SyncState::Watching, None) => "Sync: watching".into(),
+            (SyncState::Pushing, None) => "Sync: pushing".into(),
+        }
+    }
+    /// Tray tooltip: always carries the coarse state, e.g. "romhop: watching (Synced foo.srm)".
+    pub fn tooltip(&self) -> String {
+        let state = match self.state {
+            SyncState::Off => "sync off",
+            SyncState::Starting => "starting",
+            SyncState::Watching => "watching",
+            SyncState::Pushing => "pushing",
+            SyncState::Error => "error",
+        };
+        match &self.last_message {
+            Some(m) => format!("romhop: {state} ({m})"),
+            None => format!("romhop: {state}"),
+        }
     }
     pub fn class(&self) -> StatusClass {
         status_class(self.state)
@@ -46,6 +114,16 @@ impl SyncVm {
 }
 
 /// Also used by the shell for the tray icon color.
+/// Off -> grey, Watching -> green, Starting/Pushing -> busy, Error -> red.
 pub fn status_class(state: SyncState) -> StatusClass {
-    todo!("sync: status_class {state:?}")
+    match state {
+        SyncState::Off => StatusClass::Off,
+        SyncState::Watching => StatusClass::Ok,
+        SyncState::Starting | SyncState::Pushing => StatusClass::Busy,
+        SyncState::Error => StatusClass::Error,
+    }
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
 }
