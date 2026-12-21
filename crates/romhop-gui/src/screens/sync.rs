@@ -1,7 +1,7 @@
 //! Screen `sync`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::sync`.
 use gpui::{Context, IntoElement, Render, Rgba, Window, div, prelude::*, px};
 use romhop_ui_model::vm::activity::sync_toggle_line;
-use romhop_ui_model::vm::sync::{StatusClass, SyncVm};
+use romhop_ui_model::vm::sync::{SettingsAction, StatusClass, SyncVm};
 use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, Route};
 
 use crate::Ui;
@@ -133,17 +133,12 @@ impl SyncIndicator {
                 self.vm.apply(ev);
                 cx.notify();
             }
-            AppEvent::SettingsSaved(s) if s.sync_enabled == self.vm.enabled() && self.vm.settings_need_restart(s) => {
-                self.restart(cx);
-            }
-            // Settings view saved: reconcile (our own save matches already and is a no-op).
-            AppEvent::SettingsSaved(s) if s.sync_enabled != self.vm.enabled() => {
-                if s.sync_enabled {
-                    self.start(cx);
-                } else {
-                    self.stop(cx);
-                }
-            }
+            AppEvent::SettingsSaved(s) => match self.vm.on_settings_saved(s) {
+                SettingsAction::Start => self.start(cx),
+                SettingsAction::Stop => self.stop(cx),
+                SettingsAction::Restart => self.restart(cx),
+                SettingsAction::Nothing => {}
+            },
             AppEvent::Quit => {
                 if let Some(token) = self.cancel.take() {
                     token.cancel();

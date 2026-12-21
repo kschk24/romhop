@@ -136,3 +136,25 @@ fn restart_ignores_the_cancelled_runs_stop() {
     });
     assert_eq!(vm.state(), SyncState::Error, "later stops count again");
 }
+
+#[test]
+fn toggle_save_with_changed_dirs_does_not_cause_spurious_restart_later() {
+    use romhop_ui_model::vm::sync::SettingsAction;
+    let base = romhop_core::config::default_settings();
+    let mut vm = SyncVm::new(false);
+    vm.track_settings(&base);
+    // Settings view saves: sync switched on AND a folder changed in one go.
+    let mut s = base.clone();
+    s.sync_enabled = true;
+    s.saves_dir = PathBuf::from("/other/saves");
+    assert_eq!(vm.on_settings_saved(&s), SettingsAction::Start);
+    vm.set_enabled(true);
+    vm.apply(&SyncEvent::State(SyncState::Watching));
+    // The run started with the new folder; the next save of the same values must be a no-op.
+    assert_eq!(vm.on_settings_saved(&s), SettingsAction::Nothing);
+    let mut t = s.clone();
+    t.states_dir = PathBuf::from("/other/states");
+    assert_eq!(vm.on_settings_saved(&t), SettingsAction::Restart);
+    t.sync_enabled = false;
+    assert_eq!(vm.on_settings_saved(&t), SettingsAction::Stop);
+}

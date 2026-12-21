@@ -44,6 +44,16 @@ impl WatchCfg {
     }
 }
 
+/// What the view does after a `SettingsSaved` event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsAction {
+    Nothing,
+    Start,
+    Stop,
+    /// Folder or core-sort settings changed under a running watcher.
+    Restart,
+}
+
 impl SyncVm {
     /// `enabled` = `Settings.sync_enabled`; state starts `Off`.
     pub fn new(enabled: bool) -> Self {
@@ -67,6 +77,23 @@ impl SyncVm {
         let changed = self.watch_cfg.as_ref().is_some_and(|old| *old != new);
         self.watch_cfg = Some(new);
         changed && self.enabled && self.state != SyncState::Off
+    }
+    /// Decide the reaction to a saved `Settings`: start/stop when `sync_enabled` differs from the toggle
+    /// (our own toggle save matches already), restart when watch settings changed. Always remembers the
+    /// watch settings, so a later save never restarts spuriously.
+    pub fn on_settings_saved(&mut self, s: &Settings) -> SettingsAction {
+        let restart = self.settings_need_restart(s);
+        if s.sync_enabled != self.enabled {
+            if s.sync_enabled {
+                SettingsAction::Start
+            } else {
+                SettingsAction::Stop
+            }
+        } else if restart {
+            SettingsAction::Restart
+        } else {
+            SettingsAction::Nothing
+        }
     }
     /// Mark that the view cancels the current run and starts a new one: the old run's final
     /// `Stopped` event is ignored and the vm goes back to `Starting` with its message cleared.
