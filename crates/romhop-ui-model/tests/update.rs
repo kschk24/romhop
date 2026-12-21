@@ -1,7 +1,7 @@
 //! Update banner rules (TASK-072.12), ported from Python tests/test_gui_update_flow.py.
-use romhop_ui_model::events::UpdateEvent;
+use romhop_ui_model::events::{DownloadEvent, QueueEvent, UpdateEvent};
 use romhop_ui_model::services::UpdateInfo;
-use romhop_ui_model::vm::update::{BannerState, UpdateVm, should_check_on_start};
+use romhop_ui_model::vm::update::{BannerState, UpdateAction, UpdateVm, should_check_on_start};
 
 fn info(version: &str) -> UpdateInfo {
     UpdateInfo {
@@ -83,4 +83,88 @@ fn failure_shows_message_and_does_not_panic() {
 fn startup_check_follows_setting() {
     assert!(should_check_on_start(true));
     assert!(!should_check_on_start(false));
+}
+
+fn batch_started() -> DownloadEvent {
+    DownloadEvent::BatchStarted { total: 2 }
+}
+
+fn batch_finished() -> DownloadEvent {
+    DownloadEvent::BatchFinished {
+        completed: 2,
+        skipped: 0,
+        failed: 0,
+        cancelled: false,
+    }
+}
+
+#[test]
+fn update_blocked_with_hint_while_downloads_run() {
+    let mut vm = UpdateVm::new();
+    assert_eq!(vm.action(), None);
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
+    assert_eq!(vm.hint(), "");
+    vm.apply_download(&batch_started());
+    assert_eq!(vm.action(), Some(UpdateAction::Blocked));
+    assert!(vm.hint().contains("Queue"));
+    vm.apply_download(&batch_finished());
+    assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
+    // queued items alone also block
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 3,
+        update_queued: false,
+    });
+    assert_eq!(vm.action(), Some(UpdateAction::Blocked));
+}
+
+#[test]
+fn queue_update_is_only_offered_while_blocked() {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    assert!(!vm.request_queue());
+    vm.apply_download(&batch_started());
+    assert!(vm.request_queue());
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 2,
+        update_queued: true,
+    });
+    assert_eq!(vm.action(), Some(UpdateAction::Queued));
+    assert!(!vm.request_queue());
+}
+
+#[test]
+fn barrier_reached_returns_queued_update_once() {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    vm.apply_download(&batch_started());
+    vm.request_queue();
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 1,
+        update_queued: true,
+    });
+    // "Later" hides the banner but the queued update still installs
+    vm.dismiss();
+    let got = vm.apply_queue(&QueueEvent::UpdateBarrierReached);
+    assert_eq!(got.map(|i| i.version), Some("0.4.0".to_string()));
+    assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
+}
+
+#[test]
+fn cancel_all_drops_the_queued_update() {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    vm.apply_download(&batch_started());
+    vm.request_queue();
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 1,
+        update_queued: true,
+    });
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 0,
+        update_queued: false,
+    });
+    vm.apply_download(&batch_finished());
+    assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
+    assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
 }

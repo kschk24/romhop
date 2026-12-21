@@ -10,7 +10,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - sync-restart: TODO changelog entry written by its unit
 - notify-focus: TODO changelog entry written by its unit
 - autostart: TODO changelog entry written by its unit
-- update-queue-ui: TODO changelog entry written by its unit
+- Update banner: the Update click is blocked with a hint while downloads run; "Queue update" adds an update barrier to the download queue and the update installs when the downloads ahead finish.
 - upload-progress: TODO changelog entry written by its unit
 - Scan dialog logic: unmatched picker with shift-range selection and select all, collisions in headline and section, `Uploading <name> (i/n)\u2026` progress with per-item log, and a "Create platform <x>?" prompt when an upload fails on a missing platform.
 - scan-dialog: TODO changelog entry written by its unit
