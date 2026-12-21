@@ -12,11 +12,25 @@ pub enum BusyState {
 
 /// Priority: error shown only when nothing is busy; `Scanning` beats `Loading`; `NotConfigured` beats all
 /// except an active scan/load after the wizard finished (a connection exists, never show the empty state then).
-pub fn select(_configured: bool, _loading: bool, _scanning: bool, _error: Option<&str>) -> BusyState {
-    todo!("busy-vm")
+pub fn select(configured: bool, loading: bool, scanning: bool, error: Option<&str>) -> BusyState {
+    if scanning {
+        BusyState::Scanning
+    } else if loading {
+        BusyState::Loading
+    } else if !configured {
+        BusyState::NotConfigured
+    } else if let Some(e) = error {
+        BusyState::Error(e.to_string())
+    } else {
+        BusyState::Loaded
+    }
 }
 
 /// Text next to the animated dots: "Scan running…", "Loading library…"; `None` for the other states.
-pub fn label(_state: &BusyState) -> Option<&'static str> {
-    todo!("busy-vm")
+pub fn label(state: &BusyState) -> Option<&'static str> {
+    match state {
+        BusyState::Scanning => Some("Scan running…"),
+        BusyState::Loading => Some("Loading library…"),
+        _ => None,
+    }
 }

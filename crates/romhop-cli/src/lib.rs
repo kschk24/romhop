@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-pub mod frog;
 pub mod cmd_config;
 pub mod cmd_download;
 pub mod cmd_login;
@@ -12,6 +11,7 @@ pub mod cmd_pull;
 pub mod cmd_scan;
 pub mod cmd_sync;
 pub mod cmd_upload;
+pub mod frog;
 pub mod http_error;
 
 /// Where the CLI reads/writes state. Tests point these at temp dirs.

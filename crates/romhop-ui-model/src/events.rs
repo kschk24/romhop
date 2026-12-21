@@ -53,7 +53,10 @@ pub enum AppEvent {
     ConnectionCheckRequested,
     /// A long operation started (`active`) or ended. Emitted by whoever runs it: the gallery around
     /// `list_roms` (`LoadingLibrary`), the Settings scan button and the wizard scan (`Scanning`).
-    Busy { kind: BusyKind, active: bool },
+    Busy {
+        kind: BusyKind,
+        active: bool,
+    },
     /// Download queue changed (see [`QueueEvent`]).
     Queue(QueueEvent),
     /// `list_roms` failed (message already user-facing). The lamp re-checks, the gallery shows it.

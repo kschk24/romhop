@@ -94,3 +94,45 @@ fn enabled_on_startup_starts_off_until_view_starts_run() {
         "startup with sync_enabled goes green without a toggle"
     );
 }
+
+#[test]
+fn watch_settings_change_restarts_only_while_running() {
+    let base = romhop_core::config::default_settings();
+    let mut vm = SyncVm::new(false);
+    vm.track_settings(&base);
+    let mut changed = base.clone();
+    changed.saves_dir = PathBuf::from("/other/saves");
+    assert!(!vm.settings_need_restart(&changed), "sync off: nothing to restart");
+
+    vm.set_enabled(true);
+    vm.apply(&SyncEvent::State(SyncState::Watching));
+    assert!(!vm.settings_need_restart(&changed), "same as remembered");
+    let mut s = changed.clone();
+    s.sort_states_by_core = !s.sort_states_by_core;
+    assert!(vm.settings_need_restart(&s), "sort flag");
+    let mut s2 = s.clone();
+    s2.states_dir = PathBuf::from("/other/states");
+    assert!(vm.settings_need_restart(&s2), "states dir");
+    let mut s3 = s2.clone();
+    s3.sync_enabled = !s3.sync_enabled;
+    assert!(!vm.settings_need_restart(&s3), "unrelated field");
+}
+
+#[test]
+fn restart_ignores_the_cancelled_runs_stop() {
+    let mut vm = SyncVm::new(true);
+    vm.set_enabled(true);
+    vm.apply(&SyncEvent::State(SyncState::Watching));
+    vm.apply(&SyncEvent::Pushed {
+        file_name: "a.srm".into(),
+    });
+    vm.begin_restart();
+    assert_eq!((vm.state(), vm.last_message()), (SyncState::Starting, None));
+    vm.apply(&SyncEvent::Stopped { error: None });
+    assert_eq!(vm.state(), SyncState::Starting, "old run's stop swallowed");
+    vm.apply(&SyncEvent::State(SyncState::Watching));
+    vm.apply(&SyncEvent::Stopped {
+        error: Some("real".into()),
+    });
+    assert_eq!(vm.state(), SyncState::Error, "later stops count again");
+}

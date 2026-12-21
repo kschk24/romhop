@@ -7,7 +7,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Added
 
-- sync-restart: TODO changelog entry written by its unit
+- Sync watcher restarts automatically when the saves/states folder or a sort-by-core setting changes while sync runs, and logs it to the activity feed.
 - notify-focus: TODO changelog entry written by its unit
 - autostart: TODO changelog entry written by its unit
 - Update banner: the Update click is blocked with a hint while downloads run; "Queue update" adds an update barrier to the download queue and the update installs when the downloads ahead finish.
@@ -23,7 +23,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - lamp-view: TODO changelog entry written by its unit
 - esde-core: `romhop_core::esde_cfg::detect_rom_dir` reads the ROMs folder from ES-DE's `es_settings.xml` (empty value -> `~/ROMs`, `%ESPATH%`/`~` expanded, legacy `~/.emulationstation` fallback, `None` without ES-DE).
 - wizard-detect: TODO changelog entry written by its unit
-- busy-vm: TODO changelog entry written by its unit
+- Gallery busy-state selection logic (scanning > loading > not configured > error > loaded) with `Scan running…` / `Loading library…` labels.
 - busy-view: TODO changelog entry written by its unit
 - tray-vm: TODO changelog entry written by its unit
 - Linux tray menu now offers Library, Settings, Activity, Start/Stop sync and Quit, and shows a hover tooltip with download and sync status.

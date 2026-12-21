@@ -185,7 +185,11 @@ fn queue_runs_to_the_update_barrier_and_reports_it() {
     let summary = svc.downloads.run_queue(&tx, &CancelToken::new());
     assert_eq!(summary.completed, 2);
     let events = rx.drain();
-    assert!(events.iter().any(|e| matches!(e, AppEvent::Queue(QueueEvent::UpdateBarrierReached))));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, AppEvent::Queue(QueueEvent::UpdateBarrierReached)))
+    );
     assert_eq!(svc.downloads.queue_snapshot().pending, 0);
 }
 
@@ -261,7 +265,10 @@ fn scan_dialog_picker_feeds_the_upload_path() {
     assert!(vm.unmatched_line(0).contains("snes"));
     vm.select_all();
     let picked = vm.selected_candidates();
-    assert_eq!(picked.iter().map(|c| c.game_name.as_str()).collect::<Vec<_>>(), ["Abe", "Zed"]);
+    assert_eq!(
+        picked.iter().map(|c| c.game_name.as_str()).collect::<Vec<_>>(),
+        ["Abe", "Zed"]
+    );
 }
 
 #[test]

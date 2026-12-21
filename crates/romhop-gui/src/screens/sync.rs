@@ -33,9 +33,10 @@ impl SyncIndicator {
         let settings = ui.services.settings.clone();
         crate::run_bg(
             cx,
-            move || settings.load().sync_enabled,
-            |this: &mut Self, enabled, cx| {
-                if enabled {
+            move || settings.load(),
+            |this: &mut Self, s, cx| {
+                this.vm.track_settings(&s);
+                if s.sync_enabled {
                     this.start(cx);
                 }
             },
@@ -85,6 +86,19 @@ impl SyncIndicator {
         cx.notify();
     }
 
+    /// Cancel the running loop and start a new one that re-reads the settings.
+    fn restart(&mut self, cx: &mut Context<Self>) {
+        if let Some(token) = self.cancel.take() {
+            token.cancel();
+        }
+        self.vm.begin_restart();
+        self.start(cx);
+        self.ui.events.activity(
+            ActivityKind::SettingsSaved,
+            "Sync restarted: folder or core-sort settings changed",
+        );
+    }
+
     /// Toggle click: start/stop, then persist `sync_enabled` and broadcast `SettingsSaved`.
     pub fn set_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         if enabled {
@@ -118,6 +132,9 @@ impl SyncIndicator {
             AppEvent::Sync(ev) => {
                 self.vm.apply(ev);
                 cx.notify();
+            }
+            AppEvent::SettingsSaved(s) if s.sync_enabled == self.vm.enabled() && self.vm.settings_need_restart(s) => {
+                self.restart(cx);
             }
             // Settings view saved: reconcile (our own save matches already and is a no-op).
             AppEvent::SettingsSaved(s) if s.sync_enabled != self.vm.enabled() => {

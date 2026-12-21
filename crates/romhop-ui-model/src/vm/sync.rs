@@ -1,6 +1,8 @@
 //! Sync indicator view-model (unit gallery-sync, TASK-072.06). Checklist: Python tests/test_gui_app.py
 //! sync parts, test_gui_tray.py (status colors), main_window `_sync_state_class`.
 use crate::events::{SyncEvent, SyncState};
+use romhop_core::config::Settings;
+use std::path::PathBuf;
 
 /// Coarse class driving indicator color and tray icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +18,30 @@ pub struct SyncVm {
     state: SyncState,
     enabled: bool,
     last_message: Option<String>,
+    /// Settings the running watcher was started with; `None` until first known.
+    watch_cfg: Option<WatchCfg>,
+    /// `Stopped` events still owed by runs cancelled for a restart; swallowed so the new run keeps its state.
+    stale_stops: u32,
+}
+
+/// The settings a watch run depends on: changing any of them needs a restart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WatchCfg {
+    saves_dir: PathBuf,
+    states_dir: PathBuf,
+    sort_saves_by_core: bool,
+    sort_states_by_core: bool,
+}
+
+impl WatchCfg {
+    fn of(s: &Settings) -> Self {
+        Self {
+            saves_dir: s.saves_dir.clone(),
+            states_dir: s.states_dir.clone(),
+            sort_saves_by_core: s.sort_saves_by_core,
+            sort_states_by_core: s.sort_states_by_core,
+        }
+    }
 }
 
 impl SyncVm {
@@ -25,7 +51,31 @@ impl SyncVm {
             state: SyncState::Off,
             enabled,
             last_message: None,
+            watch_cfg: None,
+            stale_stops: 0,
         }
+    }
+    /// Remember the settings the (about to be) started run reads; call with the loaded settings.
+    pub fn track_settings(&mut self, s: &Settings) {
+        self.watch_cfg = Some(WatchCfg::of(s));
+    }
+    /// A `SettingsSaved` arrived: true when sync is running and `saves_dir`, `states_dir` or a
+    /// `sort_*_by_core` flag differ from what the run started with. The new values are remembered
+    /// either way. Nothing to restart while sync is off or the old values are unknown.
+    pub fn settings_need_restart(&mut self, s: &Settings) -> bool {
+        let new = WatchCfg::of(s);
+        let changed = self.watch_cfg.as_ref().is_some_and(|old| *old != new);
+        self.watch_cfg = Some(new);
+        changed && self.enabled && self.state != SyncState::Off
+    }
+    /// Mark that the view cancels the current run and starts a new one: the old run's final
+    /// `Stopped` event is ignored and the vm goes back to `Starting` with its message cleared.
+    pub fn begin_restart(&mut self) {
+        if self.state != SyncState::Off {
+            self.stale_stops += 1;
+        }
+        self.state = SyncState::Starting;
+        self.last_message = None;
     }
     /// Fold one service event in. While disabled, late `State` events from a run that is
     /// winding down are ignored (only `Off`/`Error` stick), so the dot never flips back to green.
@@ -53,6 +103,7 @@ impl SyncVm {
                     candidates.join(", ")
                 ));
             }
+            SyncEvent::Stopped { .. } if self.stale_stops > 0 => self.stale_stops -= 1,
             SyncEvent::Stopped { error: Some(e) } => {
                 self.state = SyncState::Error;
                 self.last_message = Some(e.clone());

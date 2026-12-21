@@ -159,7 +159,10 @@ impl Default for FakeDownloads {
 impl FakeDownloads {
     fn emit_changed(&self, events: &EventSink) {
         let s = self.queue_snapshot();
-        events.emit(AppEvent::Queue(QueueEvent::Changed { pending: s.pending, update_queued: s.update_queued }));
+        events.emit(AppEvent::Queue(QueueEvent::Changed {
+            pending: s.pending,
+            update_queued: s.update_queued,
+        }));
     }
 }
 
@@ -176,14 +179,23 @@ impl DownloadService for FakeDownloads {
     fn run_queue(&self, events: &EventSink, _cancel: &CancelToken) -> DownloadSummary {
         let ids: Vec<i64> = std::mem::take(&mut *lock(&self.queued));
         let barrier = std::mem::take(&mut *lock(&self.barrier));
-        events.emit(AppEvent::Queue(QueueEvent::Changed { pending: 0, update_queued: false }));
+        events.emit(AppEvent::Queue(QueueEvent::Changed {
+            pending: 0,
+            update_queued: false,
+        }));
         if barrier {
             events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached));
         }
-        DownloadSummary { completed: ids.len(), ..DownloadSummary::default() }
+        DownloadSummary {
+            completed: ids.len(),
+            ..DownloadSummary::default()
+        }
     }
     fn queue_snapshot(&self) -> QueueSnapshot {
-        QueueSnapshot { pending: lock(&self.queued).len(), update_queued: *lock(&self.barrier) }
+        QueueSnapshot {
+            pending: lock(&self.queued).len(),
+            update_queued: *lock(&self.barrier),
+        }
     }
     fn clear_queue(&self, events: &EventSink) {
         lock(&self.queued).clear();
