@@ -82,6 +82,9 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- Rust GUI: Remove updates the gallery ribbon and detail panel at once, and reports only the games actually removed.
+- Rust GUI: scan dialog shows upload byte progress; connection lamp logs only real state changes; a queued update that survives a restart re-checks and installs at the barrier; Settings save no longer causes a spurious sync restart.
+- Rust download: a server answering a resume at the wrong offset now discards the stale `.part` instead of repeating the error.
 - **Rust: covers failed with "http: invalid uri character".** RomM cover paths such as `path_cover_small` (`...small.png?ts=2025-06-01 12:34:56.123456`) contain raw spaces and non-ASCII characters, which the HTTP client rejects. Request urls built from server-provided paths are now percent-encoded (existing `%XX` escapes are kept).
 
 - **Rust GUI: tray "Show window" no longer panics.** It ran inside the shell's own update and re-entered it (`cannot update Shell while it is already being updated`); it is now deferred until the update ends.
