@@ -100,6 +100,12 @@ pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Ap
     }
 }
 
+/// Resolve the theme from the saved `theme_mode` and the given system appearance.
+fn apply_theme(appearance: gpui::WindowAppearance, cx: &mut App) {
+    let mode = cx.global::<Ui>().services.settings.load().theme_mode;
+    cx.set_global(theme::Theme::resolve(&mode, appearance));
+}
+
 /// Raise the window, or reopen it after close-to-tray.
 pub fn show_window(cx: &mut App) {
     let (window, shell) = {
@@ -119,7 +125,18 @@ pub fn show_window(cx: &mut App) {
                 app_id: Some("romhop".into()),
                 ..Default::default()
             },
-            |_, _| shell,
+            |window, cx| {
+                // First frame must already use the window's real appearance (the app-level
+                // value is "light" before any window exists), and follow later OS changes.
+                apply_theme(window.appearance(), cx);
+                window
+                    .observe_window_appearance(|window, cx| {
+                        apply_theme(window.appearance(), cx);
+                        cx.refresh_windows();
+                    })
+                    .detach();
+                shell
+            },
         )
         .expect("open window");
     cx.global_mut::<AppState>().window = Some(handle);
