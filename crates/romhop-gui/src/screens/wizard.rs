@@ -5,11 +5,12 @@ use gpui::{
     AnyElement, App, Context, Entity, IntoElement, PathPromptOptions, Render, SharedString, Subscription, Window, div,
     prelude::*,
 };
+use romhop_ui_model::vm::activity::connected_line;
 use romhop_ui_model::vm::wizard::{self, TestState, WizardPage, WizardVm};
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, ServiceResult};
 
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{button, button_disabled, dialog_frame};
+use crate::widgets::{button, button_disabled, checkbox, dialog_frame};
 use crate::{Ui, run_bg, theme};
 
 /// Which path field a Browse/Changed belongs to.
@@ -186,6 +187,7 @@ impl WizardDialog {
             cx,
             move || -> ServiceResult<()> {
                 wizard::persist(&result, services.settings.as_ref())?;
+                events.activity(ActivityKind::SettingsSaved, connected_line(&result.settings.romm_url));
                 events.emit(AppEvent::SettingsSaved(Box::new(result.settings.clone())));
                 events.emit(AppEvent::CloseDialog);
                 if result.scan {
@@ -274,18 +276,22 @@ impl WizardDialog {
                 )
                 .into_any_element(),
             WizardPage::Finish => {
-                let mark = if self.vm.scan() { "[x]" } else { "[ ]" };
-                let label = format!("{mark} Scan local library now to enable save sync for existing games");
+                let on = self.vm.scan();
                 div()
                     .flex()
                     .flex_col()
                     .gap_3()
                     .child(
-                        div().child(button("wiz-scan", label, false, cx).on_click(cx.listener(|this, _, _, cx| {
-                            let on = !this.vm.scan();
-                            this.vm.set_scan(on);
-                            cx.notify();
-                        }))),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(checkbox("wiz-scan", on, cx).on_click(cx.listener(|this, _, _, cx| {
+                                let on = !this.vm.scan();
+                                this.vm.set_scan(on);
+                                cx.notify();
+                            })))
+                            .child(div().child("Scan local library now to enable save sync for existing games")),
                     )
                     .child(div().text_color(t.text_dim).child("Click Finish to save your settings."))
                     .into_any_element()

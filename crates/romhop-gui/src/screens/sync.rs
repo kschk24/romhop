@@ -1,13 +1,14 @@
 //! Screen `sync`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::sync`.
 use gpui::{Context, IntoElement, Render, Rgba, Window, div, prelude::*, px};
+use romhop_ui_model::vm::activity::sync_toggle_line;
 use romhop_ui_model::vm::sync::{StatusClass, SyncVm};
-use romhop_ui_model::{AppEvent, CancelToken, Route};
+use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, Route};
 
 use crate::Ui;
 use crate::theme::{Theme, theme};
 use crate::widgets::button;
 
-/// Bottom-bar status dot + label + on/off toggle. Owns the running `SyncService::run` (background, own `CancelToken`); starts on construction when `sync_enabled`. Toggle saves `sync_enabled` via `services.settings` and emits `SettingsSaved`. Click on label = `Navigate(Settings)`. Handles `Sync(..)`, `SettingsSaved`.
+/// Bottom-bar status dot + label + on/off toggle. Owns the running `SyncService::run` (background, own `CancelToken`); starts on construction when `sync_enabled`. Toggle saves `sync_enabled` via `services.settings` and emits `SettingsSaved`. Toggle text is the status; click on the last message = `Navigate(Settings)`. Handles `Sync(..)`, `SettingsSaved`.
 pub struct SyncIndicator {
     pub ui: Ui,
     vm: SyncVm,
@@ -78,6 +79,7 @@ impl SyncIndicator {
         } else {
             self.stop(cx);
         }
+        self.ui.events.activity(ActivityKind::SettingsSaved, sync_toggle_line(enabled));
         let settings = self.ui.services.settings.clone();
         crate::run_bg(
             cx,
@@ -88,7 +90,7 @@ impl SyncIndicator {
             },
             |this: &mut Self, res, _cx| match res {
                 Ok(s) => this.ui.events.emit(AppEvent::SettingsSaved(Box::new(s))),
-                Err(e) => this.ui.events.activity(romhop_ui_model::ActivityKind::Error, format!("Could not save sync setting: {e}")),
+                Err(e) => this.ui.events.activity(ActivityKind::Error, format!("Could not save sync setting: {e}")),
             },
         );
     }
@@ -122,24 +124,26 @@ impl Render for SyncIndicator {
         let t = theme(cx);
         let enabled = self.vm.enabled();
         let color = class_color(self.vm.class(), &t);
-        let toggle = button("sync-toggle", if enabled { "Sync: on" } else { "Sync: off" }, enabled, cx)
+        // The toggle text is the status ("Sync: off" / "Sync: watching" / ...); the lamp backs it with color.
+        let toggle = button("sync-toggle", self.vm.toggle_label(), enabled, cx)
             .on_click(cx.listener(move |this, _, _, cx| this.set_enabled(!enabled, cx)));
+        let message = self.vm.last_message().map(|m| m.to_string());
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(
+            .child(div().flex_none().w(px(10.)).h(px(10.)).rounded_full().bg(color))
+            .child(toggle)
+            .children(message.map(|m| {
                 div()
                     .id("sync-status")
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .cursor_pointer()
                     .max_w(px(360.))
+                    .text_sm()
+                    .text_color(t.text_dim)
+                    .truncate()
+                    .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, _cx| this.ui.events.emit(AppEvent::Navigate(Route::Settings))))
-                    .child(div().flex_none().w(px(10.)).h(px(10.)).rounded_full().bg(color))
-                    .child(div().text_sm().text_color(t.text_dim).truncate().child(self.vm.label())),
-            )
-            .child(toggle)
+                    .child(m)
+            }))
     }
 }

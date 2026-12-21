@@ -94,6 +94,17 @@ impl SyncVm {
             (SyncState::Pushing, None) => "Sync: pushing".into(),
         }
     }
+    /// Text of the bottom-bar toggle button; it doubles as the status ("Sync: off" / "Sync: watching" /
+    /// "Sync: error" ...). Per-file messages come from [`Self::last_message`].
+    pub fn toggle_label(&self) -> &'static str {
+        match self.state {
+            SyncState::Off => "Sync: off",
+            SyncState::Starting => "Sync: starting",
+            SyncState::Watching => "Sync: watching",
+            SyncState::Pushing => "Sync: pushing",
+            SyncState::Error => "Sync: error",
+        }
+    }
     /// Tray tooltip: always carries the coarse state, e.g. "romhop: watching (Synced foo.srm)".
     pub fn tooltip(&self) -> String {
         let state = match self.state {
@@ -126,4 +137,23 @@ pub fn status_class(state: SyncState) -> StatusClass {
 
 fn file_name(path: &std::path::Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toggle_label_is_the_status() {
+        let mut vm = SyncVm::new(false);
+        assert_eq!(vm.toggle_label(), "Sync: off");
+        vm.set_enabled(true);
+        assert_eq!(vm.toggle_label(), "Sync: starting");
+        vm.apply(&SyncEvent::State(SyncState::Watching));
+        assert_eq!(vm.toggle_label(), "Sync: watching");
+        vm.apply(&SyncEvent::Stopped { error: Some("boom".into()) });
+        assert_eq!(vm.toggle_label(), "Sync: error");
+        vm.set_enabled(false);
+        assert_eq!(vm.toggle_label(), "Sync: off");
+    }
 }
