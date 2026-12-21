@@ -1,14 +1,23 @@
 //! Cover thumbnails (unit covers, TASK-072.02). Never keep full-res decoded images (spike: 210 covers
 //! ≈ 1.1 GB). Decode + downscale to 2x tile (`model::vm::gallery::{TILE_W, COVER_H}`) off-thread,
-//! convert RGBA -> BGRA for `RenderImage`, keep a bounded LRU. Bytes come from
-//! `LibraryService::cover_bytes` (core keeps the on-disk cache). Fixed pool of ~8 threads, bounded
-//! queue, pending requests for tiles that left the view can be cancelled.
+//! convert RGBA -> BGRA for `RenderImage`, keep a byte-budgeted LRU. Bytes come from
+//! `LibraryService::cover_bytes` (core keeps the on-disk cache of the full-size source). On top of that
+//! the downscaled thumbnail is persisted as a small lossless WebP (`ThumbDisk`), so revisiting a platform
+//! after a memory eviction skips the source read, the full decode and the resize. Fixed pool of ~8
+//! threads, bounded queue, pending requests for tiles that left the view can be cancelled.
+//!
+//! Memory budget: one thumbnail is `2*TILE_W x 2*COVER_H` BGRA (~480 KB). The budget is in bytes
+//! (`DEFAULT_MEM_BUDGET`, 384 MiB ~ 800 thumbnails), so one platform's visible + scrolled covers stay
+//! resident while large libraries cannot grow without bound; misses fall back to the cheap disk thumb.
 use std::collections::{HashSet, VecDeque};
+use std::fs;
+use std::io::Cursor;
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 
 use gpui::RenderImage;
-use image::{Frame, imageops::FilterType};
+use image::{Frame, ImageFormat, RgbaImage, imageops::FilterType};
 use romhop_ui_model::LibraryService;
 use romhop_ui_model::Rom;
 use romhop_ui_model::vm::gallery::{COVER_H, TILE_W};
@@ -16,43 +25,143 @@ use romhop_ui_model::vm::gallery::{COVER_H, TILE_W};
 /// Requests beyond this are dropped; the gallery asks again on a later frame.
 const MAX_QUEUE: usize = 256;
 
-/// Decode `bytes` and resize-to-fill `(w, h)` px. `Err` for undecodable bodies (e.g. HTML error pages).
-pub fn thumbnail(bytes: &[u8], w: u32, h: u32) -> anyhow::Result<Arc<RenderImage>> {
+/// Memory budget of the cover cache (see module docs).
+pub const DEFAULT_MEM_BUDGET: usize = 384 * 1024 * 1024;
+
+/// Decode `bytes` and resize-to-fill `(w, h)` px, still RGBA. `Err` for undecodable bodies (e.g. HTML error pages).
+fn resize_rgba(bytes: &[u8], w: u32, h: u32) -> anyhow::Result<RgbaImage> {
     let img = image::load_from_memory(bytes)?;
-    let mut rgba = img.resize_to_fill(w, h, FilterType::Triangle).into_rgba8();
+    Ok(img.resize_to_fill(w, h, FilterType::Triangle).into_rgba8())
+}
+
+/// RGBA -> BGRA `RenderImage` (what GPUI paints).
+fn to_render_image(mut rgba: RgbaImage) -> Arc<RenderImage> {
     for px in rgba.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
-    Ok(Arc::new(RenderImage::new([Frame::new(rgba)])))
+    Arc::new(RenderImage::new([Frame::new(rgba)]))
 }
 
-/// Bounded LRU keyed by rom id. Inserting past `capacity` evicts the least recently used.
+/// Decode `bytes` and resize-to-fill `(w, h)` px. `Err` for undecodable bodies (e.g. HTML error pages).
+pub fn thumbnail(bytes: &[u8], w: u32, h: u32) -> anyhow::Result<Arc<RenderImage>> {
+    Ok(to_render_image(resize_rgba(bytes, w, h)?))
+}
+
+/// Approximate heap size of a decoded thumbnail, the weight the memory cache budgets by.
+fn image_bytes(w: u32, h: u32) -> usize {
+    w as usize * h as usize * 4
+}
+
+/// Weight of a `Loading`/`Missing` placeholder.
+const PLACEHOLDER_BYTES: usize = 64;
+
+/// On-disk thumbnail cache: `<dir>/<rom id>-<hash of source cover url>-<w>x<h>.webp`. A changed cover url
+/// (RomM versions it) or tile size yields a new name, and storing it deletes the stale files of that rom.
+#[derive(Clone, Debug)]
+pub struct ThumbDisk {
+    dir: PathBuf,
+}
+
+impl ThumbDisk {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    /// `$XDG_CACHE_HOME|~/.cache` `/romhop/thumbs` (Windows: `%LOCALAPPDATA%\romhop\thumbs`). `None` without a home.
+    pub fn default_location() -> Option<Self> {
+        let base = if cfg!(windows) {
+            std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        } else {
+            std::env::var_os("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        }?;
+        Some(Self::new(base.join("romhop").join("thumbs")))
+    }
+
+    fn prefix(rom: &Rom) -> String {
+        format!("{}-", rom.id)
+    }
+
+    fn file_name(rom: &Rom, w: u32, h: u32) -> String {
+        // FNV-1a: stable across Rust versions, unlike `DefaultHasher`.
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in rom.url_cover.as_deref().unwrap_or("").bytes() {
+            hash = (hash ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+        }
+        format!("{}{hash:016x}-{w}x{h}.webp", Self::prefix(rom))
+    }
+
+    /// The stored thumbnail, `None` when absent or unreadable (a corrupt file is treated as a miss).
+    pub fn load(&self, rom: &Rom, w: u32, h: u32) -> Option<RgbaImage> {
+        let bytes = fs::read(self.dir.join(Self::file_name(rom, w, h))).ok()?;
+        let img = image::load_from_memory_with_format(&bytes, ImageFormat::WebP)
+            .ok()?
+            .into_rgba8();
+        (img.dimensions() == (w, h)).then_some(img)
+    }
+
+    /// Persist `img` (atomic rename) and delete this rom's older thumbnails. Best effort: errors are ignored,
+    /// the cache is an optimisation.
+    pub fn store(&self, rom: &Rom, w: u32, h: u32, img: &RgbaImage) {
+        let mut out = Cursor::new(Vec::new());
+        if img.write_to(&mut out, ImageFormat::WebP).is_err() || fs::create_dir_all(&self.dir).is_err() {
+            return;
+        }
+        let name = Self::file_name(rom, w, h);
+        let tmp = self.dir.join(format!("{name}.tmp"));
+        if fs::write(&tmp, out.into_inner()).is_err() || fs::rename(&tmp, self.dir.join(&name)).is_err() {
+            let _ = fs::remove_file(&tmp);
+            return;
+        }
+        if let Ok(rd) = fs::read_dir(&self.dir) {
+            let prefix = Self::prefix(rom);
+            for entry in rd.flatten() {
+                let f = entry.file_name();
+                let f = f.to_string_lossy();
+                if f.starts_with(&prefix) && f != name {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+}
+
+/// LRU keyed by rom id, bounded by total weight in bytes. Inserting past `budget` evicts the least recently
+/// used entries; the newest entry always stays, even if it alone exceeds the budget.
 pub struct CoverCache<T> {
-    capacity: usize,
-    /// Least recently used first, most recently used last.
-    entries: Vec<(i64, T)>,
+    budget: usize,
+    used: usize,
+    /// Least recently used first, most recently used last: `(rom id, value, weight)`.
+    entries: Vec<(i64, T, usize)>,
 }
 
 impl<T: Clone> CoverCache<T> {
-    pub fn new(capacity: usize) -> Self {
+    pub fn new(budget_bytes: usize) -> Self {
         Self {
-            capacity,
+            budget: budget_bytes,
+            used: 0,
             entries: Vec::new(),
         }
     }
     /// Marks as most recently used.
     pub fn get(&mut self, rom_id: i64) -> Option<T> {
-        let pos = self.entries.iter().position(|(id, _)| *id == rom_id)?;
+        let pos = self.entries.iter().position(|(id, ..)| *id == rom_id)?;
         let entry = self.entries.remove(pos);
         let value = entry.1.clone();
         self.entries.push(entry);
         Some(value)
     }
-    pub fn insert(&mut self, rom_id: i64, value: T) {
-        self.entries.retain(|(id, _)| *id != rom_id);
-        self.entries.push((rom_id, value));
-        while self.entries.len() > self.capacity {
-            self.entries.remove(0);
+    /// `bytes` = weight of `value` against the budget.
+    pub fn insert(&mut self, rom_id: i64, value: T, bytes: usize) {
+        if let Some(pos) = self.entries.iter().position(|(id, ..)| *id == rom_id) {
+            self.used -= self.entries.remove(pos).2;
+        }
+        self.entries.push((rom_id, value, bytes));
+        self.used += bytes;
+        while self.used > self.budget && self.entries.len() > 1 {
+            self.used -= self.entries.remove(0).2;
         }
     }
     pub fn len(&self) -> usize {
@@ -60,6 +169,10 @@ impl<T: Clone> CoverCache<T> {
     }
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+    /// Total weight currently held.
+    pub fn bytes(&self) -> usize {
+        self.used
     }
 }
 
@@ -90,6 +203,7 @@ struct State {
 struct Shared {
     state: Mutex<State>,
     work: Condvar,
+    disk: Option<ThumbDisk>,
 }
 
 fn lock(shared: &Shared) -> MutexGuard<'_, State> {
@@ -103,19 +217,36 @@ pub struct CoverLoader {
 }
 
 impl CoverLoader {
-    /// `threads` workers, cache of `capacity` thumbnails.
+    /// `threads` workers, memory cache sized for `capacity` thumbnails, disk thumbnails in the default
+    /// cache dir. Use `with_options` for an explicit byte budget or location.
     pub fn new(library: Arc<dyn LibraryService>, threads: usize, capacity: usize) -> Self {
+        let tile = image_bytes(thumb_size().0, thumb_size().1);
+        Self::with_options(
+            library,
+            threads,
+            capacity.saturating_mul(tile),
+            ThumbDisk::default_location(),
+        )
+    }
+    /// `mem_budget` in bytes (see `DEFAULT_MEM_BUDGET`); `disk` = thumbnail store, `None` disables it.
+    pub fn with_options(
+        library: Arc<dyn LibraryService>,
+        threads: usize,
+        mem_budget: usize,
+        disk: Option<ThumbDisk>,
+    ) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 queue: VecDeque::new(),
                 pending: HashSet::new(),
-                cache: CoverCache::new(capacity),
+                cache: CoverCache::new(mem_budget),
                 ready: Vec::new(),
                 first_error: None,
                 error_seen: false,
                 shutdown: false,
             }),
             work: Condvar::new(),
+            disk,
         });
         for _ in 0..threads {
             let shared = Arc::clone(&shared);
@@ -187,7 +318,7 @@ fn worker(shared: &Shared, library: &dyn LibraryService) {
                 st = shared.work.wait(st).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let (cover, error) = load(library, &rom);
+        let (cover, error) = load(library, shared.disk.as_ref(), &rom);
         let mut st = lock(shared);
         if let Some(e) = error
             && !st.error_seen
@@ -199,17 +330,36 @@ fn worker(shared: &Shared, library: &dyn LibraryService) {
             ));
         }
         st.pending.remove(&rom.id);
-        st.cache.insert(rom.id, cover);
+        let weight = match &cover {
+            CoverState::Ready(_) => {
+                let (w, h) = thumb_size();
+                image_bytes(w, h)
+            }
+            _ => PLACEHOLDER_BYTES,
+        };
+        st.cache.insert(rom.id, cover, weight);
         st.ready.push(rom.id);
     }
 }
 
-fn load(library: &dyn LibraryService, rom: &Rom) -> (CoverState, Option<String>) {
-    let w = (TILE_W * 2.0).round() as u32;
-    let h = (COVER_H * 2.0).round() as u32;
+/// Thumbnail pixel size: 2x the gallery tile.
+fn thumb_size() -> (u32, u32) {
+    ((TILE_W * 2.0).round() as u32, (COVER_H * 2.0).round() as u32)
+}
+
+fn load(library: &dyn LibraryService, disk: Option<&ThumbDisk>, rom: &Rom) -> (CoverState, Option<String>) {
+    let (w, h) = thumb_size();
+    if let Some(img) = disk.and_then(|d| d.load(rom, w, h)) {
+        return (CoverState::Ready(to_render_image(img)), None);
+    }
     match library.cover_bytes(rom) {
-        Ok(Some(bytes)) => match thumbnail(&bytes, w, h) {
-            Ok(img) => (CoverState::Ready(img), None),
+        Ok(Some(bytes)) => match resize_rgba(&bytes, w, h) {
+            Ok(img) => {
+                if let Some(d) = disk {
+                    d.store(rom, w, h, &img);
+                }
+                (CoverState::Ready(to_render_image(img)), None)
+            }
             Err(e) => (CoverState::Missing, Some(format!("not a decodable image ({e})"))),
         },
         Ok(None) => (CoverState::Missing, None),

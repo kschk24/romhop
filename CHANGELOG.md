@@ -21,15 +21,15 @@ All notable changes to romhop are documented here. Format loosely follows
 - detail-panel: TODO changelog entry written by its unit
 - lamp-vm: TODO changelog entry written by its unit
 - lamp-view: TODO changelog entry written by its unit
-- esde-core: TODO changelog entry written by its unit
+- esde-core: `romhop_core::esde_cfg::detect_rom_dir` reads the ROMs folder from ES-DE's `es_settings.xml` (empty value -> `~/ROMs`, `%ESPATH%`/`~` expanded, legacy `~/.emulationstation` fallback, `None` without ES-DE).
 - wizard-detect: TODO changelog entry written by its unit
 - busy-vm: TODO changelog entry written by its unit
 - busy-view: TODO changelog entry written by its unit
 - tray-vm: TODO changelog entry written by its unit
 - Linux tray menu now offers Library, Settings, Activity, Start/Stop sync and Quit, and shows a hover tooltip with download and sync status.
-- thumb-cache: TODO changelog entry written by its unit
+- thumb-cache: GUI persists downscaled cover thumbnails as lossless WebP (`~/.cache/romhop/thumbs`, replaced when the cover url changes) and budgets the in-memory cover cache by bytes, so revisiting a platform no longer re-decodes covers.
 - frog: TODO changelog entry written by its unit
-- remove-core: TODO changelog entry written by its unit
+- remove-core: `romhop_core::remove_local::remove_local` deletes a game's ROM files/folder + `.m3u` and its mapping-cache entry, optionally its saves and savestates; failures are collected, never fatal.
 - remove-service: TODO changelog entry written by its unit
 - remove-vm: TODO changelog entry written by its unit
 - remove-dialog: TODO changelog entry written by its unit
