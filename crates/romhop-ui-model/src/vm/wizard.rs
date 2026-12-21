@@ -64,21 +64,6 @@ pub fn should_auto_launch(settings: &Settings, has_token: bool) -> bool {
     settings.romm_url.trim().is_empty() || !has_token
 }
 
-/// `~` / `~/x` -> home dir (Python `Path.expanduser`). Other paths unchanged.
-fn expand_home(p: PathBuf) -> PathBuf {
-    let s = p.to_string_lossy();
-    let home = || std::env::var_os("HOME").map(PathBuf::from);
-    if s == "~" {
-        return home().unwrap_or(p);
-    }
-    if let Some(rest) = s.strip_prefix("~/")
-        && let Some(h) = home()
-    {
-        return h.join(rest);
-    }
-    p
-}
-
 /// Empty or the cwd placeholder `"."` (Python wizard skips it).
 fn is_unset(p: &std::path::Path) -> bool {
     let s = p.to_string_lossy();
@@ -300,7 +285,7 @@ impl WizardVm {
     /// Why Finish must not save (unusable ROMs folder, e.g. not writable), `None` = ok.
     /// The view shows it and keeps the wizard open.
     pub fn finish_problem(&self) -> Option<String> {
-        romhop_core::config::roms_root_problem(&expand_home(self.roms_root.clone()))
+        romhop_core::config::roms_root_problem(&romhop_core::config::expanduser(&self.roms_root))
     }
     /// Only on Finish. Settings = base with url/paths replaced.
     pub fn finish(&self) -> Option<WizardResult> {
@@ -309,12 +294,12 @@ impl WizardVm {
         }
         let mut settings = self.base.clone();
         settings.romm_url = self.url.trim().to_string();
-        settings.roms_root = expand_home(self.roms_root.clone());
+        settings.roms_root = romhop_core::config::expanduser(&self.roms_root);
         if !is_unset(&self.saves_dir) {
-            settings.saves_dir = expand_home(self.saves_dir.clone());
+            settings.saves_dir = romhop_core::config::expanduser(&self.saves_dir);
         }
         if !is_unset(&self.states_dir) {
-            settings.states_dir = expand_home(self.states_dir.clone());
+            settings.states_dir = romhop_core::config::expanduser(&self.states_dir);
         }
         Some(WizardResult {
             settings,
