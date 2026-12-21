@@ -28,9 +28,9 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 /// Pretty-printer that escapes every non-ASCII char as `\uXXXX` (surrogate pairs above the BMP),
 /// matching Python `json.dumps(..., indent=2)` (`ensure_ascii=True`), so files stay readable by Python
 /// whatever its default text encoding is (cp1252 on Windows).
-struct AsciiFormatter(PrettyFormatter<'static>);
+struct AsciiFormatter<F>(F);
 
-impl Formatter for AsciiFormatter {
+impl<F: Formatter> Formatter for AsciiFormatter<F> {
     fn begin_array<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
         self.0.begin_array(w)
     }
@@ -88,20 +88,58 @@ impl Formatter for AsciiFormatter {
     }
 }
 
-/// `json.dumps(value, indent=2)`-compatible text (ASCII only).
-pub(crate) fn to_json_ascii_pretty<T: Serialize>(value: &T) -> Result<String> {
+/// Python's default `json.dumps` layout: one line, `", "` between items and `": "` after keys.
+struct PythonCompactFormatter;
+
+impl Formatter for PythonCompactFormatter {
+    fn begin_array_value<W: ?Sized + io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+    fn begin_object_key<W: ?Sized + io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+    fn begin_object_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
+        w.write_all(b": ")
+    }
+}
+
+fn to_json_with<T: Serialize, F: Formatter>(value: &T, formatter: F) -> Result<String> {
     let mut buf = Vec::new();
-    let mut ser = serde_json::Serializer::with_formatter(
-        &mut buf,
-        AsciiFormatter(PrettyFormatter::with_indent(b"  ")),
-    );
+    let mut ser = serde_json::Serializer::with_formatter(&mut buf, AsciiFormatter(formatter));
     value.serialize(&mut ser)?;
     Ok(String::from_utf8(buf).expect("formatter emits ASCII"))
+}
+
+/// `json.dumps(value, indent=2)`-compatible text (ASCII only).
+pub(crate) fn to_json_ascii_pretty<T: Serialize>(value: &T) -> Result<String> {
+    to_json_with(value, PrettyFormatter::with_indent(b"  "))
+}
+
+/// `json.dumps(value)`-compatible text (ASCII only, Python's default separators, no indent).
+pub(crate) fn to_json_ascii_compact<T: Serialize>(value: &T) -> Result<String> {
+    to_json_with(value, PythonCompactFormatter)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_matches_python_json_dumps_layout() {
+        let v = serde_json::json!({"a": [1, "é"], "b": true});
+        assert_eq!(
+            to_json_ascii_compact(&v).unwrap(),
+            r#"{"a": [1, "\u00e9"], "b": true}"#
+        );
+    }
 
     #[test]
     fn escapes_non_ascii_like_python() {

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::error::{Error, Result};
-use crate::fsutil::{to_json_ascii_pretty, write_atomic};
+use crate::fsutil::{to_json_ascii_compact, write_atomic};
 use crate::romm_client::RommClient;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +99,6 @@ impl UploadSession {
             .unwrap_or_else(|| json!({}))
     }
     fn save(&self, data: &Value) -> Result<()> {
-        write_atomic(&self.path, to_json_ascii_pretty(data)?.as_bytes())
+        write_atomic(&self.path, to_json_ascii_compact(data)?.as_bytes())
     }
 }

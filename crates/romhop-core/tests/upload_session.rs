@@ -50,14 +50,15 @@ fn recover_counts_only_confirmed_cancels() {
 }
 
 #[test]
-fn save_escapes_non_ascii_and_indents() {
+fn save_escapes_non_ascii_like_python_json_dumps() {
     let dir = tempfile::tempdir().unwrap();
     let s = UploadSession::new(&dir.path().join("upload_session.json"));
     s.add_upload("a", 1, "Pokémon 🎮.gb").unwrap();
     let text = std::fs::read_to_string(&s.path).unwrap();
     assert!(text.is_ascii());
     assert!(text.contains(r#""file_name": "Pok\u00e9mon \ud83c\udfae.gb""#));
-    assert!(text.contains("\n  \"in_progress\": true"));
+    assert!(!text.contains('\n'), "compact, one line like json.dumps");
+    assert!(text.contains(r#""in_progress": true"#));
     // Still loadable: a second add keeps the escaped entry.
     s.add_upload("b", 1, "y.gb").unwrap();
     let v: serde_json::Value =
