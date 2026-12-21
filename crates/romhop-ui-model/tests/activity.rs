@@ -4,7 +4,11 @@ use romhop_ui_model::events::{ActivityEvent, ActivityKind};
 use romhop_ui_model::vm::activity::{ActivityVm, MAX_TOASTS, TOAST_TTL, log_line};
 
 fn at(kind: ActivityKind, msg: &str, t: SystemTime) -> ActivityEvent {
-    ActivityEvent { kind, message: msg.to_string(), timestamp: t }
+    ActivityEvent {
+        kind,
+        message: msg.to_string(),
+        timestamp: t,
+    }
 }
 
 fn info(msg: &str, t: SystemTime) -> ActivityEvent {

@@ -77,5 +77,8 @@ fn covers_load_from_absolute_url_cover_and_local_path() {
     // RomM's own copy is preferred over the external url.
     let bytes = svc.library.cover_bytes(&roms[1]).unwrap().unwrap();
     assert_eq!(bytes, b"LOCAL");
-    assert!(!saw_auth.load(Ordering::SeqCst), "RomM token leaked to the third-party host");
+    assert!(
+        !saw_auth.load(Ordering::SeqCst),
+        "RomM token leaked to the third-party host"
+    );
 }

@@ -4,7 +4,11 @@ use romhop_ui_model::services::UpdateInfo;
 use romhop_ui_model::vm::update::{BannerState, UpdateVm, should_check_on_start};
 
 fn info(version: &str) -> UpdateInfo {
-    UpdateInfo { version: version.into(), prerelease: false, notes_url: "https://example.com/n".into() }
+    UpdateInfo {
+        version: version.into(),
+        prerelease: false,
+        notes_url: "https://example.com/n".into(),
+    }
 }
 
 #[test]

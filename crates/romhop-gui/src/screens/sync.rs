@@ -31,12 +31,21 @@ pub fn class_color(class: StatusClass, t: &Theme) -> Rgba {
 impl SyncIndicator {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
         let settings = ui.services.settings.clone();
-        crate::run_bg(cx, move || settings.load().sync_enabled, |this: &mut Self, enabled, cx| {
-            if enabled {
-                this.start(cx);
-            }
-        });
-        Self { ui, vm: SyncVm::new(false), cancel: None, run_id: 0 }
+        crate::run_bg(
+            cx,
+            move || settings.load().sync_enabled,
+            |this: &mut Self, enabled, cx| {
+                if enabled {
+                    this.start(cx);
+                }
+            },
+        );
+        Self {
+            ui,
+            vm: SyncVm::new(false),
+            cancel: None,
+            run_id: 0,
+        }
     }
 
     pub fn vm(&self) -> &SyncVm {
@@ -55,12 +64,16 @@ impl SyncIndicator {
         let events = self.ui.events.clone();
         self.run_id += 1;
         let run_id = self.run_id;
-        crate::run_bg(cx, move || sync.run(&events, &token), move |this: &mut Self, (), _cx| {
-            // Loop returned (cancelled or failed): forget its token unless a newer run replaced it.
-            if this.run_id == run_id {
-                this.cancel = None;
-            }
-        });
+        crate::run_bg(
+            cx,
+            move || sync.run(&events, &token),
+            move |this: &mut Self, (), _cx| {
+                // Loop returned (cancelled or failed): forget its token unless a newer run replaced it.
+                if this.run_id == run_id {
+                    this.cancel = None;
+                }
+            },
+        );
         cx.notify();
     }
 
@@ -79,7 +92,9 @@ impl SyncIndicator {
         } else {
             self.stop(cx);
         }
-        self.ui.events.activity(ActivityKind::SettingsSaved, sync_toggle_line(enabled));
+        self.ui
+            .events
+            .activity(ActivityKind::SettingsSaved, sync_toggle_line(enabled));
         let settings = self.ui.services.settings.clone();
         crate::run_bg(
             cx,
@@ -90,7 +105,10 @@ impl SyncIndicator {
             },
             |this: &mut Self, res, _cx| match res {
                 Ok(s) => this.ui.events.emit(AppEvent::SettingsSaved(Box::new(s))),
-                Err(e) => this.ui.events.activity(ActivityKind::Error, format!("Could not save sync setting: {e}")),
+                Err(e) => this
+                    .ui
+                    .events
+                    .activity(ActivityKind::Error, format!("Could not save sync setting: {e}")),
             },
         );
     }

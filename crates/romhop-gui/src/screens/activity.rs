@@ -125,7 +125,10 @@ pub struct ActivityLogView {
 impl ActivityLogView {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
         let _ = cx;
-        Self { ui, vm: ActivityVm::new() }
+        Self {
+            ui,
+            vm: ActivityVm::new(),
+        }
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {

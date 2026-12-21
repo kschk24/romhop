@@ -27,10 +27,7 @@ pub enum SyncEvent {
     /// `Synced <file_name>` (Python `ActivityKind.SYNC_PUSH`).
     Pushed { file_name: String },
     /// Save collides across systems; carries the candidates for the "Set a core mapping" hint.
-    Ambiguous {
-        path: PathBuf,
-        candidates: Vec<RomEntry>,
-    },
+    Ambiguous { path: PathBuf, candidates: Vec<RomEntry> },
     /// Upload of one file failed; watching continues.
     Failed { path: PathBuf, message: String },
 }

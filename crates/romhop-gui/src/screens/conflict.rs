@@ -4,7 +4,9 @@ use std::sync::mpsc;
 use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*};
 use romhop_ui_model::AppEvent;
 use romhop_ui_model::events::{ActivityKind, EventSink};
-use romhop_ui_model::vm::conflict::{ConflictChoice, ConflictRequest, ConflictVm, PullConflict, ask_blocking, summary_line};
+use romhop_ui_model::vm::conflict::{
+    ConflictChoice, ConflictRequest, ConflictVm, PullConflict, ask_blocking, summary_line,
+};
 
 use crate::Ui;
 use crate::widgets::{button, dialog_frame};
@@ -20,7 +22,11 @@ pub struct ConflictDialog {
 impl ConflictDialog {
     pub fn new(ui: Ui, request: ConflictRequest, cx: &mut Context<Self>) -> Self {
         let _ = cx;
-        Self { ui, vm: ConflictVm::new(request.conflict), reply: Some(request.reply) }
+        Self {
+            ui,
+            vm: ConflictVm::new(request.conflict),
+            reply: Some(request.reply),
+        }
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {

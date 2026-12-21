@@ -21,7 +21,11 @@ pub struct SyncVm {
 impl SyncVm {
     /// `enabled` = `Settings.sync_enabled`; state starts `Off`.
     pub fn new(enabled: bool) -> Self {
-        Self { state: SyncState::Off, enabled, last_message: None }
+        Self {
+            state: SyncState::Off,
+            enabled,
+            last_message: None,
+        }
     }
     /// Fold one service event in. While disabled, late `State` events from a run that is
     /// winding down are ignored (only `Off`/`Error` stick), so the dot never flips back to green.
@@ -136,7 +140,9 @@ pub fn status_class(state: SyncState) -> StatusClass {
 }
 
 fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 #[cfg(test)]
@@ -151,7 +157,9 @@ mod tests {
         assert_eq!(vm.toggle_label(), "Sync: starting");
         vm.apply(&SyncEvent::State(SyncState::Watching));
         assert_eq!(vm.toggle_label(), "Sync: watching");
-        vm.apply(&SyncEvent::Stopped { error: Some("boom".into()) });
+        vm.apply(&SyncEvent::Stopped {
+            error: Some("boom".into()),
+        });
         assert_eq!(vm.toggle_label(), "Sync: error");
         vm.set_enabled(false);
         assert_eq!(vm.toggle_label(), "Sync: off");

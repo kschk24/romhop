@@ -8,11 +8,7 @@ use crate::romm_client::RommClient;
 
 /// Read-only half of a scan: list roms -> `names.update_from_roms` (persisted) -> index local -> match.
 /// Nothing is written to the mapping cache; show the result, then call [`apply_scan`].
-pub fn preview_scan(
-    client: &RommClient,
-    names: &mut PlatformNames,
-    settings: &Settings,
-) -> Result<MatchResult> {
+pub fn preview_scan(client: &RommClient, names: &mut PlatformNames, settings: &Settings) -> Result<MatchResult> {
     let roms = client.list_roms(None)?;
     names.update_from_roms(&roms);
     names.save()?;
@@ -21,19 +17,10 @@ pub fn preview_scan(
 }
 
 /// Write half: one `seed_entry` per match, then `cache.save()`.
-pub fn apply_scan(
-    cache: &mut MappingCache,
-    settings: &Settings,
-    result: &MatchResult,
-) -> Result<()> {
+pub fn apply_scan(cache: &mut MappingCache, settings: &Settings, result: &MatchResult) -> Result<()> {
     for (local, rom) in &result.matched {
         let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
-        cache.add(seed_entry(
-            rom.id,
-            &system,
-            &rom.fs_name_no_ext,
-            &local.file_names,
-        ));
+        cache.add(seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names));
     }
     cache.save()
 }

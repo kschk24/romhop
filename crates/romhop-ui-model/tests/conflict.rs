@@ -4,10 +4,16 @@ use std::time::{Duration, SystemTime};
 use chrono::{DateTime, Local, Utc};
 use romhop_ui_model::events::{self, AppEvent, DialogRequest, EventReceiver};
 use romhop_ui_model::services::PullSummary;
-use romhop_ui_model::vm::conflict::{ConflictChoice, ConflictRequest, ConflictVm, PullConflict, ask_blocking, summary_line};
+use romhop_ui_model::vm::conflict::{
+    ConflictChoice, ConflictRequest, ConflictVm, PullConflict, ask_blocking, summary_line,
+};
 
 fn conflict(remote: Option<&str>, local: SystemTime) -> PullConflict {
-    PullConflict { file_name: "save.srm".into(), local_modified: local, remote_updated: remote.map(String::from) }
+    PullConflict {
+        file_name: "save.srm".into(),
+        local_modified: local,
+        remote_updated: remote.map(String::from),
+    }
 }
 
 fn local_fmt(t: SystemTime) -> String {
@@ -34,14 +40,20 @@ fn both_times_shown_in_local_timezone() {
     assert_eq!(vm.file_name(), "save.srm");
     assert_eq!(vm.local_label(), local_fmt(local));
     let remote_utc = DateTime::parse_from_rfc3339("2027-01-15T08:30:00Z").unwrap();
-    assert_eq!(vm.remote_label(), remote_utc.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string());
+    assert_eq!(
+        vm.remote_label(),
+        remote_utc.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string()
+    );
 }
 
 #[test]
 fn remote_unknown_when_missing_or_unparsable() {
     let local = SystemTime::UNIX_EPOCH;
     assert_eq!(ConflictVm::new(conflict(None, local)).remote_label(), "unknown");
-    assert_eq!(ConflictVm::new(conflict(Some("not a date"), local)).remote_label(), "unknown");
+    assert_eq!(
+        ConflictVm::new(conflict(Some("not a date"), local)).remote_label(),
+        "unknown"
+    );
     assert_eq!(ConflictVm::new(conflict(Some(""), local)).remote_label(), "unknown");
 }
 
@@ -65,8 +77,21 @@ fn dropped_dialog_means_keep_local() {
 
 #[test]
 fn summary_line_lists_missing_and_failed_only_when_set() {
-    let base = PullSummary { written: 2, skipped: 1, kept: 3, failed: 0, missing: 0 };
+    let base = PullSummary {
+        written: 2,
+        skipped: 1,
+        kept: 3,
+        failed: 0,
+        missing: 0,
+    };
     assert_eq!(summary_line(&base), "Written: 2  Skipped: 1  Kept: 3");
-    let both = PullSummary { missing: 4, failed: 5, ..base.clone() };
-    assert_eq!(summary_line(&both), "Written: 2  Skipped: 1  Kept: 3  Missing on RomM: 4  Failed: 5");
+    let both = PullSummary {
+        missing: 4,
+        failed: 5,
+        ..base.clone()
+    };
+    assert_eq!(
+        summary_line(&both),
+        "Written: 2  Skipped: 1  Kept: 3  Missing on RomM: 4  Failed: 5"
+    );
 }

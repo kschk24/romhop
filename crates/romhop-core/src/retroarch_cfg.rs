@@ -81,9 +81,7 @@ pub fn default_cfg_path(env: &Env) -> Option<PathBuf> {
 /// Detection for an explicit platform/env (testable everywhere). Windows needs `install_folder`.
 pub fn detect_for(os: Os, env: &Env, install_folder: Option<&Path>) -> Detected {
     let cfg = match os {
-        Os::Windows => install_folder
-            .map(|f| f.join("retroarch.cfg"))
-            .filter(|c| c.exists()),
+        Os::Windows => install_folder.map(|f| f.join("retroarch.cfg")).filter(|c| c.exists()),
         Os::Linux => default_cfg_path(env),
     };
     cfg.map(|c| parse_cfg(&c, &env.home)).unwrap_or_default()

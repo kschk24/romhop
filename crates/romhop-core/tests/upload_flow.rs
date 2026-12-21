@@ -51,7 +51,11 @@ fn plan_orders_existing_before_missing() {
     let platforms = vec![json!({"id": 7, "slug": "snes", "fs_slug": "snes", "name": "Super Nintendo"})];
     let games = [game("gba", "A"), game("snes", "B")];
     let plan = UploadPlan::new(&games, &platforms, &Overrides::new());
-    let order: Vec<_> = plan.targets.iter().map(|t| (t.game.game_name.as_str(), t.platform_id)).collect();
+    let order: Vec<_> = plan
+        .targets
+        .iter()
+        .map(|t| (t.game.game_name.as_str(), t.platform_id))
+        .collect();
     assert_eq!(order, [("B", Some(7)), ("A", None)]);
     assert_eq!(plan.targets[0].platform_name.as_deref(), Some("Super Nintendo"));
     assert!(plan.unresolvable.is_empty());
@@ -74,7 +78,10 @@ fn missing_platform_is_created_and_failure_drops_only_that_game() {
             PlatformEvent::Failed { slug, .. } => format!("failed {slug}"),
         });
     });
-    let got: Vec<_> = jobs.iter().map(|(g, id, slug)| (g.game_name.as_str(), *id, slug.as_str())).collect();
+    let got: Vec<_> = jobs
+        .iter()
+        .map(|(g, id, slug)| (g.game_name.as_str(), *id, slug.as_str()))
+        .collect();
     assert_eq!(got, [("Have", 7, "snes"), ("New", 9, "gba")]);
     assert_eq!(events, ["created gba 9", "failed nes"]);
     assert_eq!(posts.lock().unwrap().len(), 2, "existing platform needs no POST");

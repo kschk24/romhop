@@ -102,9 +102,7 @@ fn counting_romm() -> (String, Arc<Mutex<Vec<String>>>) {
     let seen = log.clone();
     std::thread::spawn(move || {
         while let Ok(req) = server.recv() {
-            seen.lock()
-                .unwrap()
-                .push(format!("{} {}", req.method(), req.url()));
+            seen.lock().unwrap().push(format!("{} {}", req.method(), req.url()));
             let _ = req.respond(tiny_http::Response::new(
                 tiny_http::StatusCode(200),
                 vec![],
@@ -182,14 +180,7 @@ fn cancel_stops_idle_watch() {
     let stopper = cancel.clone();
     std::thread::scope(|s| {
         s.spawn(move || stopper.cancel());
-        let result = watch_and_push(
-            &[saves],
-            &cache,
-            &client(),
-            &opts(),
-            &cancel,
-            &mut |_| {},
-        );
+        let result = watch_and_push(&[saves], &cache, &client(), &opts(), &cancel, &mut |_| {});
         assert!(result.is_ok());
     });
 }

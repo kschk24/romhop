@@ -25,12 +25,7 @@ pub struct ScanArgs {
 
 /// Port of cli.scan / `_run_scan` plus the upload step: recover the upload session, scan, then upload unmatched games
 /// (flag, or a prompt on a terminal without `--yes`).
-pub fn run(
-    args: ScanArgs,
-    ctx: &Ctx,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> anyhow::Result<i32> {
+pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if !config::roms_root_configured(&settings) {
         writeln!(
@@ -40,10 +35,7 @@ pub fn run(
         return Ok(1);
     }
     let Some(client) = client_for(&settings) else {
-        writeln!(
-            err,
-            "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
-        )?;
+        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
         return Ok(1);
     };
     let info = match recover_session(ctx, &client) {
@@ -51,10 +43,7 @@ pub fn run(
         Err(e) => return report_error(e, err),
     };
     if info.was_dirty {
-        writeln!(
-            out,
-            "Note: previous upload was interrupted — re-run scan to continue."
-        )?;
+        writeln!(out, "Note: previous upload was interrupted — re-run scan to continue.")?;
     }
     let result = match scan(&args, &client, &settings, ctx, out) {
         Ok(result) => result,
@@ -65,34 +54,13 @@ pub fn run(
         return Ok(0);
     }
     if args.upload_unmatched {
-        return upload_unmatched(
-            &result.unmatched,
-            &settings,
-            &client,
-            ctx,
-            args.yes,
-            0,
-            out,
-            err,
-        );
+        return upload_unmatched(&result.unmatched, &settings, &client, ctx, args.yes, 0, out, err);
     }
     // Without the flag, only offer the upload on a terminal; `--yes` never uploads silently.
     if !args.yes && std::io::stdin().is_terminal() {
-        let question = format!(
-            "Upload {} unmatched game(s) to RomM now?",
-            result.unmatched.len()
-        );
+        let question = format!("Upload {} unmatched game(s) to RomM now?", result.unmatched.len());
         if confirm(&question, false, out)? {
-            return upload_unmatched(
-                &result.unmatched,
-                &settings,
-                &client,
-                ctx,
-                    false,
-                0,
-                out,
-                err,
-            );
+            return upload_unmatched(&result.unmatched, &settings, &client, ctx, false, 0, out, err);
         }
     }
     Ok(0)
@@ -147,11 +115,7 @@ fn scan(
         writeln!(out, "Nothing to map.")?;
         return Ok(result);
     }
-    if !confirm(
-        &format!("Write {} mappings?", result.matched.len()),
-        false,
-        out,
-    )? {
+    if !confirm(&format!("Write {} mappings?", result.matched.len()), false, out)? {
         writeln!(out, "Aborted; cache unchanged.")?;
         return Ok(result);
     }
@@ -184,19 +148,13 @@ pub fn write_report(result: &MatchResult, out: &mut dyn Write) -> std::io::Resul
         result.collisions.len()
     )?;
     if !result.unmatched.is_empty() {
-        writeln!(
-            out,
-            "Unmatched (no RomM rom found — rescan in RomM or rename):"
-        )?;
+        writeln!(out, "Unmatched (no RomM rom found — rescan in RomM or rename):")?;
         for game in &result.unmatched {
             writeln!(out, "  {}/{}", game.system, game.game_name)?;
         }
     }
     if !result.collisions.is_empty() {
-        writeln!(
-            out,
-            "Collisions (saves disambiguated by core at sync time):"
-        )?;
+        writeln!(out, "Collisions (saves disambiguated by core at sync time):")?;
         for c in &result.collisions {
             writeln!(out, "  {}: roms {:?}", c.basename, c.rom_ids)?;
         }

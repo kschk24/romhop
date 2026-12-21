@@ -86,10 +86,7 @@ fn failed_event_prints_file_and_message_to_stderr() {
     };
     report_event(&event, &mut out, &mut err);
     assert!(out.is_empty());
-    assert_eq!(
-        String::from_utf8(err).unwrap(),
-        "Failed Game.srm: HTTP 500\n"
-    );
+    assert_eq!(String::from_utf8(err).unwrap(), "Failed Game.srm: HTTP 500\n");
 }
 
 fn offline_client() -> romhop_core::romm_client::RommClient {
@@ -106,21 +103,11 @@ fn cancelled_watch_aborts_with_exit_1() {
     let cancel = romhop_core::CancelToken::new();
     cancel.cancel();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = romhop_cli::cmd_sync::watch_saves_with(
-        &settings,
-        &offline_client(),
-        &ctx,
-        &cancel,
-        &mut out,
-        &mut err,
-    )
-    .unwrap();
+    let code = romhop_cli::cmd_sync::watch_saves_with(&settings, &offline_client(), &ctx, &cancel, &mut out, &mut err)
+        .unwrap();
     assert_eq!(code, 1);
     assert_eq!(String::from_utf8(err).unwrap(), "Aborted!\n");
-    assert!(
-        !ctx.mapping_cache_path.exists(),
-        "no cache write on interrupt"
-    );
+    assert!(!ctx.mapping_cache_path.exists(), "no cache write on interrupt");
 }
 
 /// Python `watch_and_push` logs and returns when no dir exists: banner printed, exit 0, no error.

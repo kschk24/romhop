@@ -4,12 +4,11 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler,
-    Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Global, GlobalElementId,
-    InteractiveElement as _, IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, ParentElement as _, Pixels, Point, Render, ShapedLine,
-    Style, Styled as _, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point,
-    px, relative, size,
+    App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
+    EntityInputHandler, EventEmitter, FocusHandle, Focusable, Global, GlobalElementId, InteractiveElement as _,
+    IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
+    ParentElement as _, Pixels, Point, Render, ShapedLine, Style, Styled as _, TextRun, UTF16Selection, UnderlineStyle,
+    Window, actions, div, fill, point, px, relative, size,
 };
 
 use crate::theme::Theme;
@@ -273,11 +272,7 @@ impl TextBuffer {
     }
 
     fn prev_boundary(&self, i: usize) -> usize {
-        self.text[..i]
-            .char_indices()
-            .last()
-            .map(|(j, _)| j)
-            .unwrap_or(0)
+        self.text[..i].char_indices().last().map(|(j, _)| j).unwrap_or(0)
     }
 
     fn next_boundary(&self, i: usize) -> usize {
@@ -350,24 +345,14 @@ impl TextInput {
     }
 
     /// Selection-only change: repaint + tell the platform (IME candidate window position).
-    fn moved(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        f: impl FnOnce(&mut TextBuffer),
-    ) {
+    fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>, f: impl FnOnce(&mut TextBuffer)) {
         f(&mut self.buffer);
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
 
     /// Text edit from a key/clipboard action: drops any composition, emits `Changed`.
-    fn edited(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        f: impl FnOnce(&mut TextBuffer),
-    ) {
+    fn edited(&mut self, window: &mut Window, cx: &mut Context<Self>, f: impl FnOnce(&mut TextBuffer)) {
         self.marked_range = None;
         self.edit(cx, f);
         window.notify_text_input_changed(&self.focus);
@@ -445,8 +430,7 @@ impl TextInput {
 
     /// Byte offset in `buffer.text` under the mouse.
     fn index_for_mouse(&self, position: Point<Pixels>) -> usize {
-        let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
-        else {
+        let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref()) else {
             return self.buffer.text.len();
         };
         if self.buffer.text.is_empty() || position.y < bounds.top() {
@@ -516,12 +500,7 @@ impl EntityInputHandler for TextInput {
         })
     }
 
-    fn set_selected_text_range(
-        &mut self,
-        range_utf16: Range<usize>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn set_selected_text_range(&mut self, range_utf16: Range<usize>, w: &mut Window, cx: &mut Context<Self>) {
         let r = self.buffer.range_from_utf16(&range_utf16);
         self.moved(w, cx, |b| b.select_between(r.start, r.end));
     }
@@ -531,9 +510,7 @@ impl EntityInputHandler for TextInput {
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        self.marked_range
-            .as_ref()
-            .map(|r| self.buffer.range_to_utf16(r))
+        self.marked_range.as_ref().map(|r| self.buffer.range_to_utf16(r))
     }
 
     fn unmark_text(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -594,12 +571,7 @@ impl EntityInputHandler for TextInput {
         ))
     }
 
-    fn character_index_for_point(
-        &mut self,
-        p: Point<Pixels>,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<usize> {
+    fn character_index_for_point(&mut self, p: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
         let local = self.last_bounds?.localize(&p)?;
         let line = self.last_layout.as_ref()?;
         let i = self
@@ -616,9 +588,7 @@ impl Focusable for TextInput {
 }
 
 fn active_theme(cx: &App) -> Theme {
-    cx.try_global::<Theme>()
-        .copied()
-        .unwrap_or_else(Theme::dark)
+    cx.try_global::<Theme>().copied().unwrap_or_else(Theme::dark)
 }
 
 impl Render for TextInput {
@@ -734,10 +704,7 @@ impl Element for TextElement {
                     b.display_offset(input.masked, m.end),
                 );
                 [
-                    TextRun {
-                        len: ms,
-                        ..run.clone()
-                    },
+                    TextRun { len: ms, ..run.clone() },
                     TextRun {
                         len: me - ms,
                         underline: Some(UnderlineStyle {
@@ -759,9 +726,7 @@ impl Element for TextElement {
             _ => vec![run],
         };
         let font_size = style.font_size.to_pixels(window.rem_size());
-        let line = window
-            .text_system()
-            .shape_line(shown.into(), font_size, &runs, None);
+        let line = window.text_system().shape_line(shown.into(), font_size, &runs, None);
 
         let x = |i: usize| {
             if empty {
@@ -810,11 +775,7 @@ impl Element for TextElement {
         cx: &mut App,
     ) {
         let focus = self.input.read(cx).focus.clone();
-        window.handle_input(
-            &focus,
-            ElementInputHandler::new(bounds, self.input.clone()),
-            cx,
-        );
+        window.handle_input(&focus, ElementInputHandler::new(bounds, self.input.clone()), cx);
         if let Some(sel) = prepaint.selection.take() {
             window.paint_quad(sel);
         }

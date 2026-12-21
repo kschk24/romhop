@@ -65,7 +65,10 @@ impl ConflictVm {
 /// for the answer (`KeepLocal` if the dialog is dropped without one).
 pub fn ask_blocking(events: &EventSink, conflict: &PullConflict) -> ConflictChoice {
     let (reply, answer) = mpsc::channel();
-    let request = ConflictRequest { conflict: conflict.clone(), reply };
+    let request = ConflictRequest {
+        conflict: conflict.clone(),
+        reply,
+    };
     events.emit(AppEvent::OpenDialog(DialogRequest::Conflict(request)));
     answer.recv().unwrap_or(ConflictChoice::KeepLocal)
 }
@@ -73,7 +76,10 @@ pub fn ask_blocking(events: &EventSink, conflict: &PullConflict) -> ConflictChoi
 /// Activity line text for a finished pull, same wording as the Python "Pull complete" box.
 /// `Missing on RomM` and `Failed` appear only when non-zero.
 pub fn summary_line(summary: &PullSummary) -> String {
-    let mut text = format!("Written: {}  Skipped: {}  Kept: {}", summary.written, summary.skipped, summary.kept);
+    let mut text = format!(
+        "Written: {}  Skipped: {}  Kept: {}",
+        summary.written, summary.skipped, summary.kept
+    );
     if summary.missing > 0 {
         text.push_str(&format!("  Missing on RomM: {}", summary.missing));
     }

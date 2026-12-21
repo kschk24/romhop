@@ -27,14 +27,8 @@ fn linux_xdg_overrides_and_blank_falls_back() {
     let mut e = env("/h/u");
     e.xdg_config_home = Some(OsString::from("/x/cfg"));
     e.xdg_data_home = Some(OsString::from("  /x/data  "));
-    assert_eq!(
-        paths::config_dir_for(Os::Linux, &e),
-        PathBuf::from("/x/cfg/romhop")
-    );
-    assert_eq!(
-        paths::data_dir_for(Os::Linux, &e),
-        PathBuf::from("/x/data/romhop")
-    );
+    assert_eq!(paths::config_dir_for(Os::Linux, &e), PathBuf::from("/x/cfg/romhop"));
+    assert_eq!(paths::data_dir_for(Os::Linux, &e), PathBuf::from("/x/data/romhop"));
 
     e.xdg_config_home = Some(OsString::from("   "));
     e.xdg_data_home = Some(OsString::new());
@@ -84,10 +78,7 @@ fn settings_path_is_under_config_dir_and_honours_xdg() {
 #[test]
 fn process_accessors_use_current_platform_names() {
     assert!(paths::config_dir().ends_with("romhop"));
-    assert_eq!(
-        paths::settings_path(),
-        paths::config_dir().join("settings.ini")
-    );
+    assert_eq!(paths::settings_path(), paths::config_dir().join("settings.ini"));
     assert_eq!(
         paths::mapping_cache_path(),
         paths::data_dir().join("mapping_cache.json")
@@ -101,15 +92,9 @@ fn process_accessors_use_current_platform_names() {
 #[test]
 fn cache_dir_follows_xdg_cache_home_then_dot_cache() {
     let mut e = env("/h/u");
-    assert_eq!(
-        paths::cache_dir_for(Os::Linux, &e),
-        PathBuf::from("/h/u/.cache/romhop")
-    );
+    assert_eq!(paths::cache_dir_for(Os::Linux, &e), PathBuf::from("/h/u/.cache/romhop"));
     e.xdg_cache_home = Some(OsString::from("/x/cache"));
-    assert_eq!(
-        paths::cache_dir_for(Os::Linux, &e),
-        PathBuf::from("/x/cache/romhop")
-    );
+    assert_eq!(paths::cache_dir_for(Os::Linux, &e), PathBuf::from("/x/cache/romhop"));
 }
 
 #[test]

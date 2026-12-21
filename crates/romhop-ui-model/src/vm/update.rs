@@ -19,7 +19,10 @@ pub struct UpdateVm {
 
 impl Default for UpdateVm {
     fn default() -> Self {
-        Self { state: BannerState::Hidden, dismissed: None }
+        Self {
+            state: BannerState::Hidden,
+            dismissed: None,
+        }
     }
 }
 
@@ -40,7 +43,9 @@ impl UpdateVm {
                 };
             }
             UpdateEvent::Downloading { percent } => {
-                self.state = BannerState::Downloading { percent: (*percent).min(100) };
+                self.state = BannerState::Downloading {
+                    percent: (*percent).min(100),
+                };
             }
             UpdateEvent::ReadyToRestart => self.state = BannerState::ReadyToRestart,
             UpdateEvent::Failed(msg) => self.state = BannerState::Failed(msg.clone()),

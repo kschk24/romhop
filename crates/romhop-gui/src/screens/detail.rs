@@ -25,7 +25,11 @@ pub struct DetailPanel {
 impl DetailPanel {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
         let _ = cx;
-        Self { ui, vm: DetailVm::new(), downloaded: BTreeSet::new() }
+        Self {
+            ui,
+            vm: DetailVm::new(),
+            downloaded: BTreeSet::new(),
+        }
     }
 
     /// A game is focused: the panel takes `PANEL_W` and draws. Otherwise it takes no space.
@@ -89,11 +93,17 @@ impl DetailPanel {
             DetailAction::OpenFolder => {
                 let dir: Option<PathBuf> = self.vm.detail().and_then(|d| d.local_dir.clone());
                 match dir {
-                    None => self.ui.events.activity(ActivityKind::Error, "No local folder known for this game"),
+                    None => self
+                        .ui
+                        .events
+                        .activity(ActivityKind::Error, "No local folder known for this game"),
                     // `is_dir` stats the disk: do it off the UI thread with the open call.
                     Some(dir) => self.platform_call(cx, move |p| {
                         if !dir.is_dir() {
-                            return Err(PlatformError::Other(format!("Folder does not exist: {}", dir.display())));
+                            return Err(PlatformError::Other(format!(
+                                "Folder does not exist: {}",
+                                dir.display()
+                            )));
                         }
                         p.open_folder(&dir)
                     }),
@@ -152,12 +162,10 @@ impl Render for DetailPanel {
             .bg(t.panel)
             .text_color(t.text);
 
-        let close = button("detail-close", "Close", false, cx).on_click(cx.listener(
-            |this, _: &ClickEvent, _, cx| {
-                this.vm.clear();
-                cx.notify();
-            },
-        ));
+        let close = button("detail-close", "Close", false, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.vm.clear();
+            cx.notify();
+        }));
         panel = panel.child(div().flex().justify_end().child(close));
         panel = panel.child(div().text_lg().child(self.vm.title()));
 

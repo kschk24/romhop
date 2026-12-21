@@ -59,21 +59,13 @@ pub(crate) fn recover_session(ctx: &Ctx, client: &RommClient) -> romhop_core::Re
     UploadSession::beside(&ctx.mapping_cache_path).recover(client)
 }
 
-pub fn run(
-    args: UploadArgs,
-    ctx: &Ctx,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> anyhow::Result<i32> {
+pub fn run(args: UploadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if let Some(code) = check_roms_root(&settings, err)? {
         return Ok(code);
     }
     let Some(client) = client_for(&settings) else {
-        writeln!(
-            err,
-            "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
-        )?;
+        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
         return Ok(1);
     };
     upload_with_client(args, &settings, &client, ctx, out, err)
@@ -136,9 +128,7 @@ pub fn upload_with_prompts(
         writeln!(out, "No unmatched local games found.")?;
         return Ok(0);
     }
-    upload_unmatched_with(
-        &unmatched, settings, client, ctx, args.yes, 1, true, prompts, out, err,
-    )
+    upload_unmatched_with(&unmatched, settings, client, ctx, args.yes, 1, true, prompts, out, err)
 }
 
 /// Upload step shared by `upload` and `scan --upload-unmatched`: discover RomM platforms, offer to create missing ones,
@@ -211,13 +201,7 @@ fn upload_unmatched_with(
                 t.game.system, t.game.game_name, t.slug
             )?;
         }
-        if yes
-            || confirm(
-                "Create missing platforms and include those games?",
-                false,
-                out,
-            )?
-        {
+        if yes || confirm("Create missing platforms and include those games?", false, out)? {
             let mut on_platform = |event: PlatformEvent<'_>| {
                 let _ = match event {
                     PlatformEvent::Created { slug, id } => {
@@ -330,9 +314,7 @@ fn pick_on_terminal(candidates: &[Candidate], grouped: bool) -> anyhow::Result<O
         .with_page_size(15);
     match prompt.raw_prompt() {
         Ok(chosen) => Ok(Some(chosen.into_iter().map(|o| order[o.index]).collect())),
-        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
-            Ok(Some(Vec::new()))
-        }
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => Ok(Some(Vec::new())),
         Err(e) => Err(e.into()),
     }
 }

@@ -16,18 +16,10 @@ use crate::{Ctx, http_error};
 pub struct SyncArgs {}
 
 /// Port of cli.sync: needs login (`Not logged in...` exit 1), then watches until interrupted.
-pub fn run(
-    _args: SyncArgs,
-    ctx: &Ctx,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> anyhow::Result<i32> {
+pub fn run(_args: SyncArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     let Some(client) = client_for(&settings) else {
-        writeln!(
-            err,
-            "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
-        )?;
+        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
         return Ok(1);
     };
     watch_saves(&settings, &client, ctx, out, err)
@@ -89,11 +81,7 @@ pub fn watch_saves_with(
         }
         Ok(()) => Ok(0),
         Err(e) => {
-            writeln!(
-                err,
-                "{}",
-                http_error::describe(&e).unwrap_or_else(|| e.to_string())
-            )?;
+            writeln!(err, "{}", http_error::describe(&e).unwrap_or_else(|| e.to_string()))?;
             Ok(1)
         }
     }

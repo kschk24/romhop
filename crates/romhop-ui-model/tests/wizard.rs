@@ -45,7 +45,10 @@ fn prefills_from_settings_and_skips_cwd_placeholder() {
     s.roms_root = ".".into();
     s.saves_dir = PathBuf::new();
     s.states_dir = PathBuf::new();
-    let detected = RetroarchDetect { saves_dir: "/ra/saves".into(), states_dir: "/ra/states".into() };
+    let detected = RetroarchDetect {
+        saves_dir: "/ra/saves".into(),
+        states_dir: "/ra/states".into(),
+    };
     let mut vm = WizardVm::new(s, Some(detected.clone()));
     assert_eq!(vm.roms_root(), &PathBuf::new());
     assert_eq!(vm.saves_dir(), &PathBuf::from("/ra/saves"));

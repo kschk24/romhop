@@ -12,7 +12,11 @@ fn main() {
         return;
     }
     let (events, rx) = romhop_ui_model::channel();
-    let ui = Ui { services: Fakes::new().services(), events, platform: std::sync::Arc::new(NullPlatform) };
+    let ui = Ui {
+        services: Fakes::new().services(),
+        events,
+        platform: std::sync::Arc::new(NullPlatform),
+    };
     gpui_platform::application().run(move |cx: &mut gpui::App| {
         romhop_gui::start(ui, rx, None, cx);
         cx.spawn(async move |cx| {

@@ -79,7 +79,11 @@ impl GalleryVm {
     }
     /// Tiles passing the filter, in library order.
     pub fn visible(&self) -> Vec<Tile> {
-        self.roms.iter().filter(|r| self.passes(r)).map(|r| self.tile(r)).collect()
+        self.roms
+            .iter()
+            .filter(|r| self.passes(r))
+            .map(|r| self.tile(r))
+            .collect()
     }
     /// Number of tiles passing the filter (cheap; no clones).
     pub fn visible_count(&self) -> usize {
@@ -118,7 +122,11 @@ impl GalleryVm {
     }
     /// Selected roms across all platforms (not only visible ones), library order.
     pub fn selected_roms(&self) -> Vec<Rom> {
-        self.roms.iter().filter(|r| self.selected.contains(&r.id)).cloned().collect()
+        self.roms
+            .iter()
+            .filter(|r| self.selected.contains(&r.id))
+            .cloned()
+            .collect()
     }
     pub fn selection_count(&self) -> usize {
         self.selected.len()
@@ -170,7 +178,11 @@ pub fn columns_for_width(width: f32) -> usize {
 /// Columns for a gallery in a window `window_w` px wide. While the detail panel is shown it takes
 /// `PANEL_W` off the right, so the grid must fit in what is left.
 pub fn gallery_columns(window_w: f32, panel_open: bool) -> usize {
-    columns_for_width(if panel_open { window_w - super::detail::PANEL_W } else { window_w })
+    columns_for_width(if panel_open {
+        window_w - super::detail::PANEL_W
+    } else {
+        window_w
+    })
 }
 
 /// Rows needed for `count` tiles at `cols` columns.
@@ -188,11 +200,7 @@ pub enum LoadFailure {
 }
 
 /// Decide empty state vs error. `should_auto_launch` is the shell's "connection incomplete" rule.
-pub fn classify_load_failure(
-    settings: &romhop_core::config::Settings,
-    has_token: bool,
-    error: &str,
-) -> LoadFailure {
+pub fn classify_load_failure(settings: &romhop_core::config::Settings, has_token: bool, error: &str) -> LoadFailure {
     if super::wizard::should_auto_launch(settings, has_token) {
         LoadFailure::NotConfigured
     } else {
@@ -208,18 +216,12 @@ mod load_failure_tests {
     #[test]
     fn missing_url_or_token_is_not_configured() {
         let empty = default_settings();
-        assert_eq!(
-            classify_load_failure(&empty, true, "boom"),
-            LoadFailure::NotConfigured
-        );
+        assert_eq!(classify_load_failure(&empty, true, "boom"), LoadFailure::NotConfigured);
         let url = Settings {
             romm_url: "http://x".into(),
             ..default_settings()
         };
-        assert_eq!(
-            classify_load_failure(&url, false, "boom"),
-            LoadFailure::NotConfigured
-        );
+        assert_eq!(classify_load_failure(&url, false, "boom"), LoadFailure::NotConfigured);
     }
 
     #[test]

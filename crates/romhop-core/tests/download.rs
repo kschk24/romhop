@@ -23,8 +23,7 @@ fn serve(payload: Vec<u8>) -> String {
 fn zip_bytes(members: &[(&str, &str)]) -> Vec<u8> {
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, content) in members {
-        w.start_file(*name, zip::write::SimpleFileOptions::default())
-            .unwrap();
+        w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
         w.write_all(content.as_bytes()).unwrap();
     }
     w.finish().unwrap().into_inner()
@@ -88,15 +87,7 @@ fn single_file_flat_cached_and_progress() {
     let r = rom(7, "genesis", "Sonic (USA).md", "Sonic (USA)", false);
     let mut seen = Vec::new();
     let mut cb = |d: u64, t: Option<u64>| seen.push((d, t));
-    let written = run(
-        &r,
-        b"MDDATA".to_vec(),
-        dir.path(),
-        &mut cache,
-        None,
-        Some(&mut cb),
-    )
-    .unwrap();
+    let written = run(&r, b"MDDATA".to_vec(), dir.path(), &mut cache, None, Some(&mut cb)).unwrap();
     assert_eq!(written, dir.path().join("genesis").join("Sonic (USA).md"));
     assert_eq!(std::fs::read(&written).unwrap(), b"MDDATA");
     assert!(!dir.path().join("genesis/Sonic (USA)").exists());
@@ -104,13 +95,7 @@ fn single_file_flat_cached_and_progress() {
     assert!(no_part_files(dir.path()));
     assert_eq!(seen.last(), Some(&(6, Some(6))));
     let reloaded = MappingCache::load(&dir.path().join("c.json")).unwrap();
-    assert_eq!(
-        reloaded
-            .find_by_basename("Sonic (USA)", None)
-            .unwrap()
-            .rom_id,
-        7
-    );
+    assert_eq!(reloaded.find_by_basename("Sonic (USA)", None).unwrap().rom_id, 7);
 }
 
 #[test]
@@ -118,18 +103,9 @@ fn zip_rom_stays_flat() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let payload = zip_bytes(&[("Sonic Advance (USA).gba", "ROM")]);
-    let r = rom(
-        8,
-        "gba",
-        "Sonic Advance (USA).zip",
-        "Sonic Advance (USA)",
-        false,
-    );
+    let r = rom(8, "gba", "Sonic Advance (USA).zip", "Sonic Advance (USA)", false);
     let written = run(&r, payload.clone(), dir.path(), &mut cache, None, None).unwrap();
-    assert_eq!(
-        written,
-        dir.path().join("gba").join("Sonic Advance (USA).zip")
-    );
+    assert_eq!(written, dir.path().join("gba").join("Sonic Advance (USA).zip"));
     assert_eq!(std::fs::read(&written).unwrap(), payload);
 }
 
@@ -192,15 +168,7 @@ fn unusable_roms_root_rejected() {
     std::fs::write(&file, "x").unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let r = rom(1, "gba", "A.gba", "A", false);
-    let err = run(
-        &r,
-        b"D".to_vec(),
-        &file.join("games"),
-        &mut cache,
-        None,
-        None,
-    )
-    .unwrap_err();
+    let err = run(&r, b"D".to_vec(), &file.join("games"), &mut cache, None, None).unwrap_err();
     assert!(matches!(err, Error::Config(_)));
 }
 
@@ -211,9 +179,7 @@ fn friendly_errors() {
         body: String::new(),
     };
     let m = friendly_download_error("Animal Crossing", 1542, &http(404));
-    assert!(
-        m.contains("Animal Crossing") && m.contains("1542") && m.to_lowercase().contains("rescan")
-    );
+    assert!(m.contains("Animal Crossing") && m.contains("1542") && m.to_lowercase().contains("rescan"));
     assert!(
         friendly_download_error("X", 1, &http(403))
             .to_lowercase()
@@ -279,9 +245,7 @@ fn friendly_errors_include_reason_phrase() {
         body: String::new(),
     };
     assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
-    assert!(
-        friendly_download_error("X", 1, &http(500)).contains("HTTP 500 Internal Server Error.")
-    );
+    assert!(friendly_download_error("X", 1, &http(500)).contains("HTTP 500 Internal Server Error."));
     assert!(friendly_download_error("X", 1, &http(403)).contains("(403 Forbidden)"));
 }
 
@@ -293,8 +257,7 @@ fn rate_limit_is_re_read_during_download() {
     };
     let calls = Arc::new(AtomicU64::new(0));
     let c = calls.clone();
-    let source: romhop_core::download::RateLimitSource =
-        Arc::new(move || c.fetch_add(1, Ordering::SeqCst) * 0);
+    let source: romhop_core::download::RateLimitSource = Arc::new(move || c.fetch_add(1, Ordering::SeqCst) * 0);
     let dir = tempfile::tempdir().unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let r = rom(1, "gba", "A.gba", "A", false);
@@ -315,8 +278,5 @@ fn rate_limit_is_re_read_during_download() {
         },
     )
     .unwrap();
-    assert!(
-        calls.load(Ordering::SeqCst) >= 3,
-        "limit consulted once per chunk"
-    );
+    assert!(calls.load(Ordering::SeqCst) >= 3, "limit consulted once per chunk");
 }

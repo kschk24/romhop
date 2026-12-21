@@ -22,12 +22,7 @@ pub struct DownloadArgs {
 
 /// Port of cli.download: roms_root checks (exit 1), login check (`Not logged in...` exit 1), resolve each term via
 /// `list_roms(Some(term))` (exact > substring, dedupe by id), then `download_rom` each with progress to `out`.
-pub fn run(
-    args: DownloadArgs,
-    ctx: &Ctx,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> anyhow::Result<i32> {
+pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if let Some(code) = check_roms_root(&settings, err)? {
         return Ok(code);
@@ -35,10 +30,7 @@ pub fn run(
     let token = match token::get_token() {
         Some(t) if !settings.romm_url.is_empty() => t,
         _ => {
-            writeln!(
-                err,
-                "Not logged in. Run: romhop login --url <url> --token <rmm_...>"
-            )?;
+            writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
             return Ok(1);
         }
     };
@@ -120,11 +112,9 @@ pub fn download_names(
                 let total = total.map_or_else(|| "?".to_string(), |t| t.to_string());
                 write!(out, "\r{}: {done} / {total} bytes", rom.name)
             }
-            BatchEvent::AlreadyLocal { rom, .. } => writeln!(
-                out,
-                "Already local: {} — mapped for save sync (no download).",
-                rom.name
-            ),
+            BatchEvent::AlreadyLocal { rom, .. } => {
+                writeln!(out, "Already local: {} — mapped for save sync (no download).", rom.name)
+            }
             BatchEvent::ItemFinished { rom, path } => {
                 writeln!(out, "\rDownloaded {} -> {}", rom.name, path.display())
             }
@@ -193,10 +183,7 @@ fn download_error_message(rom_name: &str, e: &Error) -> String {
         Error::Http { status: 404, .. } => {
             format!("Failed {rom_name}: RomM has no downloadable files — try a rescan in RomM.")
         }
-        Error::Http { status, .. } => format!(
-            "Failed {rom_name}: HTTP {}.",
-            Error::http_status_line(*status)
-        ),
+        Error::Http { status, .. } => format!("Failed {rom_name}: HTTP {}.", Error::http_status_line(*status)),
         other => format!("Failed {rom_name}: {other}"),
     }
 }

@@ -1,5 +1,7 @@
 //! Screen `upload`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::upload`.
-use gpui::{ClickEvent, Context, ModifiersChangedEvent, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*, px};
+use gpui::{
+    ClickEvent, Context, IntoElement, ModifiersChangedEvent, ParentElement, Render, Styled, Window, div, prelude::*, px,
+};
 use romhop_ui_model::vm::upload::UploadVm;
 use romhop_ui_model::{ActivityKind, AppEvent, CancelToken};
 
@@ -114,14 +116,12 @@ impl Render for UploadDialog {
         );
         for (i, (slug, name)) in self.vm.platforms().into_iter().enumerate() {
             let active = self.vm.platform() == Some(slug.as_str());
-            filter = filter.child(
-                button(format!("upl-plat-{i}"), name, active, cx).on_click(cx.listener(
-                    move |this: &mut Self, _: &ClickEvent, _window, cx| {
-                        this.vm.set_platform(Some(slug.clone()));
-                        cx.notify();
-                    },
-                )),
-            );
+            filter = filter.child(button(format!("upl-plat-{i}"), name, active, cx).on_click(cx.listener(
+                move |this: &mut Self, _: &ClickEvent, _window, cx| {
+                    this.vm.set_platform(Some(slug.clone()));
+                    cx.notify();
+                },
+            )));
         }
         body = body.child(filter);
 
@@ -144,7 +144,13 @@ impl Render for UploadDialog {
         body = body.child(actions);
 
         // Checkbox list of visible rows. Already-uploaded rows are shown dimmed and cannot be checked.
-        let mut list = div().id("upl-list").flex().flex_col().gap_1().max_h(px(360.)).overflow_y_scroll();
+        let mut list = div()
+            .id("upl-list")
+            .flex()
+            .flex_col()
+            .gap_1()
+            .max_h(px(360.))
+            .overflow_y_scroll();
         for i in self.vm.visible() {
             let c = self.vm.candidate(i);
             let suffix = if c.already_uploaded { "  (already in RomM)" } else { "" };
@@ -203,7 +209,8 @@ impl Render for UploadDialog {
                 .into_any_element(),
         );
 
-        dialog_frame("Upload local games to RomM", body.into_any_element(), footer, cx)
-            .on_modifiers_changed(cx.listener(|this: &mut Self, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)))
+        dialog_frame("Upload local games to RomM", body.into_any_element(), footer, cx).on_modifiers_changed(
+            cx.listener(|this: &mut Self, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)),
+        )
     }
 }

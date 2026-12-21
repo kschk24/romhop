@@ -42,7 +42,11 @@ pub fn human_size(num_bytes: u64) -> String {
     let mut value = num_bytes as f64;
     for (i, unit) in UNITS.iter().enumerate() {
         if value < 1024.0 || i == UNITS.len() - 1 {
-            return if i == 0 { format!("{value:.0} {unit}") } else { format!("{value:.1} {unit}") };
+            return if i == 0 {
+                format!("{value:.0} {unit}")
+            } else {
+                format!("{value:.1} {unit}")
+            };
         }
         value /= 1024.0;
     }
@@ -51,6 +55,10 @@ pub fn human_size(num_bytes: u64) -> String {
 
 /// Transfer speed: `human_size(bytes_per_sec) + "/s"`, e.g. `"1.2 MB/s"`. Negative/NaN -> `"0 B/s"`.
 pub fn human_speed(bytes_per_sec: f64) -> String {
-    let b = if bytes_per_sec.is_finite() && bytes_per_sec > 0.0 { bytes_per_sec as u64 } else { 0 };
+    let b = if bytes_per_sec.is_finite() && bytes_per_sec > 0.0 {
+        bytes_per_sec as u64
+    } else {
+        0
+    };
     format!("{}/s", human_size(b))
 }

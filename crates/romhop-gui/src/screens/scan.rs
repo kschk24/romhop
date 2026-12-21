@@ -15,7 +15,10 @@ pub struct ScanDialog {
 impl ScanDialog {
     pub fn new(ui: Ui, summary: romhop_ui_model::ScanSummary, cx: &mut Context<Self>) -> Self {
         let _ = cx;
-        Self { ui, vm: ScanVm::new(summary) }
+        Self {
+            ui,
+            vm: ScanVm::new(summary),
+        }
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {

@@ -15,20 +15,17 @@ fn fake_sio(reply: Option<&'static str>) -> (String, std::thread::JoinHandle<(St
     let h = std::thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut auth = String::new();
-        let mut ws = tungstenite::accept_hdr(
-            stream,
-            |req: &tungstenite::handshake::server::Request, resp| {
-                assert!(req.uri().to_string().starts_with("/ws/socket.io/"));
-                auth = req
-                    .headers()
-                    .get("Authorization")
-                    .unwrap()
-                    .to_str()
-                    .unwrap()
-                    .to_string();
-                Ok(resp)
-            },
-        )
+        let mut ws = tungstenite::accept_hdr(stream, |req: &tungstenite::handshake::server::Request, resp| {
+            assert!(req.uri().to_string().starts_with("/ws/socket.io/"));
+            auth = req
+                .headers()
+                .get("Authorization")
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_string();
+            Ok(resp)
+        })
         .unwrap();
         ws.send(Message::text(
             r#"0{"sid":"x","pingInterval":25000,"pingTimeout":20000}"#,
@@ -123,9 +120,5 @@ fn find_roms_by_fs_names_filters_platform_and_name() {
     let names = BTreeSet::from(["Sonic.md".to_string()]);
     let roms = c.find_roms_by_fs_names("genesis", &names, None).unwrap();
     assert_eq!(roms.iter().map(|r| r.id).collect::<Vec<_>>(), vec![1]);
-    assert!(
-        c.find_roms_by_fs_names("n64", &names, None)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(c.find_roms_by_fs_names("n64", &names, None).unwrap().is_empty());
 }

@@ -20,7 +20,11 @@ impl PullService for RealPull {
     ) -> ServiceResult<PullSummary> {
         let (settings, client) = self.0.connect()?;
         let cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(svc_err)?;
-        let entries: Vec<_> = cache.entries().into_iter().filter(|e| rom_ids.contains(&e.rom_id)).collect();
+        let entries: Vec<_> = cache
+            .entries()
+            .into_iter()
+            .filter(|e| rom_ids.contains(&e.rom_id))
+            .collect();
         if entries.is_empty() {
             return Err(ServiceError(
                 "This game is not in the local library cache yet. Download it or run Scan first.".into(),
@@ -42,7 +46,13 @@ impl PullService for RealPull {
             })),
         };
         let s = pull_games(&client, &entries, &settings, &mut opts).map_err(svc_err)?;
-        Ok(PullSummary { written: s.written, skipped: s.skipped, kept: s.kept, failed: s.failed, missing: s.missing })
+        Ok(PullSummary {
+            written: s.written,
+            skipped: s.skipped,
+            kept: s.kept,
+            failed: s.failed,
+            missing: s.missing,
+        })
     }
 }
 
@@ -79,4 +89,3 @@ impl UpdateService for RealUpdate {
         Err(ServiceError("updater not implemented yet".into()))
     }
 }
-

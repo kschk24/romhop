@@ -88,10 +88,7 @@ fn ping_hits_roms_with_limit_one_and_bearer_token() {
 fn ping_http_error_is_err() {
     let f = fake(|_| (401, r#"{"detail":"bad token"}"#.into()));
     let err = client(&f).ping().unwrap_err();
-    assert!(
-        matches!(err, Error::Http { status: 401, .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, Error::Http { status: 401, .. }), "got {err:?}");
 }
 
 #[test]
@@ -107,7 +104,9 @@ fn empty_token_sends_no_auth_and_trailing_slash_is_trimmed() {
 #[test]
 fn list_roms_parses_all_fields() {
     let f = fake(|_| {
-        (200, r#"{"items":[{
+        (
+            200,
+            r#"{"items":[{
             "id":18,"name":"Metal Gear Solid (USA)","platform_slug":"psx",
             "platform_name":"Sony PlayStation",
             "fs_name":"Metal Gear Solid (USA).cue","fs_name_no_ext":"Metal Gear Solid (USA)",
@@ -116,7 +115,9 @@ fn list_roms_parses_all_fields() {
             "url_cover":"/assets/covers/18.png",
             "regions":["USA"],"languages":["en"],"tags":["Official"],
             "revision":"1","merged_screenshots":["/s/18.png"]
-        }],"total":1,"limit":100,"offset":0}"#.into())
+        }],"total":1,"limit":100,"offset":0}"#
+                .into(),
+        )
     });
     let roms = client(&f).list_roms(None).unwrap();
     assert_eq!(
@@ -174,10 +175,7 @@ fn list_roms_pages_until_total_reached() {
                 })
             })
             .collect();
-        (
-            200,
-            serde_json::json!({"items": items, "total": 250}).to_string(),
-        )
+        (200, serde_json::json!({"items": items, "total": 250}).to_string())
     });
     let roms = client(&f).list_roms(None).unwrap();
     let ids: Vec<i64> = roms.iter().map(|r| r.id).collect();
@@ -186,10 +184,7 @@ fn list_roms_pages_until_total_reached() {
     let seen = f.seen.lock().unwrap();
     let offsets: Vec<u64> = seen.iter().map(offset_of).collect();
     assert_eq!(offsets, vec![0, 100, 200]);
-    assert!(
-        seen.iter()
-            .all(|s| s.param("limit").as_deref() == Some("100"))
-    );
+    assert!(seen.iter().all(|s| s.param("limit").as_deref() == Some("100")));
 }
 
 #[test]
@@ -203,7 +198,11 @@ fn list_roms_stops_on_empty_page_even_if_total_is_higher() {
 #[test]
 fn list_roms_accepts_bare_list_as_single_page() {
     let f = fake(|_| {
-        (200, r#"[{"id":3,"name":"Sonic","platform_slug":"genesis","fs_name":"Sonic.md","fs_name_no_ext":"Sonic"}]"#.into())
+        (
+            200,
+            r#"[{"id":3,"name":"Sonic","platform_slug":"genesis","fs_name":"Sonic.md","fs_name_no_ext":"Sonic"}]"#
+                .into(),
+        )
     });
     let roms = client(&f).list_roms(None).unwrap();
     assert_eq!(roms.len(), 1);
@@ -226,10 +225,7 @@ fn list_roms_sends_search_term_only_when_given() {
 fn list_roms_http_error_is_err() {
     let f = fake(|_| (500, String::new()));
     let err = client(&f).list_roms(None).unwrap_err();
-    assert!(
-        matches!(err, Error::Http { status: 500, .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, Error::Http { status: 500, .. }), "got {err:?}");
 }
 
 #[test]
@@ -247,8 +243,5 @@ fn list_platforms_returns_array_with_bearer() {
 fn list_platforms_403_is_http_error() {
     let f = fake(|_| (403, r#"{"detail":"Forbidden"}"#.into()));
     let err = client(&f).list_platforms().unwrap_err();
-    assert!(
-        matches!(err, Error::Http { status: 403, .. }),
-        "got {err:?}"
-    );
+    assert!(matches!(err, Error::Http { status: 403, .. }), "got {err:?}");
 }

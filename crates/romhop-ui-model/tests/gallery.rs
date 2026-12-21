@@ -3,7 +3,12 @@ use romhop_ui_model::Rom;
 use romhop_ui_model::vm::gallery::{GalleryFilter, GalleryVm, PAD, TILE_W, columns_for_width, rows_for};
 
 fn rom(id: i64, name: &str, slug: &str) -> Rom {
-    Rom { id, name: name.into(), platform_slug: slug.into(), ..Default::default() }
+    Rom {
+        id,
+        name: name.into(),
+        platform_slug: slug.into(),
+        ..Default::default()
+    }
 }
 
 fn names(vm: &GalleryVm) -> Vec<String> {
@@ -17,7 +22,13 @@ fn selected(vm: &GalleryVm) -> Vec<String> {
 /// A..=last on one platform, ids 1.., all visible.
 fn letters(last: char) -> GalleryVm {
     let mut vm = GalleryVm::new();
-    vm.set_roms(('A'..=last).enumerate().map(|(i, c)| rom(i as i64 + 1, &c.to_string(), "nes")).collect(), []);
+    vm.set_roms(
+        ('A'..=last)
+            .enumerate()
+            .map(|(i, c)| rom(i as i64 + 1, &c.to_string(), "nes"))
+            .collect(),
+        [],
+    );
     vm
 }
 
@@ -37,19 +48,46 @@ fn filter_rules_combine() {
     let mut rage = rom(2, "Streets of Rage", "genesis");
     rage.languages = vec!["Japanese".into()];
     vm.set_roms(vec![sonic, rage, rom(3, "Mario", "nes")], [1]);
-    assert_eq!(names(&vm), ["Sonic", "Streets of Rage", "Mario"], "library order, no filter");
+    assert_eq!(
+        names(&vm),
+        ["Sonic", "Streets of Rage", "Mario"],
+        "library order, no filter"
+    );
 
-    vm.set_filter(GalleryFilter { platform: Some("genesis".into()), ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        platform: Some("genesis".into()),
+        ..Default::default()
+    });
     assert_eq!(names(&vm), ["Sonic", "Streets of Rage"]);
-    vm.set_filter(GalleryFilter { platform: Some("genesis".into()), search: " SO ".into(), ..Default::default() });
-    assert_eq!(names(&vm), ["Sonic"], "query is trimmed, case-insensitive, combines with platform");
-    vm.set_filter(GalleryFilter { downloaded_only: true, ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        platform: Some("genesis".into()),
+        search: " SO ".into(),
+        ..Default::default()
+    });
+    assert_eq!(
+        names(&vm),
+        ["Sonic"],
+        "query is trimmed, case-insensitive, combines with platform"
+    );
+    vm.set_filter(GalleryFilter {
+        downloaded_only: true,
+        ..Default::default()
+    });
     assert_eq!(names(&vm), ["Sonic"]);
-    vm.set_filter(GalleryFilter { regions: vec!["USA".into(), "Europe".into()], ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        regions: vec!["USA".into(), "Europe".into()],
+        ..Default::default()
+    });
     assert_eq!(names(&vm), ["Sonic"], "any of the wanted regions");
-    vm.set_filter(GalleryFilter { languages: vec!["Japanese".into()], ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        languages: vec!["Japanese".into()],
+        ..Default::default()
+    });
     assert_eq!(names(&vm), ["Streets of Rage"]);
-    vm.set_filter(GalleryFilter { tags: vec!["Hack".into()], ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        tags: vec!["Hack".into()],
+        ..Default::default()
+    });
     assert_eq!(names(&vm), ["Sonic"]);
     assert_eq!(vm.visible_count(), 1);
 }
@@ -58,9 +96,15 @@ fn filter_rules_combine() {
 fn selection_survives_filter_and_spans_platforms() {
     let mut vm = GalleryVm::new();
     vm.set_roms(vec![rom(1, "Sonic", "genesis"), rom(2, "Mario", "nes")], []);
-    vm.set_filter(GalleryFilter { platform: Some("genesis".into()), ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        platform: Some("genesis".into()),
+        ..Default::default()
+    });
     assert!(vm.toggle(1));
-    vm.set_filter(GalleryFilter { platform: Some("nes".into()), ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        platform: Some("nes".into()),
+        ..Default::default()
+    });
     assert!(vm.toggle(2));
     assert_eq!(selected(&vm), ["Sonic", "Mario"], "hidden tiles stay selected");
     assert_eq!(vm.selection_count(), 2);
@@ -129,8 +173,19 @@ fn shift_click_ranges() {
 #[test]
 fn shift_range_only_spans_visible_tiles() {
     let mut vm = GalleryVm::new();
-    vm.set_roms(vec![rom(1, "Aa", "nes"), rom(2, "Zz", "nes"), rom(3, "Ab", "nes"), rom(4, "Ac", "nes")], []);
-    vm.set_filter(GalleryFilter { search: "A".into(), ..Default::default() });
+    vm.set_roms(
+        vec![
+            rom(1, "Aa", "nes"),
+            rom(2, "Zz", "nes"),
+            rom(3, "Ab", "nes"),
+            rom(4, "Ac", "nes"),
+        ],
+        [],
+    );
+    vm.set_filter(GalleryFilter {
+        search: "A".into(),
+        ..Default::default()
+    });
     vm.click(1, false);
     vm.click(4, true);
     assert_eq!(selected(&vm), ["Aa", "Ab", "Ac"]);
@@ -144,7 +199,11 @@ fn shift_release_starts_new_range_with_gap() {
     assert_eq!(selected(&vm), ["A", "B", "C"]);
     vm.shift_released();
     vm.click(5, true);
-    assert_eq!(selected(&vm), ["A", "B", "C", "E"], "first shift-click after release re-anchors");
+    assert_eq!(
+        selected(&vm),
+        ["A", "B", "C", "E"],
+        "first shift-click after release re-anchors"
+    );
     vm.click(7, true);
     assert_eq!(selected(&vm), ["A", "B", "C", "E", "F", "G"], "D stays a gap");
 }
@@ -157,24 +216,31 @@ fn columns_scale_and_floor_at_one() {
     assert_eq!(columns_for_width(TILE_W + 2. * PAD), 1);
     assert_eq!(columns_for_width(1000.), 6);
     assert!(columns_for_width(2000.) > columns_for_width(1000.));
-    assert_eq!(rows_for(10_001, 6), 1667, "10k+ tiles = rows, only visible rows get built");
+    assert_eq!(
+        rows_for(10_001, 6),
+        1667,
+        "10k+ tiles = rows, only visible rows get built"
+    );
     assert_eq!(rows_for(0, 0), 0);
 }
 
 #[test]
 fn select_visible_and_clear_selection_span_platforms() {
     let mut vm = GalleryVm::new();
-    vm.set_roms(
-        vec![rom(1, "A", "nes"), rom(2, "B", "nes"), rom(3, "C", "snes")],
-        [],
-    );
-    vm.set_filter(GalleryFilter { platform: Some("nes".into()), ..Default::default() });
+    vm.set_roms(vec![rom(1, "A", "nes"), rom(2, "B", "nes"), rom(3, "C", "snes")], []);
+    vm.set_filter(GalleryFilter {
+        platform: Some("nes".into()),
+        ..Default::default()
+    });
     assert!(!vm.all_visible_selected());
     vm.select_visible();
     assert!(vm.all_visible_selected());
     assert_eq!(selected(&vm), ["A", "B"]);
     // Select on another platform: selection is global, then one clear drops all of it.
-    vm.set_filter(GalleryFilter { platform: Some("snes".into()), ..Default::default() });
+    vm.set_filter(GalleryFilter {
+        platform: Some("snes".into()),
+        ..Default::default()
+    });
     assert!(!vm.all_visible_selected());
     vm.select_visible();
     assert_eq!(vm.selection_count(), 3);

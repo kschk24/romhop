@@ -18,7 +18,11 @@ pub fn notification_for(event: &ActivityEvent, enabled: bool, window_focused: bo
     }
     let critical = event.is_error();
     Some(Notification {
-        title: if critical { "romhop — Error".to_string() } else { "romhop".to_string() },
+        title: if critical {
+            "romhop — Error".to_string()
+        } else {
+            "romhop".to_string()
+        },
         body: event.message.clone(),
         critical,
     })

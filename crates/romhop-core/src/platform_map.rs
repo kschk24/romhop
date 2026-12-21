@@ -77,10 +77,7 @@ const CORE_TO_SYSTEM: &[(&str, &str)] = &[
 ];
 
 fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&'static str> {
-    table
-        .binary_search_by(|(k, _)| (*k).cmp(key))
-        .ok()
-        .map(|i| table[i].1)
+    table.binary_search_by(|(k, _)| (*k).cmp(key)).ok().map(|i| table[i].1)
 }
 
 /// RomM slug -> ES-DE system dir: user override > DEFAULT_PLATFORM_OVERRIDES (atari-st->atarist, ngc->gc, ...) > identity.

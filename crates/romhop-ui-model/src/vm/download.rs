@@ -65,8 +65,7 @@ impl DownloadVm {
                 let rate = human_speed(*bytes_per_sec);
                 match total {
                     Some(t) if *t > 0 => {
-                        let p = (*done as u128 * PROGRESS_SCALE as u128 / *t as u128)
-                            .min(PROGRESS_SCALE as u128);
+                        let p = (*done as u128 * PROGRESS_SCALE as u128 / *t as u128).min(PROGRESS_SCALE as u128);
                         self.permille = p as u16;
                         self.label = format!(
                             "{} — {} / {} · {rate}",
@@ -77,8 +76,7 @@ impl DownloadVm {
                     }
                     _ => {
                         self.permille = 0;
-                        self.label =
-                            format!("{} — {} · {rate}", self.position(), human_size(*done));
+                        self.label = format!("{} — {} · {rate}", self.position(), human_size(*done));
                     }
                 }
             }
@@ -166,11 +164,7 @@ impl DownloadVm {
         self.running && !self.cancelling
     }
     pub fn cancel_label(&self) -> &'static str {
-        if self.cancelling {
-            "Cancelling…"
-        } else {
-            "Cancel"
-        }
+        if self.cancelling { "Cancelling…" } else { "Cancel" }
     }
     /// Start a batch locally, before the service's `BatchStarted` arrives, so a double click
     /// cannot start two batches. Returns false when `can_start` is false.

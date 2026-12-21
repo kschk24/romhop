@@ -5,11 +5,7 @@ use crate::model::RomStream;
 use crate::romm_client::RommClient;
 
 /// Python `quote(s, safe='')`: unreserved `A-Za-z0-9_.-~` stay literal, everything else is encoded.
-const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
+const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
 
 /// Upper bound for a cover image body. ureq's default 10 MiB cap is too small for some art.
 const COVER_BODY_LIMIT: u64 = 64 << 20;
@@ -55,7 +51,11 @@ impl RommClient {
             return Some(url.to_string());
         }
         url.starts_with("//").then(|| {
-            let scheme = if self.base_url.starts_with("http://") { "http" } else { "https" };
+            let scheme = if self.base_url.starts_with("http://") {
+                "http"
+            } else {
+                "https"
+            };
             format!("{scheme}:{url}")
         })
     }

@@ -23,9 +23,9 @@ fn read_missing_or_unavailable_store_is_none() {
     assert_eq!(token::map_read(Err(keyring::Error::NoEntry)), None);
     assert_eq!(token::map_read(Err(keyring::Error::NoDefaultStore)), None);
     assert_eq!(
-        token::map_read(Err(keyring::Error::PlatformFailure(Box::new(
-            std::io::Error::other("no secret service"),
-        )))),
+        token::map_read(Err(keyring::Error::PlatformFailure(Box::new(std::io::Error::other(
+            "no secret service"
+        ),)))),
         None
     );
 }
@@ -55,8 +55,5 @@ fn write_failure_surfaces_as_keyring_error() {
 #[ignore = "needs a real, unlocked OS keyring"]
 fn real_keyring_round_trip() {
     romhop_core::token::set_token("romhop-test-token").unwrap();
-    assert_eq!(
-        romhop_core::token::get_token().as_deref(),
-        Some("romhop-test-token")
-    );
+    assert_eq!(romhop_core::token::get_token().as_deref(), Some("romhop-test-token"));
 }

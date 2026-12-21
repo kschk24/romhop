@@ -85,14 +85,7 @@ fn url_overwrites_previous_value_and_keeps_other_settings() {
     config::save_settings(&prior, &ctx.settings_path).unwrap();
     let (mut out, mut err) = (Vec::new(), Vec::new());
 
-    login_with(
-        args("http://new", "rmm_x"),
-        &ctx,
-        |_| Ok(()),
-        &mut out,
-        &mut err,
-    )
-    .unwrap();
+    login_with(args("http://new", "rmm_x"), &ctx, |_| Ok(()), &mut out, &mut err).unwrap();
 
     let saved = config::load_settings(&ctx.settings_path);
     assert_eq!(saved.romm_url, "http://new");

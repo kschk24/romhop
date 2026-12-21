@@ -31,11 +31,7 @@ pub fn field_text(s: &Settings, key: &str) -> String {
     let b = |v: bool| if v { "true" } else { "false" }.to_string();
     let p = |v: &std::path::Path| {
         let t = v.to_string_lossy();
-        if t == "." {
-            String::new()
-        } else {
-            t.into_owned()
-        }
+        if t == "." { String::new() } else { t.into_owned() }
     };
     match key {
         "romm_url" => s.romm_url.clone(),
@@ -122,10 +118,7 @@ impl SettingsVm {
         &self.saved
     }
     fn edit_for(&self, key: &str) -> Option<&str> {
-        self.edits
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
+        self.edits.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     }
     /// Current text of one field (edit if any, else saved value).
     pub fn value(&self, key: &str) -> String {
@@ -164,9 +157,7 @@ impl SettingsVm {
                         .collect::<Vec<_>>(),
                 )
             })
-            .filter(|(cat, rows)| {
-                !rows.is_empty() || (*cat == TOKEN_CATEGORY && self.token_visible(query))
-            })
+            .filter(|(cat, rows)| !rows.is_empty() || (*cat == TOKEN_CATEGORY && self.token_visible(query)))
             .collect()
     }
     /// Token row matches the search.
@@ -205,8 +196,7 @@ impl SettingsVm {
         let mut settings = self.saved.clone();
         for spec in config::schema() {
             if let Some(v) = self.edit_for(spec.key) {
-                config::set_value(&mut settings, spec.key, v.trim())
-                    .map_err(|e| format!("{}: {e}", spec.label))?;
+                config::set_value(&mut settings, spec.key, v.trim()).map_err(|e| format!("{}: {e}", spec.label))?;
             }
         }
         let token = self.token_edit.trim();

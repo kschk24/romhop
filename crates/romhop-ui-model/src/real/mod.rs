@@ -105,7 +105,11 @@ pub(crate) struct Shared {
 impl Shared {
     fn new(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> Self {
         let names = load_names(&paths);
-        Self { paths, tokens, names: Mutex::new(names) }
+        Self {
+            paths,
+            tokens,
+            names: Mutex::new(names),
+        }
     }
 
     pub fn settings(&self) -> Settings {
@@ -116,10 +120,14 @@ impl Shared {
     pub fn connect(&self) -> ServiceResult<(Settings, RommClient)> {
         let settings = self.settings();
         if settings.romm_url.is_empty() {
-            return Err(ServiceError("RomM URL not set. Open Settings or run the setup wizard.".into()));
+            return Err(ServiceError(
+                "RomM URL not set. Open Settings or run the setup wizard.".into(),
+            ));
         }
         let Some(token) = self.tokens.get().filter(|t| !t.is_empty()) else {
-            return Err(ServiceError("No API token stored. Open Settings or run the setup wizard.".into()));
+            return Err(ServiceError(
+                "No API token stored. Open Settings or run the setup wizard.".into(),
+            ));
         };
         let client = RommClient::new(&settings.romm_url, &token);
         Ok((settings, client))

@@ -11,8 +11,7 @@ fn roundtrip_and_flags() {
     s.roms_root = t.join("roms");
     s.saves_dir = t.join("saves");
     s.states_dir = t.join("states");
-    s.platform_overrides
-        .insert("gba".into(), "Game Boy Advance".into());
+    s.platform_overrides.insert("gba".into(), "Game Boy Advance".into());
     s.core_overrides.insert("MyCore".into(), "n64".into()); // case must survive
     s.sync_delay_seconds = 12.5;
     s.sync_enabled = true;
@@ -30,15 +29,10 @@ fn roundtrip_and_flags() {
 #[test]
 fn defaults() {
     let s = default_settings();
-    assert!(
-        !s.sync_enabled && !s.start_on_login && !s.sort_saves_by_core && !s.sort_states_by_core
-    );
+    assert!(!s.sync_enabled && !s.start_on_login && !s.sort_saves_by_core && !s.sort_states_by_core);
     assert!(s.auto_update_check);
     assert_eq!((s.download_rate_limit_kbps, s.sync_delay_seconds), (0, 8.0));
-    assert_eq!(
-        (s.theme_mode.as_str(), s.theme.as_str()),
-        ("system", "default")
-    );
+    assert_eq!((s.theme_mode.as_str(), s.theme.as_str()), ("system", "default"));
     assert!(s.core_overrides.is_empty());
     assert!(!roms_root_configured(&s));
 }
@@ -48,12 +42,7 @@ fn schema_shape() {
     let keys: Vec<_> = schema().iter().map(|f| f.key).collect();
     assert_eq!(keys.len(), 17);
     assert!(!keys.contains(&"platform_overrides") && !keys.contains(&"theme"));
-    for k in [
-        "romm_url",
-        "upload_chunk_size_mb",
-        "theme_mode",
-        "sync_enabled",
-    ] {
+    for k in ["romm_url", "upload_chunk_size_mb", "theme_mode", "sync_enabled"] {
         assert!(keys.contains(&k));
     }
     for f in schema() {
@@ -96,17 +85,11 @@ fn lenient_load() {
     assert_eq!(s.download_rate_limit_kbps, 0);
     assert_eq!(s.sync_delay_seconds, 3.5);
     assert!(s.sync_enabled && s.debug_logging);
-    assert_eq!(
-        (s.romm_url.as_str(), s.theme_mode.as_str()),
-        ("http://x", "system")
-    );
+    assert_eq!((s.romm_url.as_str(), s.theme_mode.as_str()), ("http://x", "system"));
     // corrupt + missing -> defaults
     std::fs::write(&p, "this is not = valid [ini\n at all ]]]\n").unwrap();
     assert_eq!(load_settings(&p), default_settings());
-    assert_eq!(
-        load_settings(&d.path().join("nope.ini")),
-        default_settings()
-    );
+    assert_eq!(load_settings(&d.path().join("nope.ini")), default_settings());
 }
 
 #[test]
@@ -188,9 +171,6 @@ fn set_value_rules() {
         ("nope", "1"),
         ("theme_mode", "neon"),
     ] {
-        assert!(
-            matches!(set_value(&mut s, k, v), Err(Error::Config(_))),
-            "{k}={v}"
-        );
+        assert!(matches!(set_value(&mut s, k, v), Err(Error::Config(_))), "{k}={v}");
     }
 }

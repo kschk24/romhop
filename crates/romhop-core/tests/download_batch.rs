@@ -56,14 +56,26 @@ fn env() -> Env {
     let dir = tempfile::tempdir().unwrap();
     let roms_root = dir.path().join("roms");
     std::fs::create_dir_all(&roms_root).unwrap();
-    let settings = Settings { roms_root, ..default_settings() };
+    let settings = Settings {
+        roms_root,
+        ..default_settings()
+    };
     let cache = MappingCache::load(&dir.path().join("cache.json")).unwrap();
     let (url, hits) = serve();
-    Env { _dir: dir, settings, cache, client: RommClient::new(&url, "tok"), hits }
+    Env {
+        _dir: dir,
+        settings,
+        cache,
+        client: RommClient::new(&url, "tok"),
+        hits,
+    }
 }
 
 fn opts(cancel: Option<&CancelToken>) -> BatchOptions<'_> {
-    BatchOptions { rate_limit_kbps: fixed_limit(0), cancel }
+    BatchOptions {
+        rate_limit_kbps: fixed_limit(0),
+        cancel,
+    }
 }
 
 #[test]
@@ -83,10 +95,23 @@ fn already_local_game_is_mapped_and_not_downloaded() {
         });
     })
     .unwrap();
-    assert_eq!((sum.downloaded, sum.skipped, sum.failed, sum.cancelled), (1, 1, 0, false));
-    assert!(log.contains(&format!("local 1 {}", e.settings.roms_root.join("gb/Local.gb").display())));
-    assert_eq!(std::fs::read(e.settings.roms_root.join("gb/Local.gb")).unwrap(), b"mine");
-    assert_eq!(*e.hits.lock().unwrap(), vec![2], "content endpoint hit only for the fresh game");
+    assert_eq!(
+        (sum.downloaded, sum.skipped, sum.failed, sum.cancelled),
+        (1, 1, 0, false)
+    );
+    assert!(log.contains(&format!(
+        "local 1 {}",
+        e.settings.roms_root.join("gb/Local.gb").display()
+    )));
+    assert_eq!(
+        std::fs::read(e.settings.roms_root.join("gb/Local.gb")).unwrap(),
+        b"mine"
+    );
+    assert_eq!(
+        *e.hits.lock().unwrap(),
+        vec![2],
+        "content endpoint hit only for the fresh game"
+    );
     // Cache saved with both games, so save sync works for the skipped one.
     let reloaded = MappingCache::load(&e.cache.path).unwrap();
     let ids: Vec<i64> = reloaded.entries().iter().map(|x| x.rom_id).collect();
@@ -115,11 +140,18 @@ fn cancel_before_next_item_stops_batch() {
     let cancel = CancelToken::new();
     let roms = [rom(1, "A"), rom(2, "B"), rom(3, "C")];
     let mut cancelled_events = 0;
-    let sum = download_batch(&roms, &e.client, &e.settings, &mut e.cache, opts(Some(&cancel)), &mut |ev| match ev {
-        BatchEvent::ItemFinished { .. } => cancel.cancel(),
-        BatchEvent::Cancelled => cancelled_events += 1,
-        _ => {}
-    })
+    let sum = download_batch(
+        &roms,
+        &e.client,
+        &e.settings,
+        &mut e.cache,
+        opts(Some(&cancel)),
+        &mut |ev| match ev {
+            BatchEvent::ItemFinished { .. } => cancel.cancel(),
+            BatchEvent::Cancelled => cancelled_events += 1,
+            _ => {}
+        },
+    )
     .unwrap();
     assert!(sum.cancelled);
     assert_eq!((sum.downloaded, sum.failed), (1, 0));
@@ -132,11 +164,18 @@ fn cancel_mid_item_reports_cancelled_not_failed() {
     let mut e = env();
     let cancel = CancelToken::new();
     let roms = [rom(1, "A"), rom(2, "B")];
-    let sum = download_batch(&roms, &e.client, &e.settings, &mut e.cache, opts(Some(&cancel)), &mut |ev| {
-        if matches!(ev, BatchEvent::ItemStarted { .. }) {
-            cancel.cancel();
-        }
-    })
+    let sum = download_batch(
+        &roms,
+        &e.client,
+        &e.settings,
+        &mut e.cache,
+        opts(Some(&cancel)),
+        &mut |ev| {
+            if matches!(ev, BatchEvent::ItemStarted { .. }) {
+                cancel.cancel();
+            }
+        },
+    )
     .unwrap();
     // Cancel fires after ItemStarted: the item's stream is dropped on the first chunk.
     assert!(sum.cancelled);

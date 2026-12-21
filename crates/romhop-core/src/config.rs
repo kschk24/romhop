@@ -226,10 +226,7 @@ pub fn default_settings() -> Settings {
 }
 
 fn parse_bool(raw: &str) -> bool {
-    matches!(
-        raw.trim().to_lowercase().as_str(),
-        "true" | "1" | "yes" | "on"
-    )
+    matches!(raw.trim().to_lowercase().as_str(), "true" | "1" | "yes" | "on")
 }
 
 fn parse_int(raw: &str) -> Option<i64> {
@@ -278,11 +275,7 @@ fn apply_raw(s: &mut Settings, key: &str, raw: &str) -> bool {
 fn render_path(p: &Path) -> String {
     // Python renders `Path("")` as "."; keep the ini byte-compatible.
     let s = p.to_string_lossy();
-    if s.is_empty() {
-        ".".into()
-    } else {
-        s.into_owned()
-    }
+    if s.is_empty() { ".".into() } else { s.into_owned() }
 }
 
 fn render_float(v: f64) -> String {
@@ -321,11 +314,7 @@ pub fn format_ini(settings: &Settings) -> String {
         lines.push(format!("[{category}]"));
         for spec in schema().iter().filter(|f| f.category == category) {
             lines.push(format!("# {}", spec.help));
-            lines.push(format!(
-                "{} = {}",
-                spec.key,
-                render_field(settings, spec.key)
-            ));
+            lines.push(format!("{} = {}", spec.key, render_field(settings, spec.key)));
         }
         lines.push(String::new());
     }
@@ -420,12 +409,7 @@ fn load_legacy_json(path: &Path) -> Option<Settings> {
         if let Some(m) = obj.get(key).and_then(|v| v.as_object()) {
             let map: Overrides = m
                 .iter()
-                .map(|(k, v)| {
-                    (
-                        k.clone(),
-                        v.as_str().map_or_else(|| v.to_string(), str::to_string),
-                    )
-                })
+                .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string)))
                 .collect();
             if key == "platform_overrides" {
                 s.platform_overrides = map;
@@ -450,10 +434,7 @@ pub fn load_settings(path: &Path) -> Settings {
         }
         return default_settings();
     }
-    let Some(ini) = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| parse_ini(&t))
-    else {
+    let Some(ini) = std::fs::read_to_string(path).ok().and_then(|t| parse_ini(&t)) else {
         return default_settings();
     };
     let mut s = default_settings();
@@ -513,11 +494,7 @@ fn expanduser(p: &Path) -> PathBuf {
 /// True when a file can be created (and removed) inside `dir`.
 fn dir_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".romhop-write-probe-{}", std::process::id()));
-    match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)
-    {
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
             true
@@ -531,24 +508,17 @@ pub fn roms_root_problem(roms_root: &Path) -> Option<String> {
     let p = expanduser(roms_root);
     let shown = p.to_string_lossy();
     if shown.is_empty() || shown == "." {
-        return Some(
-            "ROMs folder is not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
-                .into(),
-        );
+        return Some("ROMs folder is not set. Run: romhop setup  (or: romhop config set roms_root <path>)".into());
     }
     let mut probe = p.clone();
     while !probe.exists() {
         match probe.parent() {
-            Some(parent) if parent != probe && !parent.as_os_str().is_empty() => {
-                probe = parent.to_path_buf()
-            }
+            Some(parent) if parent != probe && !parent.as_os_str().is_empty() => probe = parent.to_path_buf(),
             _ => break,
         }
     }
     if !probe.exists() {
-        return Some(format!(
-            "ROMs folder '{shown}' is on a path that does not exist."
-        ));
+        return Some(format!("ROMs folder '{shown}' is on a path that does not exist."));
     }
     if !probe.is_dir() {
         return Some(format!(
@@ -596,14 +566,8 @@ pub fn set_value(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
         }
         _ => {
             if !apply_raw(settings, key, value) {
-                let what = if spec.ty == "int" {
-                    "an integer"
-                } else {
-                    "a number"
-                };
-                return Err(Error::Config(format!(
-                    "{key} must be {what}, got {value:?}"
-                )));
+                let what = if spec.ty == "int" { "an integer" } else { "a number" };
+                return Err(Error::Config(format!("{key} must be {what}, got {value:?}")));
             }
         }
     }

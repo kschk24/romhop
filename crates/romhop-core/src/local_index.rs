@@ -121,11 +121,7 @@ fn sorted_entries(dir: &Path, want_dir: bool) -> Vec<(String, PathBuf)> {
 ///
 /// `overrides` is accepted for call-site parity with `match_to_roms`; the local system is just the
 /// dir name, so overrides apply on the rom side. `system` limits the walk to `roms_root/<system>`.
-pub fn index_local_library(
-    roms_root: &Path,
-    _overrides: &Overrides,
-    system: Option<&str>,
-) -> Vec<LocalGame> {
+pub fn index_local_library(roms_root: &Path, _overrides: &Overrides, system: Option<&str>) -> Vec<LocalGame> {
     let mut games = Vec::new();
     if !roms_root.is_dir() {
         return games;
@@ -247,11 +243,7 @@ pub fn index_local_library(
 }
 
 /// Exact, normalized, platform-scoped pairing; a game matches only if exactly one rom sits at (system, key).
-pub fn match_to_roms(
-    local_games: &[LocalGame],
-    roms: &[Rom],
-    overrides: &Overrides,
-) -> MatchResult {
+pub fn match_to_roms(local_games: &[LocalGame], roms: &[Rom], overrides: &Overrides) -> MatchResult {
     let mut by_key: HashMap<(String, String), Vec<&Rom>> = HashMap::new();
     for rom in roms {
         let system = esde_system_for_slug(&rom.platform_slug, overrides);
@@ -294,10 +286,7 @@ pub fn match_to_roms(
 pub fn downloaded_rom_ids(roms: &[Rom], roms_root: &Path, overrides: &Overrides) -> BTreeSet<i64> {
     let mut by_system: HashMap<String, BTreeSet<String>> = HashMap::new();
     for game in index_local_library(roms_root, overrides, None) {
-        by_system
-            .entry(game.system)
-            .or_default()
-            .insert(game.match_key);
+        by_system.entry(game.system).or_default().insert(game.match_key);
     }
     let mut ids = BTreeSet::new();
     for rom in roms {

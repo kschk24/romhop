@@ -1,7 +1,7 @@
 //! Screen `settings`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::settings`.
 use gpui::{
-    AnyElement, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, SharedString,
-    Window, div, prelude::*, px,
+    AnyElement, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, SharedString, Window, div, prelude::*,
+    px,
 };
 use romhop_ui_model::vm::settings::{
     FieldRow, SettingsVm, TOKEN_CATEGORY, TOKEN_LABEL, category_label, roms_root_warning,
@@ -46,15 +46,12 @@ impl SettingsView {
                 }
                 let key = row.spec.key;
                 let input = cx.new(|cx| TextInput::new(cx, "", false));
-                cx.subscribe(
-                    &input,
-                    move |this: &mut Self, _, ev: &TextInputEvent, cx| {
-                        if let TextInputEvent::Changed(text) = ev {
-                            this.vm.set_edit(key, text);
-                            cx.notify();
-                        }
-                    },
-                )
+                cx.subscribe(&input, move |this: &mut Self, _, ev: &TextInputEvent, cx| {
+                    if let TextInputEvent::Changed(text) = ev {
+                        this.vm.set_edit(key, text);
+                        cx.notify();
+                    }
+                })
                 .detach();
                 inputs.push((key, input));
             }
@@ -180,18 +177,13 @@ impl SettingsView {
                             Some(w) => Notice::Warn(w),
                             None => Notice::Info("Settings saved".into()),
                         });
-                        this.ui
-                            .events
-                            .emit(AppEvent::SettingsSaved(Box::new(settings)));
-                        this.ui
-                            .events
-                            .activity(ActivityKind::SettingsSaved, "Settings saved");
+                        this.ui.events.emit(AppEvent::SettingsSaved(Box::new(settings)));
+                        this.ui.events.activity(ActivityKind::SettingsSaved, "Settings saved");
                     }
                     Err(msg) => {
-                        this.ui.events.activity(
-                            ActivityKind::Error,
-                            format!("Saving settings failed: {msg}"),
-                        );
+                        this.ui
+                            .events
+                            .activity(ActivityKind::Error, format!("Saving settings failed: {msg}"));
                         this.notice = Some(Notice::Error(msg));
                     }
                 }
@@ -240,11 +232,7 @@ impl SettingsView {
                 let label = if on { "On" } else { "Off" };
                 button(SharedString::from(format!("set-{key}")), label, on, cx)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let next = if this.vm.value(key) == "true" {
-                            "false"
-                        } else {
-                            "true"
-                        };
+                        let next = if this.vm.value(key) == "true" { "false" } else { "true" };
                         this.vm.set_edit(key, next);
                         cx.notify();
                     }))
@@ -275,13 +263,7 @@ impl SettingsView {
         }
     }
 
-    fn render_row(
-        label: &str,
-        help: &str,
-        dirty: bool,
-        editor: AnyElement,
-        t: &Theme,
-    ) -> AnyElement {
+    fn render_row(label: &str, help: &str, dirty: bool, editor: AnyElement, t: &Theme) -> AnyElement {
         let mut name = div().w(px(260.)).flex_none().child(label.to_string());
         if dirty {
             name = name.text_color(t.accent);
@@ -319,21 +301,10 @@ impl Render for SettingsView {
                 .border_1()
                 .border_color(t.border)
                 .rounded(px(t.radius))
-                .child(
-                    div()
-                        .text_color(t.accent)
-                        .pb(px(4.))
-                        .child(category_label(cat)),
-                );
+                .child(div().text_color(t.accent).pb(px(4.)).child(category_label(cat)));
             for row in &rows {
                 let editor = self.render_editor(row, cx);
-                group = group.child(Self::render_row(
-                    row.spec.label,
-                    row.spec.help,
-                    row.dirty,
-                    editor,
-                    &t,
-                ));
+                group = group.child(Self::render_row(row.spec.label, row.spec.help, row.dirty, editor, &t));
             }
             if cat == TOKEN_CATEGORY && self.vm.token_visible(&self.query) {
                 let editor = div().flex_1().child(self.token.clone()).into_any_element();
@@ -350,17 +321,12 @@ impl Render for SettingsView {
         }
 
         let save = if self.vm.is_dirty() && !self.saving {
-            button("settings-save", "Save", true, cx)
-                .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
+            button("settings-save", "Save", true, cx).on_click(cx.listener(|this, _, _, cx| this.save(cx)))
         } else {
-            button_disabled(
-                "settings-save",
-                if self.saving { "Saving…" } else { "Save" },
-                cx,
-            )
+            button_disabled("settings-save", if self.saving { "Saving…" } else { "Save" }, cx)
         };
-        let cancel = button("settings-cancel", "Cancel", false, cx)
-            .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)));
+        let cancel =
+            button("settings-cancel", "Cancel", false, cx).on_click(cx.listener(|this, _, _, cx| this.cancel(cx)));
         let scan = if self.vm.scan_enabled() {
             button("settings-scan", self.vm.scan_label(), false, cx)
                 .on_click(cx.listener(|this, _, _, cx| this.scan(cx)))
@@ -368,23 +334,13 @@ impl Render for SettingsView {
             button_disabled("settings-scan", self.vm.scan_label(), cx)
         };
         let upload = if self.vm.scan_enabled() {
-            button("settings-upload", "Upload local games to RomM", false, cx).on_click(
-                cx.listener(|this, _, _, _| {
-                    this.ui
-                        .events
-                        .emit(AppEvent::OpenDialog(DialogRequest::Upload))
-                }),
-            )
+            button("settings-upload", "Upload local games to RomM", false, cx)
+                .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Upload))))
         } else {
             button_disabled("settings-upload-disabled", "Upload local games to RomM", cx)
         };
-        let setup = button("settings-setup", "Run setup wizard", false, cx).on_click(cx.listener(
-            |this, _, _, _| {
-                this.ui
-                    .events
-                    .emit(AppEvent::OpenDialog(DialogRequest::Wizard))
-            },
-        ));
+        let setup = button("settings-setup", "Run setup wizard", false, cx)
+            .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))));
 
         let notice = self.notice.clone().map(|n| match n {
             Notice::Info(m) => div().text_color(t.ok).child(m),

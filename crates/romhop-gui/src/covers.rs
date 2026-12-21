@@ -35,7 +35,10 @@ pub struct CoverCache<T> {
 
 impl<T: Clone> CoverCache<T> {
     pub fn new(capacity: usize) -> Self {
-        Self { capacity, entries: Vec::new() }
+        Self {
+            capacity,
+            entries: Vec::new(),
+        }
     }
     /// Marks as most recently used.
     pub fn get(&mut self, rom_id: i64) -> Option<T> {
@@ -190,7 +193,10 @@ fn worker(shared: &Shared, library: &dyn LibraryService) {
             && !st.error_seen
         {
             st.error_seen = true;
-            st.first_error = Some(format!("Cover for \"{}\" failed: {e} (further cover errors are not logged)", rom.name));
+            st.first_error = Some(format!(
+                "Cover for \"{}\" failed: {e} (further cover errors are not logged)",
+                rom.name
+            ));
         }
         st.pending.remove(&rom.id);
         st.cache.insert(rom.id, cover);

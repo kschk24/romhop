@@ -17,7 +17,10 @@ pub struct UpdateBanner {
 impl UpdateBanner {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
         let settings = ui.services.settings.load();
-        let mut this = Self { ui, vm: UpdateVm::new() };
+        let mut this = Self {
+            ui,
+            vm: UpdateVm::new(),
+        };
         if should_check_on_start(settings.auto_update_check) {
             this.check(cx);
         }
@@ -107,26 +110,31 @@ impl Render for UpdateBanner {
         match state {
             BannerState::Available(_) => {
                 bar = bar
-                    .child(button("update-now", "Update", true, cx).on_click(cx.listener(
-                        |this, _event, _window, cx| this.on_update_clicked(cx),
-                    )))
-                    .child(button("update-later", "Later", false, cx).on_click(cx.listener(
-                        |this, _event, _window, cx| this.on_later_clicked(cx),
-                    )));
+                    .child(
+                        button("update-now", "Update", true, cx)
+                            .on_click(cx.listener(|this, _event, _window, cx| this.on_update_clicked(cx))),
+                    )
+                    .child(
+                        button("update-later", "Later", false, cx)
+                            .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
+                    );
             }
             BannerState::ReadyToRestart => {
                 bar = bar
-                    .child(button("update-restart", "Restart now", true, cx).on_click(cx.listener(
-                        |this, _event, _window, cx| this.on_restart_clicked(cx),
-                    )))
-                    .child(button("update-later", "Later", false, cx).on_click(cx.listener(
-                        |this, _event, _window, cx| this.on_later_clicked(cx),
-                    )));
+                    .child(
+                        button("update-restart", "Restart now", true, cx)
+                            .on_click(cx.listener(|this, _event, _window, cx| this.on_restart_clicked(cx))),
+                    )
+                    .child(
+                        button("update-later", "Later", false, cx)
+                            .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
+                    );
             }
             BannerState::Failed(_) => {
-                bar = bar.child(button("update-later", "Later", false, cx).on_click(cx.listener(
-                    |this, _event, _window, cx| this.on_later_clicked(cx),
-                )));
+                bar = bar.child(
+                    button("update-later", "Later", false, cx)
+                        .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
+                );
             }
             BannerState::Downloading { .. } | BannerState::Hidden => {}
         }

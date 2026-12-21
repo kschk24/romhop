@@ -29,9 +29,7 @@ fn add_save_load_round_trip_persists_entry() {
     cache.save().unwrap();
 
     let reloaded = MappingCache::load(&path).unwrap();
-    let found = reloaded
-        .find_by_basename("Metal Gear Solid (USA)", None)
-        .unwrap();
+    let found = reloaded.find_by_basename("Metal Gear Solid (USA)", None).unwrap();
     assert_eq!(found.rom_id, 18);
     assert_eq!(found.system, "psx");
 }
@@ -69,10 +67,7 @@ fn find_normalizes_whitespace_and_case() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     cache.add(entry(1, "genesis", "Sonic (USA)", &["Sonic (USA)"]));
-    assert_eq!(
-        cache.find_by_basename("sonic  (usa)", None).unwrap().rom_id,
-        1
-    );
+    assert_eq!(cache.find_by_basename("sonic  (usa)", None).unwrap().rom_id, 1);
 }
 
 #[test]
@@ -81,11 +76,7 @@ fn candidates_for_returns_all_matches() {
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     cache.add(entry(1, "genesis", "Sonic", &["Sonic"]));
     cache.add(entry(2, "snes", "Sonic", &["Sonic"]));
-    let ids: BTreeSet<i64> = cache
-        .candidates_for("Sonic")
-        .iter()
-        .map(|e| e.rom_id)
-        .collect();
+    let ids: BTreeSet<i64> = cache.candidates_for("Sonic").iter().map(|e| e.rom_id).collect();
     assert_eq!(ids, BTreeSet::from([1, 2]));
 }
 
@@ -95,13 +86,7 @@ fn find_disambiguates_by_system_and_is_none_when_ambiguous() {
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     cache.add(entry(1, "genesis", "Sonic", &["Sonic"]));
     cache.add(entry(2, "snes", "Sonic", &["Sonic"]));
-    assert_eq!(
-        cache
-            .find_by_basename("Sonic", Some("snes"))
-            .unwrap()
-            .rom_id,
-        2
-    );
+    assert_eq!(cache.find_by_basename("Sonic", Some("snes")).unwrap().rom_id, 2);
     assert!(cache.find_by_basename("Sonic", None).is_none());
     assert!(cache.find_by_basename("Sonic", Some("psx")).is_none());
 }
@@ -127,8 +112,5 @@ fn save_escapes_non_ascii_like_python_and_round_trips() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.is_ascii(), "{text}");
     assert!(text.contains("Pok\\u00e9mon"));
-    assert_eq!(
-        MappingCache::load(&path).unwrap().entries()[0].game_name,
-        "Pokémon"
-    );
+    assert_eq!(MappingCache::load(&path).unwrap().entries()[0].game_name, "Pokémon");
 }

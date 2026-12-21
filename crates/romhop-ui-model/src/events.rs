@@ -23,7 +23,10 @@ pub enum AppEvent {
     /// User-visible activity line: toasts, activity log, desktop notifications.
     Activity(ActivityEvent),
     /// Library (re)loaded: the gallery and download bar refresh.
-    LibraryLoaded { roms: Vec<Rom>, downloaded: Vec<i64> },
+    LibraryLoaded {
+        roms: Vec<Rom>,
+        downloaded: Vec<i64>,
+    },
     /// Gallery selection changed (spans all platforms). Download bar keeps the latest.
     SelectionChanged(Vec<Rom>),
     /// One game focused in the gallery (click on a tile): the detail panel shows it.
@@ -67,17 +70,40 @@ pub enum DialogRequest {
 /// Download batch progress. One batch at a time, items run sequentially.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DownloadEvent {
-    BatchStarted { total: usize },
+    BatchStarted {
+        total: usize,
+    },
     /// `index` is 1-based.
-    ItemStarted { rom_id: i64, name: String, index: usize, total: usize },
+    ItemStarted {
+        rom_id: i64,
+        name: String,
+        index: usize,
+        total: usize,
+    },
     /// `done`/`total` are bytes of the current item; `bytes_per_sec` is computed by the service.
-    Progress { rom_id: i64, done: u64, total: Option<u64>, bytes_per_sec: f64 },
-    ItemFinished { rom_id: i64, path: PathBuf },
+    Progress {
+        rom_id: i64,
+        done: u64,
+        total: Option<u64>,
+        bytes_per_sec: f64,
+    },
+    ItemFinished {
+        rom_id: i64,
+        path: PathBuf,
+    },
     /// Friendly message (core `friendly_download_error`); the batch goes on.
-    ItemFailed { rom_id: i64, message: String },
+    ItemFailed {
+        rom_id: i64,
+        message: String,
+    },
     /// Batch over. `cancelled` = user pressed Cancel (whole batch stops).
     /// `completed` = downloaded; `skipped` = already local (mapped for save sync, not downloaded).
-    BatchFinished { completed: usize, skipped: usize, failed: usize, cancelled: bool },
+    BatchFinished {
+        completed: usize,
+        skipped: usize,
+        failed: usize,
+        cancelled: bool,
+    },
 }
 
 /// Coarse sync state, drives the indicator color and the tray icon.
@@ -96,25 +122,50 @@ pub enum SyncState {
 pub enum SyncEvent {
     State(SyncState),
     /// `Synced <file_name>`.
-    Pushed { file_name: String },
+    Pushed {
+        file_name: String,
+    },
     /// One file failed; watching continues.
-    Failed { path: PathBuf, message: String },
+    Failed {
+        path: PathBuf,
+        message: String,
+    },
     /// Save collides across systems; `candidates` are display names for the "Set a core mapping" hint.
-    Ambiguous { path: PathBuf, candidates: Vec<String> },
+    Ambiguous {
+        path: PathBuf,
+        candidates: Vec<String>,
+    },
     /// Watch loop ended with an error.
-    Stopped { error: Option<String> },
+    Stopped {
+        error: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UploadEvent {
-    BatchStarted { total: usize },
+    BatchStarted {
+        total: usize,
+    },
     /// `index` is 1-based.
-    ItemStarted { index: usize, total: usize, game_name: String },
+    ItemStarted {
+        index: usize,
+        total: usize,
+        game_name: String,
+    },
     /// Bytes of the current game.
-    Progress { game_name: String, sent: u64, total: u64 },
+    Progress {
+        game_name: String,
+        sent: u64,
+        total: u64,
+    },
     /// Activity line from core (`Uploaded <g> (<n> file(s))`, errors...).
-    Message { is_error: bool, message: String },
-    BatchFinished { cancelled: bool },
+    Message {
+        is_error: bool,
+        message: String,
+    },
+    BatchFinished {
+        cancelled: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,7 +174,9 @@ pub enum UpdateEvent {
     UpToDate,
     Available(UpdateInfo),
     /// 0..=100
-    Downloading { percent: u8 },
+    Downloading {
+        percent: u8,
+    },
     /// Installer staged; banner offers "Restart now".
     ReadyToRestart,
     Failed(String),
@@ -152,7 +205,11 @@ pub struct ActivityEvent {
 impl ActivityEvent {
     /// Timestamp = now.
     pub fn new(kind: ActivityKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into(), timestamp: SystemTime::now() }
+        Self {
+            kind,
+            message: message.into(),
+            timestamp: SystemTime::now(),
+        }
     }
     pub fn is_error(&self) -> bool {
         self.kind == ActivityKind::Error

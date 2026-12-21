@@ -45,7 +45,11 @@ struct Speed {
 
 impl Speed {
     fn new() -> Self {
-        Self { window_start: Instant::now(), window_bytes: 0, last: 0.0 }
+        Self {
+            window_start: Instant::now(),
+            window_bytes: 0,
+            last: 0.0,
+        }
     }
     fn update(&mut self, done: u64) -> f64 {
         let elapsed = self.window_start.elapsed();
@@ -125,7 +129,10 @@ impl DownloadService for RealDownloads {
                         events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
                     }
                     BatchEvent::ItemFailed { rom, message, .. } => {
-                        events.emit(AppEvent::Download(DownloadEvent::ItemFailed { rom_id: rom.id, message }));
+                        events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
+                            rom_id: rom.id,
+                            message,
+                        }));
                     }
                     BatchEvent::Cancelled => {}
                 };

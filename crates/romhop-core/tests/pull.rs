@@ -73,17 +73,22 @@ fn fake_romm() -> String {
         for req in server.incoming_requests() {
             let path = req.url().to_string();
             let json = |body: &str| {
-                Response::from_string(body.to_string()).with_header(
-                    tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap(),
-                )
+                Response::from_string(body.to_string())
+                    .with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap())
             };
             let resp = match path.as_str() {
-                p if p.starts_with("/api/saves?") => json(r#"[
+                p if p.starts_with("/api/saves?") => json(
+                    r#"[
                     {"id":1,"file_name":"Sonic.srm","emulator":"genesis","updated_at":"2026-06-01T10:00:00"},
                     {"id":2,"file_name":"Sonic.state1","emulator":"genesis","updated_at":null},
-                    {"id":3,"file_name":"Gone.srm","emulator":null,"updated_at":null}]"#).boxed(),
-                p if p.starts_with("/api/states?") => json(r#"[
-                    {"id":4,"file_name":"Sonic.state2","emulator":"genesis","updated_at":null}]"#).boxed(),
+                    {"id":3,"file_name":"Gone.srm","emulator":null,"updated_at":null}]"#,
+                )
+                .boxed(),
+                p if p.starts_with("/api/states?") => json(
+                    r#"[
+                    {"id":4,"file_name":"Sonic.state2","emulator":"genesis","updated_at":null}]"#,
+                )
+                .boxed(),
                 "/api/saves/1/content" => Response::from_data(b"REMOTE".to_vec()).boxed(),
                 "/api/saves/2/content" => Response::from_data(b"LEGACY".to_vec()).boxed(),
                 "/api/states/4/content" => Response::from_data(b"STATE".to_vec()).boxed(),
@@ -128,19 +133,10 @@ fn pull_games_writes_routes_and_counts_orphans() {
         (sum.written, sum.missing, sum.skipped, sum.kept, sum.failed),
         (3, 1, 0, 0, 0)
     );
-    assert_eq!(
-        std::fs::read(s.saves_dir.join("Sonic.srm")).unwrap(),
-        b"REMOTE"
-    );
+    assert_eq!(std::fs::read(s.saves_dir.join("Sonic.srm")).unwrap(), b"REMOTE");
     // `.state*` from /api/saves lands in states_dir
-    assert_eq!(
-        std::fs::read(s.states_dir.join("Sonic.state1")).unwrap(),
-        b"LEGACY"
-    );
-    assert_eq!(
-        std::fs::read(s.states_dir.join("Sonic.state2")).unwrap(),
-        b"STATE"
-    );
+    assert_eq!(std::fs::read(s.states_dir.join("Sonic.state1")).unwrap(), b"LEGACY");
+    assert_eq!(std::fs::read(s.states_dir.join("Sonic.state2")).unwrap(), b"STATE");
     assert_eq!(written.borrow().len(), 3);
     // second run: identical -> skipped
     let sum = pull_games(&client, &[entry()], &s, &mut PullOptions::default()).unwrap();
@@ -163,28 +159,19 @@ fn pull_games_conflicts_and_write_errors() {
     let seen = RefCell::new(Vec::new());
     let mut opts = PullOptions {
         on_conflict: Some(Box::new(|i, p, _| {
-            seen.borrow_mut()
-                .push((i.file_name.clone(), p.to_path_buf()));
+            seen.borrow_mut().push((i.file_name.clone(), p.to_path_buf()));
             false
         })),
         ..Default::default()
     };
-    assert_eq!(
-        pull_games(&client, &[entry()], &s, &mut opts).unwrap().kept,
-        1
-    );
+    assert_eq!(pull_games(&client, &[entry()], &s, &mut opts).unwrap().kept, 1);
     assert_eq!(seen.borrow()[0].0, "Sonic.srm");
     // callback true -> remote taken
     let mut opts = PullOptions {
         on_conflict: Some(Box::new(|_, _, _| true)),
         ..Default::default()
     };
-    assert_eq!(
-        pull_games(&client, &[entry()], &s, &mut opts)
-            .unwrap()
-            .written,
-        1
-    );
+    assert_eq!(pull_games(&client, &[entry()], &s, &mut opts).unwrap().written, 1);
     assert_eq!(std::fs::read(&local).unwrap(), b"REMOTE");
     // take_remote overrides without callback
     std::fs::write(&local, b"LOCAL").unwrap();
@@ -192,12 +179,7 @@ fn pull_games_conflicts_and_write_errors() {
         take_remote: true,
         ..Default::default()
     };
-    assert_eq!(
-        pull_games(&client, &[entry()], &s, &mut opts)
-            .unwrap()
-            .written,
-        1
-    );
+    assert_eq!(pull_games(&client, &[entry()], &s, &mut opts).unwrap().written, 1);
     // write failure -> failed + on_error, run continues
     let tmp2 = tempfile::tempdir().unwrap();
     let mut s2 = settings(tmp2.path());

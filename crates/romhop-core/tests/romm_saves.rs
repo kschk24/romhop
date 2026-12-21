@@ -151,22 +151,17 @@ fn upload_state_posts_to_states_with_state_file_field() {
 #[test]
 fn upload_omits_emulator_query_when_none_or_empty() {
     let (base, rx) = serve(|| tiny_http::Response::from_data(b"{}".to_vec()));
-    client(&base, "")
-        .upload_save(9, None, "a.srm", b"x")
-        .unwrap();
+    client(&base, "").upload_save(9, None, "a.srm", b"x").unwrap();
     assert_eq!(rx.recv().unwrap().url, "/api/saves?rom_id=9");
 
     let (base, rx) = serve(|| tiny_http::Response::from_data(b"{}".to_vec()));
-    client(&base, "")
-        .upload_save(9, Some(""), "a.srm", b"x")
-        .unwrap();
+    client(&base, "").upload_save(9, Some(""), "a.srm", b"x").unwrap();
     assert_eq!(rx.recv().unwrap().url, "/api/saves?rom_id=9");
 }
 
 #[test]
 fn upload_non_2xx_is_http_error_with_body_snippet() {
-    let (base, _rx) =
-        serve(|| tiny_http::Response::from_data(b"forbidden here".to_vec()).with_status_code(403));
+    let (base, _rx) = serve(|| tiny_http::Response::from_data(b"forbidden here".to_vec()).with_status_code(403));
 
     match client(&base, "").upload_save(1, None, "a.srm", b"x") {
         Err(Error::Http { status, body }) => {
@@ -198,8 +193,7 @@ fn download_state_content_returns_body_from_content_path() {
 #[test]
 fn download_404_is_http_error_status_404() {
     // pull counts a 404 as an orphan, so the status must survive as Error::Http.
-    let (base, _rx) =
-        serve(|| tiny_http::Response::from_data(b"gone".to_vec()).with_status_code(404));
+    let (base, _rx) = serve(|| tiny_http::Response::from_data(b"gone".to_vec()).with_status_code(404));
 
     match client(&base, "").download_save_content(1) {
         Err(Error::Http { status, .. }) => assert_eq!(status, 404),

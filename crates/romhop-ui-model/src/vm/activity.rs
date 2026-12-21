@@ -106,9 +106,18 @@ mod line_tests {
 
     #[test]
     fn host_strips_scheme_path_and_credentials() {
-        assert_eq!(url_host("https://romm.example.com/").as_deref(), Some("romm.example.com"));
-        assert_eq!(url_host("http://192.168.1.5:8080/api?x=1").as_deref(), Some("192.168.1.5:8080"));
-        assert_eq!(url_host("https://user:s3cret@romm.lan/path").as_deref(), Some("romm.lan"));
+        assert_eq!(
+            url_host("https://romm.example.com/").as_deref(),
+            Some("romm.example.com")
+        );
+        assert_eq!(
+            url_host("http://192.168.1.5:8080/api?x=1").as_deref(),
+            Some("192.168.1.5:8080")
+        );
+        assert_eq!(
+            url_host("https://user:s3cret@romm.lan/path").as_deref(),
+            Some("romm.lan")
+        );
         assert_eq!(url_host("romm.lan").as_deref(), Some("romm.lan"));
         assert_eq!(url_host("  "), None);
     }

@@ -14,7 +14,11 @@ pub struct RangeSelection<K: Ord + Copy> {
 
 impl<K: Ord + Copy> Default for RangeSelection<K> {
     fn default() -> Self {
-        Self { selected: BTreeSet::new(), anchor: None, shift_rearmed: false }
+        Self {
+            selected: BTreeSet::new(),
+            anchor: None,
+            shift_rearmed: false,
+        }
     }
 }
 
@@ -27,7 +31,10 @@ impl<K: Ord + Copy> RangeSelection<K> {
     /// (e.g. already uploaded) are never changed by a range. Returns the new state of `id`.
     pub fn click(&mut self, id: K, shift: bool, order: &[K], locked: impl Fn(&K) -> bool) -> bool {
         let on = !self.selected.contains(&id);
-        let anchor_pos = self.anchor.filter(|a| *a != id).and_then(|a| order.iter().position(|x| *x == a));
+        let anchor_pos = self
+            .anchor
+            .filter(|a| *a != id)
+            .and_then(|a| order.iter().position(|x| *x == a));
         let target_pos = order.iter().position(|x| *x == id);
         match (shift && !self.shift_rearmed, anchor_pos, target_pos) {
             (true, Some(a), Some(t)) => {

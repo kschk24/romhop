@@ -71,7 +71,11 @@ impl Platform for LinuxPlatform {
     /// Delegates to `autostart_linux::set_enabled(dir, enabled, current_exe)`.
     fn set_autostart(&self, enabled: bool) -> PlatformResult<()> {
         let exe = std::env::current_exe()?;
-        Ok(autostart_linux::set_enabled(&autostart_linux::autostart_dir(), enabled, &exe)?)
+        Ok(autostart_linux::set_enabled(
+            &autostart_linux::autostart_dir(),
+            enabled,
+            &exe,
+        )?)
     }
     fn open_url(&self, url: &str) -> PlatformResult<()> {
         linux::xdg_open(url.as_ref())
@@ -185,7 +189,10 @@ mod linux {
         if status.success() {
             Ok(())
         } else {
-            Err(PlatformError::Other(format!("xdg-open failed ({status}) for {}", target.to_string_lossy())))
+            Err(PlatformError::Other(format!(
+                "xdg-open failed ({status}) for {}",
+                target.to_string_lossy()
+            )))
         }
     }
 

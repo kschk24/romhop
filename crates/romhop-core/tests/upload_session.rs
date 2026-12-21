@@ -9,8 +9,7 @@ fn session_roundtrip_and_recover_cancels_orphans() {
     s.add_upload("a", 1, "x.gb").unwrap();
     s.add_upload("b", 1, "y.gb").unwrap();
     s.remove_upload("a").unwrap();
-    let v: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&s.path).unwrap()).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&s.path).unwrap()).unwrap();
     assert_eq!(v["in_progress"], true);
     assert_eq!(v["active_uploads"].as_array().unwrap().len(), 1);
     // Unreachable server: cancel fails, so nothing is counted, but the file is still cleared.
@@ -61,7 +60,6 @@ fn save_escapes_non_ascii_like_python_json_dumps() {
     assert!(text.contains(r#""in_progress": true"#));
     // Still loadable: a second add keeps the escaped entry.
     s.add_upload("b", 1, "y.gb").unwrap();
-    let v: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&s.path).unwrap()).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&s.path).unwrap()).unwrap();
     assert_eq!(v["active_uploads"][0]["file_name"], "Pokémon 🎮.gb");
 }

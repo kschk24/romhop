@@ -68,7 +68,10 @@ pub struct FakeLibrary {
 
 impl FakeLibrary {
     pub fn with_roms(roms: Vec<Rom>) -> Self {
-        Self { roms: Mutex::new(roms), ..Self::default() }
+        Self {
+            roms: Mutex::new(roms),
+            ..Self::default()
+        }
     }
     fn check_fail(&self) -> ServiceResult<()> {
         match lock(&self.fail).clone() {
@@ -124,7 +127,11 @@ pub struct FakeDownloads {
 
 impl Default for FakeDownloads {
     fn default() -> Self {
-        Self { item_bytes: 2 * 1024 * 1024, fail_ids: Mutex::default(), calls: Mutex::default() }
+        Self {
+            item_bytes: 2 * 1024 * 1024,
+            fail_ids: Mutex::default(),
+            calls: Mutex::default(),
+        }
     }
 }
 
@@ -164,7 +171,10 @@ impl DownloadService for FakeDownloads {
                 sum.completed += 1;
                 events.emit(AppEvent::Download(DownloadEvent::ItemFinished {
                     rom_id: rom.id,
-                    path: PathBuf::from(FAKE_ROOT).join("roms").join(&rom.platform_slug).join(&rom.fs_name),
+                    path: PathBuf::from(FAKE_ROOT)
+                        .join("roms")
+                        .join(&rom.platform_slug)
+                        .join(&rom.fs_name),
                 }));
                 events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
             }
@@ -219,7 +229,11 @@ impl SettingsService for FakeSettings {
     }
     /// Fails with "Connection failed" unless `ping_ok`.
     fn test_connection(&self, _url: &str, _token: &str) -> ServiceResult<()> {
-        if *lock(&self.ping_ok) { Ok(()) } else { Err(ServiceError("Connection failed".into())) }
+        if *lock(&self.ping_ok) {
+            Ok(())
+        } else {
+            Err(ServiceError("Connection failed".into()))
+        }
     }
     fn detect_retroarch(&self) -> Option<RetroarchDetect> {
         self.retroarch.clone()
@@ -294,10 +308,21 @@ impl UploadService for FakeUpload {
                 cancelled = true;
                 break;
             }
-            events.emit(AppEvent::Upload(UploadEvent::ItemStarted { index: i + 1, total, game_name: g.game_name.clone() }));
-            events.emit(AppEvent::Upload(UploadEvent::Progress { game_name: g.game_name.clone(), sent: 100, total: 100 }));
+            events.emit(AppEvent::Upload(UploadEvent::ItemStarted {
+                index: i + 1,
+                total,
+                game_name: g.game_name.clone(),
+            }));
+            events.emit(AppEvent::Upload(UploadEvent::Progress {
+                game_name: g.game_name.clone(),
+                sent: 100,
+                total: 100,
+            }));
             let msg = format!("Uploaded {} (1 file(s))", g.game_name);
-            events.emit(AppEvent::Upload(UploadEvent::Message { is_error: false, message: msg.clone() }));
+            events.emit(AppEvent::Upload(UploadEvent::Message {
+                is_error: false,
+                message: msg.clone(),
+            }));
             events.activity(ActivityKind::UploadDone, msg);
             lock(&self.uploaded).push(g.game_name.clone());
         }
@@ -332,7 +357,9 @@ pub struct FakeUpdate {
 impl UpdateService for FakeUpdate {
     /// Ignores prereleases unless `include_prereleases`.
     fn check(&self, include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>> {
-        Ok(lock(&self.available).clone().filter(|u| include_prereleases || !u.prerelease))
+        Ok(lock(&self.available)
+            .clone()
+            .filter(|u| include_prereleases || !u.prerelease))
     }
     /// Emits `Downloading { 50 }`, `Downloading { 100 }`, `ReadyToRestart`.
     fn install(&self, _info: &UpdateInfo, events: &EventSink) -> ServiceResult<()> {
@@ -376,7 +403,10 @@ impl Fakes {
     fn build(settings: Settings, token: Option<&str>) -> Self {
         let mut fs = FakeSettings::new(settings, token);
         let ra = PathBuf::from(FAKE_ROOT).join("ra");
-        fs.retroarch = Some(RetroarchDetect { saves_dir: ra.join("saves"), states_dir: ra.join("states") });
+        fs.retroarch = Some(RetroarchDetect {
+            saves_dir: ra.join("saves"),
+            states_dir: ra.join("states"),
+        });
         let cand = |g: &str, slug: &str, name: &str| UploadCandidate {
             game_name: g.into(),
             platform_slug: slug.into(),
@@ -397,7 +427,11 @@ impl Fakes {
                 ..FakeUpload::default()
             }),
             scan: Arc::new(FakeScan {
-                summary: ScanSummary { matched: 4, unmatched: vec!["Unknown Game".into()], collisions: 0 },
+                summary: ScanSummary {
+                    matched: 4,
+                    unmatched: vec!["Unknown Game".into()],
+                    collisions: 0,
+                },
                 calls: AtomicUsize::new(0),
             }),
             update: Arc::new(FakeUpdate::default()),

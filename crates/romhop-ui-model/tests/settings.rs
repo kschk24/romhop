@@ -45,8 +45,7 @@ fn sections_follow_category_order_and_cover_schema() {
 #[test]
 fn apply_coerces_edits_and_keeps_hidden_fields() {
     let mut s = config::default_settings();
-    s.platform_overrides
-        .insert("gba".into(), "Game Boy Advance".into());
+    s.platform_overrides.insert("gba".into(), "Game Boy Advance".into());
     s.core_overrides.insert("MyCore".into(), "n64".into());
     let mut vm = SettingsVm::new(s.clone(), false);
     assert!(!vm.is_dirty());
@@ -85,11 +84,7 @@ fn apply_rejects_bad_number_naming_the_field() {
 #[test]
 fn token_blank_keeps_filled_is_trimmed_never_in_settings() {
     let mut vm = SettingsVm::new(config::default_settings(), true);
-    assert!(
-        vm.token_placeholder()
-            .to_lowercase()
-            .contains("leave blank")
-    );
+    assert!(vm.token_placeholder().to_lowercase().contains("leave blank"));
     assert_eq!(vm.token_edit(), "");
     assert_eq!(vm.apply().unwrap().token, None);
     vm.set_token_edit("  rmm_new  ");
@@ -142,10 +137,7 @@ fn filter_is_case_insensitive_and_covers_token() {
     let rom = labels("rom");
     assert!(rom.contains(&"RomM URL") && rom.contains(&"Rom directory"));
     assert!(!rom.contains(&"Saves directory"));
-    assert_eq!(
-        labels("SAVES"),
-        vec!["Saves directory", "Sort saves by core"]
-    );
+    assert_eq!(labels("SAVES"), vec!["Saves directory", "Sort saves by core"]);
     assert_eq!(labels("").len(), config::schema().len());
     assert!(vm.token_visible("api token"));
     assert!(!vm.token_visible("rom"));

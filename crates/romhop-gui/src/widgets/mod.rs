@@ -8,7 +8,11 @@ use crate::theme::theme;
 /// Themed push button. Attach `.on_click(cx.listener(..))`. `primary` = accent fill.
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, primary: bool, cx: &App) -> Stateful<Div> {
     let t = theme(cx);
-    let (bg, fg) = if primary { (t.accent, gpui::rgb(0xffffff)) } else { (t.panel, t.text) };
+    let (bg, fg) = if primary {
+        (t.accent, gpui::rgb(0xffffff))
+    } else {
+        (t.panel, t.text)
+    };
     div()
         .id(id.into())
         .px_3()
@@ -73,7 +77,15 @@ pub fn dialog_frame(title: impl Into<SharedString>, body: AnyElement, footer: Ve
         .border_1()
         .border_color(t.border)
         .rounded(px(t.radius))
-        .child(div().px_4().py_2().border_b_1().border_color(t.border).font_weight(gpui::FontWeight::BOLD).child(title.into()))
+        .child(
+            div()
+                .px_4()
+                .py_2()
+                .border_b_1()
+                .border_color(t.border)
+                .font_weight(gpui::FontWeight::BOLD)
+                .child(title.into()),
+        )
         .child(div().p_4().child(body))
         .child(div().flex().justify_end().gap_2().px_4().py_2().children(footer))
 }

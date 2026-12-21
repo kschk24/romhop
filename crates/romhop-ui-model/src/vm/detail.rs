@@ -114,7 +114,10 @@ impl DetailVm {
                 rows.push((label.to_string(), value));
             }
         };
-        push("Platform", rom.platform_name.clone().unwrap_or_else(|| rom.platform_slug.clone()));
+        push(
+            "Platform",
+            rom.platform_name.clone().unwrap_or_else(|| rom.platform_slug.clone()),
+        );
         push("Regions", rom.regions.join(", "));
         push("Languages", rom.languages.join(", "));
         push("Revision", rom.revision.clone().unwrap_or_default());

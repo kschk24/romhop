@@ -2,10 +2,7 @@ use romhop_core::model::Overrides;
 use romhop_core::platform_map::{esde_system_for_slug, system_for_core};
 
 fn ov(pairs: &[(&str, &str)]) -> Overrides {
-    pairs
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect()
+    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
 #[test]
@@ -44,14 +41,8 @@ fn builtin_default_slug_mismatch() {
 fn system_for_known_core() {
     let none = Overrides::new();
     assert_eq!(system_for_core("Snes9x", &none).as_deref(), Some("snes"));
-    assert_eq!(
-        system_for_core("Genesis Plus GX", &none).as_deref(),
-        Some("genesis")
-    );
-    assert_eq!(
-        system_for_core("Beetle Saturn", &none).as_deref(),
-        Some("saturn")
-    );
+    assert_eq!(system_for_core("Genesis Plus GX", &none).as_deref(), Some("genesis"));
+    assert_eq!(system_for_core("Beetle Saturn", &none).as_deref(), Some("saturn"));
 }
 
 #[test]

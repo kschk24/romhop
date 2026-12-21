@@ -34,12 +34,7 @@ const STR_KEYS: &[&str] = &["romm_url"];
 const FLOAT_KEYS: &[&str] = &["sync_delay_seconds"];
 
 /// Output text and exit codes identical to Python (`Set k = v`, unknown key / bad float -> stderr + exit 2).
-pub fn run(
-    cmd: ConfigCmd,
-    ctx: &Ctx,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> anyhow::Result<i32> {
+pub fn run(cmd: ConfigCmd, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     match cmd {
         ConfigCmd::Path => {
             writeln!(out, "{}", ctx.settings_path.display())?;
@@ -55,47 +50,24 @@ pub fn run(
             let mut settings = config::load_settings(&ctx.settings_path);
             edit_override(&mut settings.platform_overrides, slug, system);
             config::save_settings(&settings, &ctx.settings_path)?;
-            writeln!(
-                out,
-                "platform_overrides = {}",
-                py_dict(&settings.platform_overrides)
-            )?;
+            writeln!(out, "platform_overrides = {}", py_dict(&settings.platform_overrides))?;
             Ok(0)
         }
         ConfigCmd::SetCore { core, system } => {
             let mut settings = config::load_settings(&ctx.settings_path);
             edit_override(&mut settings.core_overrides, core, system);
             config::save_settings(&settings, &ctx.settings_path)?;
-            writeln!(
-                out,
-                "core_overrides = {}",
-                py_dict(&settings.core_overrides)
-            )?;
+            writeln!(out, "core_overrides = {}", py_dict(&settings.core_overrides))?;
             Ok(0)
         }
     }
 }
 
-fn set(
-    key: &str,
-    value: &str,
-    ctx: &Ctx,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> anyhow::Result<i32> {
+fn set(key: &str, value: &str, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settable = PATH_KEYS.contains(&key) || STR_KEYS.contains(&key) || FLOAT_KEYS.contains(&key);
     if !settable {
-        let allowed: Vec<&str> = PATH_KEYS
-            .iter()
-            .chain(STR_KEYS)
-            .chain(FLOAT_KEYS)
-            .copied()
-            .collect();
-        writeln!(
-            err,
-            "Unknown setting '{key}'. Settable: {}",
-            allowed.join(", ")
-        )?;
+        let allowed: Vec<&str> = PATH_KEYS.iter().chain(STR_KEYS).chain(FLOAT_KEYS).copied().collect();
+        writeln!(err, "Unknown setting '{key}'. Settable: {}", allowed.join(", "))?;
         return Ok(2);
     }
     if FLOAT_KEYS.contains(&key) && value.trim().parse::<f64>().is_err() {

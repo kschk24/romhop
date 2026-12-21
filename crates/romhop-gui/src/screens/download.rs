@@ -55,8 +55,7 @@ impl DownloadBar {
             return;
         }
         // Flip to running now so a double click cannot start a second batch.
-        self.vm
-            .apply(&DownloadEvent::BatchStarted { total: roms.len() });
+        self.vm.apply(&DownloadEvent::BatchStarted { total: roms.len() });
         let token = CancelToken::new();
         self.cancel = Some(token.clone());
         let svc = self.ui.services.downloads.clone();
@@ -94,12 +93,10 @@ impl Render for DownloadBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
         let download = if self.vm.can_start() {
-            button("download-start", self.vm.button_label(), true, cx).on_click(cx.listener(
-                |this, _, _, cx| {
-                    let roms = this.selected.clone();
-                    this.start(roms, cx);
-                },
-            ))
+            button("download-start", self.vm.button_label(), true, cx).on_click(cx.listener(|this, _, _, cx| {
+                let roms = this.selected.clone();
+                this.start(roms, cx);
+            }))
         } else {
             button_disabled("download-start", self.vm.button_label(), cx)
         };
@@ -123,13 +120,7 @@ impl Render for DownloadBar {
                     .flex_none()
                     .bg(t.border)
                     .rounded(px(t.radius))
-                    .child(
-                        div()
-                            .h_full()
-                            .w(relative(frac))
-                            .bg(t.accent)
-                            .rounded(px(t.radius)),
-                    ),
+                    .child(div().h_full().w(relative(frac)).bg(t.accent).rounded(px(t.radius))),
             );
         }
 

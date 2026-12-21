@@ -73,18 +73,33 @@ impl WizardDialog {
 
         // Empty saves/states take what RetroArch detection finds (off-thread).
         let svc = ui.services.settings.clone();
-        run_bg(cx, move || svc.detect_retroarch(), |this: &mut Self, found, cx| {
-            if let Some(d) = found {
-                if this.vm.saves_dir().as_os_str().is_empty() {
-                    this.set_path(PathField::Saves, d.saves_dir, cx);
+        run_bg(
+            cx,
+            move || svc.detect_retroarch(),
+            |this: &mut Self, found, cx| {
+                if let Some(d) = found {
+                    if this.vm.saves_dir().as_os_str().is_empty() {
+                        this.set_path(PathField::Saves, d.saves_dir, cx);
+                    }
+                    if this.vm.states_dir().as_os_str().is_empty() {
+                        this.set_path(PathField::States, d.states_dir, cx);
+                    }
                 }
-                if this.vm.states_dir().as_os_str().is_empty() {
-                    this.set_path(PathField::States, d.states_dir, cx);
-                }
-            }
-        });
+            },
+        );
 
-        Self { ui, vm, url, token, roms, saves, states, error: None, saving: false, _subs: subs }
+        Self {
+            ui,
+            vm,
+            url,
+            token,
+            roms,
+            saves,
+            states,
+            error: None,
+            saving: false,
+            _subs: subs,
+        }
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
@@ -138,21 +153,29 @@ impl WizardDialog {
         let svc = self.ui.services.settings.clone();
         let url = self.vm.url().trim().to_string();
         let token = self.vm.token().trim().to_string();
-        run_bg(cx, move || svc.test_connection(&url, &token), |this: &mut Self, r, _cx| {
-            this.vm.test_finished(r.map_err(|e| e.0));
-        });
+        run_bg(
+            cx,
+            move || svc.test_connection(&url, &token),
+            |this: &mut Self, r, _cx| {
+                this.vm.test_finished(r.map_err(|e| e.0));
+            },
+        );
         cx.notify();
     }
 
     fn detect(&mut self, cx: &mut Context<Self>) {
         let svc = self.ui.services.settings.clone();
-        run_bg(cx, move || svc.detect_retroarch(), |this: &mut Self, found, cx| match found {
-            Some(d) => {
-                this.set_path(PathField::Saves, d.saves_dir, cx);
-                this.set_path(PathField::States, d.states_dir, cx);
-            }
-            None => this.error = Some("RetroArch not found".into()),
-        });
+        run_bg(
+            cx,
+            move || svc.detect_retroarch(),
+            |this: &mut Self, found, cx| match found {
+                Some(d) => {
+                    this.set_path(PathField::Saves, d.saves_dir, cx);
+                    this.set_path(PathField::States, d.states_dir, cx);
+                }
+                None => this.error = Some("RetroArch not found".into()),
+            },
+        );
     }
 
     fn browse(&mut self, field: PathField, cx: &mut Context<Self>) {
@@ -219,17 +242,28 @@ impl WizardDialog {
             .flex()
             .items_center()
             .gap_2()
-            .child(div().w_32().text_color(t.text_dim).child(SharedString::from(label.to_string())))
+            .child(
+                div()
+                    .w_32()
+                    .text_color(t.text_dim)
+                    .child(SharedString::from(label.to_string())),
+            )
             .child(div().flex_1().child(field))
             .into_any_element()
     }
 
     fn path_row(&self, label: &str, id: &'static str, field: PathField, cx: &mut Context<Self>) -> AnyElement {
         let input = self.input_for(field).clone();
-        let browse = button(id, "Browse\u{2026}", false, cx).on_click(cx.listener(move |this, _, _, cx| this.browse(field, cx)));
+        let browse =
+            button(id, "Browse\u{2026}", false, cx).on_click(cx.listener(move |this, _, _, cx| this.browse(field, cx)));
         Self::row(
             label,
-            div().flex().gap_2().child(div().flex_1().child(input)).child(browse).into_any_element(),
+            div()
+                .flex()
+                .gap_2()
+                .child(div().flex_1().child(input))
+                .child(browse)
+                .into_any_element(),
             cx,
         )
     }
@@ -257,12 +291,11 @@ impl WizardDialog {
                     .child(Self::row("RomM URL", self.url.clone().into_any_element(), cx))
                     .child(Self::row("API token", self.token.clone().into_any_element(), cx))
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .child(test_btn)
-                            .child(div().text_color(status_color).child(SharedString::from(self.vm.test_status()))),
+                        div().flex().items_center().gap_3().child(test_btn).child(
+                            div()
+                                .text_color(status_color)
+                                .child(SharedString::from(self.vm.test_status())),
+                        ),
                     )
                     .into_any_element()
             }
@@ -298,7 +331,11 @@ impl WizardDialog {
                             })))
                             .child(div().child("Scan local library now to enable save sync for existing games")),
                     )
-                    .child(div().text_color(t.text_dim).child("Click Finish to save your settings."))
+                    .child(
+                        div()
+                            .text_color(t.text_dim)
+                            .child("Click Finish to save your settings."),
+                    )
                     .into_any_element()
             }
         }
@@ -348,7 +385,12 @@ impl Render for WizardDialog {
             WizardPage::Paths => "romhop setup: Local folders",
             WizardPage::Finish => "romhop setup: Finish",
         };
-        let mut body = div().flex().flex_col().gap_3().min_w(gpui::px(520.)).child(self.body(cx));
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .min_w(gpui::px(520.))
+            .child(self.body(cx));
         if let Some(err) = &self.error {
             body = body.child(div().text_color(t.error).child(SharedString::from(err.clone())));
         }

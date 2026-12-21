@@ -44,19 +44,14 @@ impl RommClient {
             other => other?,
         };
         let same = |p: &Value, key: &str| p.get(key).and_then(Value::as_str) == Some(fs_slug);
-        if let Some(found) = platforms
-            .into_iter()
-            .find(|p| same(p, "fs_slug") || same(p, "slug"))
-        {
+        if let Some(found) = platforms.into_iter().find(|p| same(p, "fs_slug") || same(p, "slug")) {
             return Ok(found);
         }
         let mut req = self.agent.post(&self.url("/api/platforms"));
         if let Some(h) = self.auth_header() {
             req = req.header("Authorization", h.as_str());
         }
-        let mut resp = req
-            .send_json(serde_json::json!({ "fs_slug": fs_slug }))
-            .map_err(net)?;
+        let mut resp = req.send_json(serde_json::json!({ "fs_slug": fs_slug })).map_err(net)?;
         check(&mut resp, "platforms.write")?;
         read_json(&mut resp)
     }
@@ -113,14 +108,7 @@ impl RommClient {
             cb(&upload_id);
         }
 
-        let sent = self.send_chunks(
-            &upload_id,
-            &mut file,
-            file_path,
-            total_chunks,
-            chunk_size,
-            opts,
-        );
+        let sent = self.send_chunks(&upload_id, &mut file, file_path, total_chunks, chunk_size, opts);
         let outcome = sent.and_then(|()| {
             let mut req = self
                 .agent
@@ -212,9 +200,7 @@ fn read_text(resp: &mut ureq::http::Response<ureq::Body>) -> String {
         .unwrap_or_default()
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(
-    resp: &mut ureq::http::Response<ureq::Body>,
-) -> Result<T> {
+fn read_json<T: serde::de::DeserializeOwned>(resp: &mut ureq::http::Response<ureq::Body>) -> Result<T> {
     let text = resp
         .body_mut()
         .with_config()

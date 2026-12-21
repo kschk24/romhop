@@ -125,7 +125,10 @@ fn library_lists_all_pages_and_caches_covers_and_names() {
     let rom = &roms[0];
     assert_eq!(e.svc.library.cover_bytes(rom).unwrap().unwrap(), b"IMG");
     assert!(e.paths.cache_dir.join("covers/1.img").exists());
-    let no_cover = Rom { url_cover: None, ..rom.clone() };
+    let no_cover = Rom {
+        url_cover: None,
+        ..rom.clone()
+    };
     assert_eq!(e.svc.library.cover_bytes(&no_cover).unwrap(), None);
 
     let d = e.svc.library.rom_detail(rom).unwrap();
@@ -152,14 +155,25 @@ fn download_emits_batch_events_writes_file_and_marks_downloaded() {
     configure(&e, &base);
     let roms = e.svc.library.list_roms().unwrap();
     let (sink, rx) = channel();
-    let sum = e.svc.downloads.download(vec![roms[0].clone()], &sink, &CancelToken::new());
+    let sum = e
+        .svc
+        .downloads
+        .download(vec![roms[0].clone()], &sink, &CancelToken::new());
     assert_eq!((sum.completed, sum.failed, sum.cancelled), (1, 0, false));
 
     let events = rx.drain();
-    assert!(matches!(events.first(), Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 1 }))));
+    assert!(matches!(
+        events.first(),
+        Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 1 }))
+    ));
     assert!(matches!(
         events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished { completed: 1, skipped: 0, failed: 0, cancelled: false }))
+        Some(AppEvent::Download(DownloadEvent::BatchFinished {
+            completed: 1,
+            skipped: 0,
+            failed: 0,
+            cancelled: false
+        }))
     ));
     let path = events
         .iter()
@@ -169,7 +183,11 @@ fn download_emits_batch_events_writes_file_and_marks_downloaded() {
         })
         .expect("ItemFinished");
     assert_eq!(std::fs::read(&path).unwrap(), ROM_BYTES);
-    assert!(events.iter().any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::Progress { .. }))));
+    assert!(
+        events
+            .iter()
+            .any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::Progress { .. })))
+    );
 
     assert!(e.svc.library.downloaded_ids(&roms).contains(&1));
     let d = e.svc.library.rom_detail(&roms[0]).unwrap();
@@ -188,9 +206,19 @@ fn download_skips_already_local_game_and_maps_it() {
     std::fs::write(&local, b"MY OWN COPY").unwrap();
 
     let (sink, rx) = channel();
-    let sum = e.svc.downloads.download(vec![roms[0].clone(), roms[1].clone()], &sink, &CancelToken::new());
-    assert_eq!((sum.completed, sum.skipped, sum.failed, sum.cancelled), (1, 1, 0, false));
-    assert_eq!(std::fs::read(&local).unwrap(), b"MY OWN COPY", "must not be overwritten");
+    let sum = e
+        .svc
+        .downloads
+        .download(vec![roms[0].clone(), roms[1].clone()], &sink, &CancelToken::new());
+    assert_eq!(
+        (sum.completed, sum.skipped, sum.failed, sum.cancelled),
+        (1, 1, 0, false)
+    );
+    assert_eq!(
+        std::fs::read(&local).unwrap(),
+        b"MY OWN COPY",
+        "must not be overwritten"
+    );
 
     let events = rx.drain();
     assert!(events.iter().any(|ev| matches!(
@@ -199,7 +227,12 @@ fn download_skips_already_local_game_and_maps_it() {
     )));
     assert!(matches!(
         events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished { completed: 1, skipped: 1, failed: 0, cancelled: false }))
+        Some(AppEvent::Download(DownloadEvent::BatchFinished {
+            completed: 1,
+            skipped: 1,
+            failed: 0,
+            cancelled: false
+        }))
     ));
     assert!(e.svc.library.downloaded_ids(&roms).contains(&1), "mapped for save sync");
 }
@@ -217,7 +250,10 @@ fn download_cancel_ends_batch_cancelled() {
     assert!(sum.cancelled);
     assert_eq!(sum.completed, 0);
     let events = rx.drain();
-    assert!(matches!(events.first(), Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 2 }))));
+    assert!(matches!(
+        events.first(),
+        Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 2 }))
+    ));
     assert!(matches!(
         events.last(),
         Some(AppEvent::Download(DownloadEvent::BatchFinished { cancelled: true, .. }))
@@ -231,13 +267,26 @@ fn download_without_roms_root_fails_each_item_but_finishes_batch() {
     let mut s = e.svc.settings.load();
     s.romm_url = base;
     e.svc.settings.save(&s).unwrap();
-    let rom = Rom { id: 1, name: "G".into(), platform_slug: "gb".into(), fs_name: "G.gb".into(), ..Rom::default() };
+    let rom = Rom {
+        id: 1,
+        name: "G".into(),
+        platform_slug: "gb".into(),
+        fs_name: "G.gb".into(),
+        ..Rom::default()
+    };
     let (sink, rx) = channel();
     let sum = e.svc.downloads.download(vec![rom], &sink, &CancelToken::new());
     assert_eq!(sum.failed, 1);
     let events = rx.drain();
-    assert!(events.iter().any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::ItemFailed { .. }))));
-    assert!(matches!(events.last(), Some(AppEvent::Download(DownloadEvent::BatchFinished { failed: 1, .. }))));
+    assert!(
+        events
+            .iter()
+            .any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::ItemFailed { .. })))
+    );
+    assert!(matches!(
+        events.last(),
+        Some(AppEvent::Download(DownloadEvent::BatchFinished { failed: 1, .. }))
+    ));
 }
 
 #[test]
@@ -285,7 +334,11 @@ fn sync_without_dirs_stops_with_error_and_runs_until_cancel_with_dirs() {
     configure(&e, &base);
     let (sink, rx) = channel();
     e.svc.sync.run(&sink, &CancelToken::new());
-    assert!(rx.drain().iter().any(|ev| matches!(ev, AppEvent::Sync(SyncEvent::Stopped { error: Some(_) }))));
+    assert!(
+        rx.drain()
+            .iter()
+            .any(|ev| matches!(ev, AppEvent::Sync(SyncEvent::Stopped { error: Some(_) })))
+    );
 
     let s = e.svc.settings.load();
     std::fs::create_dir_all(&s.saves_dir).unwrap();
@@ -298,6 +351,12 @@ fn sync_without_dirs_stops_with_error_and_runs_until_cancel_with_dirs() {
     cancel.cancel();
     h.join().unwrap();
     let evs = rx.drain();
-    assert!(evs.iter().any(|ev| matches!(ev, AppEvent::Sync(SyncEvent::State(SyncState::Watching)))));
-    assert!(matches!(evs.last(), Some(AppEvent::Sync(SyncEvent::Stopped { error: None }))));
+    assert!(
+        evs.iter()
+            .any(|ev| matches!(ev, AppEvent::Sync(SyncEvent::State(SyncState::Watching))))
+    );
+    assert!(matches!(
+        evs.last(),
+        Some(AppEvent::Sync(SyncEvent::Stopped { error: None }))
+    ));
 }

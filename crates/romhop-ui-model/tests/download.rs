@@ -160,10 +160,7 @@ fn fake_service_events_drive_vm_and_cancel_stops_batch() {
     let roms: Vec<_> = sample_roms().into_iter().take(3).collect();
 
     let summary = svc.download(roms.clone(), &sink, &CancelToken::new());
-    assert_eq!(
-        (summary.completed, summary.failed, summary.cancelled),
-        (2, 1, false)
-    );
+    assert_eq!((summary.completed, summary.failed, summary.cancelled), (2, 1, false));
     let mut vm = DownloadVm::new();
     vm.set_selection(3);
     for ev in rx.drain() {

@@ -34,11 +34,7 @@ pub struct RateLimiter {
 impl RateLimiter {
     pub fn new(kbps: Box<dyn Fn() -> u64 + Send>) -> Self {
         let start = Instant::now();
-        Self::with_clock(
-            kbps,
-            Box::new(move || start.elapsed()),
-            Box::new(std::thread::sleep),
-        )
+        Self::with_clock(kbps, Box::new(move || start.elapsed()), Box::new(std::thread::sleep))
     }
 
     pub fn with_clock(
@@ -174,16 +170,7 @@ pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -
     let file_name = base_name(&rom.fs_name).to_string();
     let part = system_dir.join(format!("{file_name}.part"));
 
-    let result = download_and_finalize(
-        rom,
-        client,
-        opts,
-        &system,
-        game_name,
-        &system_dir,
-        &file_name,
-        &part,
-    );
+    let result = download_and_finalize(rom, client, opts, &system, game_name, &system_dir, &file_name, &part);
     let _ = fs::remove_file(&part);
     result
 }
@@ -265,15 +252,33 @@ fn download_and_finalize(
 #[derive(Debug)]
 pub enum BatchEvent<'a> {
     /// About to handle `rom` (`index` is 1-based). Sent for every item, also ones that end up skipped.
-    ItemStarted { rom: &'a Rom, index: usize, total: usize },
+    ItemStarted {
+        rom: &'a Rom,
+        index: usize,
+        total: usize,
+    },
     /// Bytes of the current item.
-    Progress { rom: &'a Rom, done: u64, total: Option<u64> },
+    Progress {
+        rom: &'a Rom,
+        done: u64,
+        total: Option<u64>,
+    },
     /// The game is already in the ES-DE library: the mapping cache was seeded for save sync, nothing downloaded.
     /// `path` is its first local file.
-    AlreadyLocal { rom: &'a Rom, path: PathBuf },
-    ItemFinished { rom: &'a Rom, path: PathBuf },
+    AlreadyLocal {
+        rom: &'a Rom,
+        path: PathBuf,
+    },
+    ItemFinished {
+        rom: &'a Rom,
+        path: PathBuf,
+    },
     /// `message` is [`friendly_download_error`]; `error` is the raw cause for frontends with their own wording.
-    ItemFailed { rom: &'a Rom, error: &'a Error, message: String },
+    ItemFailed {
+        rom: &'a Rom,
+        error: &'a Error,
+        message: String,
+    },
     /// The cancel token fired; the rest of the batch is dropped.
     Cancelled,
 }
@@ -311,7 +316,11 @@ pub fn download_batch(
             on_event(BatchEvent::Cancelled);
             break;
         }
-        on_event(BatchEvent::ItemStarted { rom, index: i + 1, total });
+        on_event(BatchEvent::ItemStarted {
+            rom,
+            index: i + 1,
+            total,
+        });
 
         let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
         let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
@@ -354,7 +363,11 @@ pub fn download_batch(
             Err(error) => {
                 sum.failed += 1;
                 let message = friendly_download_error(&rom.name, rom.id, &error);
-                on_event(BatchEvent::ItemFailed { rom, error: &error, message });
+                on_event(BatchEvent::ItemFailed {
+                    rom,
+                    error: &error,
+                    message,
+                });
             }
         }
     }

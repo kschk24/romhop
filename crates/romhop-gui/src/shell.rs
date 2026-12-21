@@ -183,7 +183,13 @@ impl Shell {
         cx.notify();
     }
 
-    fn nav(&self, id: &'static str, label: &'static str, route: Route, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn nav(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        route: Route,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         button(id, label, self.route == route, cx).on_click(cx.listener(move |this, _, _, cx| {
             this.route = route;
             cx.notify();
@@ -212,14 +218,22 @@ impl Render for Shell {
             .py_2()
             .border_b_1()
             .border_color(t.border)
-            .child(div().text_color(t.accent).font_weight(gpui::FontWeight::BOLD).mr_4().child("romhop"))
+            .child(
+                div()
+                    .text_color(t.accent)
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .mr_4()
+                    .child("romhop"),
+            )
             .child(self.nav("nav-library", "Library", Route::Library, cx))
             .child(self.nav("nav-settings", "Settings", Route::Settings, cx))
             .child(self.nav("nav-activity", "Activity", Route::ActivityLog, cx))
             .child(div().flex_1())
-            .child(button("open-upload", "Upload…", false, cx).on_click(cx.listener(|this, _, _, cx| {
-                this.open_dialog(DialogRequest::Upload, cx);
-            })));
+            .child(
+                button("open-upload", "Upload…", false, cx).on_click(cx.listener(|this, _, _, cx| {
+                    this.open_dialog(DialogRequest::Upload, cx);
+                })),
+            );
         let bottom = div()
             .flex()
             .items_center()

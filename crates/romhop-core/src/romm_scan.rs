@@ -69,8 +69,7 @@ impl RommClient {
                 .map_err(|_| Error::ScanConnect("invalid Authorization header".into()))?;
             request.headers_mut().insert("Authorization", v);
         }
-        let (mut ws, _) =
-            tungstenite::connect(request).map_err(|e| Error::ScanConnect(e.to_string()))?;
+        let (mut ws, _) = tungstenite::connect(request).map_err(|e| Error::ScanConnect(e.to_string()))?;
         let outcome = scan_session(&mut ws, platform_id, timeout);
         let _ = ws.send(Message::text("41"));
         let _ = ws.close(None);
@@ -122,16 +121,13 @@ fn scan_session(ws: &mut Socket, platform_id: i64, timeout: Duration) -> Result<
                 .send(Message::text("40"))
                 .map_err(|e| Error::ScanConnect(e.to_string()))?,
             // engine.io ping -> pong.
-            Some(b'2') => ws
-                .send(Message::text("3"))
-                .map_err(|e| Error::Scan(e.to_string()))?,
+            Some(b'2') => ws.send(Message::text("3")).map_err(|e| Error::Scan(e.to_string()))?,
             Some(b'4') => match text.as_bytes().get(1) {
                 // socket.io CONNECT ack: now emit the scan.
                 Some(b'0') if !emitted => {
                     emitted = true;
                     let frame = format!("42{}", serde_json::json!(["scan", scan_payload]));
-                    ws.send(Message::text(frame))
-                        .map_err(|e| Error::Scan(e.to_string()))?;
+                    ws.send(Message::text(frame)).map_err(|e| Error::Scan(e.to_string()))?;
                 }
                 // socket.io CONNECT_ERROR.
                 Some(b'4') => return Err(Error::ScanConnect(text[2..].to_string())),
@@ -140,11 +136,7 @@ fn scan_session(ws: &mut Socket, platform_id: i64, timeout: Duration) -> Result<
                     let Ok(Value::Array(mut ev)) = serde_json::from_str::<Value>(&text[2..]) else {
                         continue;
                     };
-                    let payload = if ev.len() > 1 {
-                        ev.swap_remove(1)
-                    } else {
-                        Value::Null
-                    };
+                    let payload = if ev.len() > 1 { ev.swap_remove(1) } else { Value::Null };
                     match ev.first().and_then(Value::as_str) {
                         Some("scan:done") => return Ok(payload),
                         Some("scan:done_ko") => {

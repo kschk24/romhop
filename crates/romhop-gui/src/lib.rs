@@ -70,7 +70,11 @@ pub fn run(services: AppServices) {
             None
         }
     };
-    let ui = Ui { services, events, platform };
+    let ui = Ui {
+        services,
+        events,
+        platform,
+    };
     gpui_platform::application().run(move |cx: &mut App| {
         start(ui, rx, tray, cx);
     });

@@ -54,20 +54,10 @@ fn cli_config_set_then_show() {
     assert_eq!(code, 0);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     run(parse(&["config", "show"]), &ctx, &mut out, &mut err).unwrap();
-    assert!(
-        String::from_utf8(out)
-            .unwrap()
-            .contains("romm_url = http://x")
-    );
+    assert!(String::from_utf8(out).unwrap().contains("romm_url = http://x"));
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(
-        run(
-            parse(&["config", "set", "nope", "1"]),
-            &ctx,
-            &mut out,
-            &mut err
-        )
-        .unwrap(),
+        run(parse(&["config", "set", "nope", "1"]), &ctx, &mut out, &mut err).unwrap(),
         2
     );
 }

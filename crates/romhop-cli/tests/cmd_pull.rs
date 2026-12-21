@@ -9,10 +9,7 @@ use romhop_core::romm_client::RommClient;
 
 /// Local fake RomM: `/api/saves?` answers `saves_json`, `/api/states?` an empty list, `/api/saves/<id>/content` serves
 /// the given bytes (404 when the id is not listed). Everything else is 404.
-fn fake_romm(
-    saves_json: &'static str,
-    contents: &'static [(&'static str, &'static str)],
-) -> String {
+fn fake_romm(saves_json: &'static str, contents: &'static [(&'static str, &'static str)]) -> String {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let base = format!("http://{}", server.server_addr());
     std::thread::spawn(move || {
@@ -22,10 +19,7 @@ fn fake_romm(
                 (saves_json.to_string(), 200)
             } else if url.starts_with("/api/states?") {
                 ("[]".to_string(), 200)
-            } else if let Some(id) = url
-                .strip_prefix("/api/saves/")
-                .and_then(|r| r.strip_suffix("/content"))
-            {
+            } else if let Some(id) = url.strip_prefix("/api/saves/").and_then(|r| r.strip_suffix("/content")) {
                 match contents.iter().find(|(k, _)| *k == id) {
                     Some((_, data)) => (data.to_string(), 200),
                     None => (String::new(), 404),
@@ -84,11 +78,7 @@ fn pull(
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = pull_entries(&args, settings, &client, ctx, &mut out, &mut err, ask).unwrap();
-    (
-        code,
-        String::from_utf8(out).unwrap(),
-        String::from_utf8(err).unwrap(),
-    )
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
 #[test]
@@ -161,9 +151,7 @@ fn conflict_keeps_local_when_prompt_declines() {
         .unwrap()
         .into());
     assert!(
-        out.contains(&format!(
-            "Alpha Game.srm: local {want_local} vs RomM {want_remote}"
-        )),
+        out.contains(&format!("Alpha Game.srm: local {want_local} vs RomM {want_remote}")),
         "{out}"
     );
     assert!(
@@ -207,9 +195,7 @@ fn orphan_content_404_counts_as_missing_not_failed() {
     assert_eq!(code, 0);
     assert!(err.is_empty(), "{err}");
     assert!(
-        out.ends_with(
-            "Pulled 0, skipped 0 (up to date), kept 0 local. 1 missing on RomM (skipped).\n"
-        ),
+        out.ends_with("Pulled 0, skipped 0 (up to date), kept 0 local. 1 missing on RomM (skipped).\n"),
         "{out}"
     );
 }
@@ -244,14 +230,8 @@ fn ambiguous_name_exits_2_and_lists_candidates() {
     let (code, _, err) = pull("Alpha", &settings, base, &ctx, false, &mut || false);
 
     assert_eq!(code, 2);
-    assert!(
-        err.contains("2 cached games match 'Alpha'. Be more specific:"),
-        "{err}"
-    );
-    assert!(
-        err.contains("  Alpha Game") && err.contains("  Alpha Quest"),
-        "{err}"
-    );
+    assert!(err.contains("2 cached games match 'Alpha'. Be more specific:"), "{err}");
+    assert!(err.contains("  Alpha Game") && err.contains("  Alpha Quest"), "{err}");
 }
 
 #[test]
@@ -310,8 +290,5 @@ fn no_name_and_no_all_exits_2_before_touching_settings() {
     let code = run(args, &ctx, &mut out, &mut err).unwrap();
 
     assert_eq!(code, 2);
-    assert_eq!(
-        String::from_utf8(err).unwrap(),
-        "Name a game or pass --all.\n"
-    );
+    assert_eq!(String::from_utf8(err).unwrap(), "Name a game or pass --all.\n");
 }

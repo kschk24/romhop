@@ -37,7 +37,13 @@ fn error_uses_error_title_and_critical() {
 
 #[test]
 fn non_error_uses_plain_title_and_info() {
-    for kind in [ActivityKind::SyncPush, ActivityKind::DownloadDone, ActivityKind::UploadDone, ActivityKind::SettingsSaved, ActivityKind::Pull] {
+    for kind in [
+        ActivityKind::SyncPush,
+        ActivityKind::DownloadDone,
+        ActivityKind::UploadDone,
+        ActivityKind::SettingsSaved,
+        ActivityKind::Pull,
+    ] {
         let n = notification_for(&ev(kind, "ok"), true, false).unwrap();
         assert_eq!(n.title, "romhop");
         assert!(!n.critical);

@@ -46,13 +46,8 @@ impl UploadSession {
     /// Append an in-flight upload (right after `/start`) and set `in_progress`.
     pub fn add_upload(&self, upload_id: &str, platform_id: i64, file_name: &str) -> Result<()> {
         let mut data = self.load();
-        let mut uploads = data["active_uploads"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        uploads.push(
-            json!({"upload_id": upload_id, "platform_id": platform_id, "file_name": file_name}),
-        );
+        let mut uploads = data["active_uploads"].as_array().cloned().unwrap_or_default();
+        uploads.push(json!({"upload_id": upload_id, "platform_id": platform_id, "file_name": file_name}));
         data["active_uploads"] = Value::Array(uploads);
         data["in_progress"] = Value::Bool(true);
         self.save(&data)

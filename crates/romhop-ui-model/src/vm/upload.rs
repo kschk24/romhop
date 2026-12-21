@@ -15,7 +15,13 @@ pub struct UploadVm {
 
 impl UploadVm {
     pub fn new(candidates: Vec<UploadCandidate>) -> Self {
-        Self { candidates, checked: RangeSelection::new(), platform: None, running: false, status: String::new() }
+        Self {
+            candidates,
+            checked: RangeSelection::new(),
+            platform: None,
+            running: false,
+            status: String::new(),
+        }
     }
 
     /// `(slug, display name)` distinct, sorted by name.
@@ -70,7 +76,8 @@ impl UploadVm {
         }
         let order = self.visible();
         let candidates = &self.candidates;
-        self.checked.click(index, shift, &order, |i| candidates[*i].already_uploaded);
+        self.checked
+            .click(index, shift, &order, |i| candidates[*i].already_uploaded);
     }
 
     /// Shift key went up: the next shift-click starts a new range.
@@ -107,7 +114,11 @@ impl UploadVm {
                 self.running = true;
                 self.status = format!("Uploading 0/{total}");
             }
-            UploadEvent::ItemStarted { index, total, game_name } => {
+            UploadEvent::ItemStarted {
+                index,
+                total,
+                game_name,
+            } => {
                 self.status = format!("Uploading {index}/{total}: {game_name}");
             }
             UploadEvent::Progress { game_name, sent, total } => {
@@ -115,11 +126,19 @@ impl UploadVm {
                 self.status = format!("{game_name}: {pct}%");
             }
             UploadEvent::Message { is_error, message } => {
-                self.status = if *is_error { format!("Error: {message}") } else { message.clone() };
+                self.status = if *is_error {
+                    format!("Error: {message}")
+                } else {
+                    message.clone()
+                };
             }
             UploadEvent::BatchFinished { cancelled } => {
                 self.running = false;
-                self.status = if *cancelled { "Upload cancelled".into() } else { "Upload finished".into() };
+                self.status = if *cancelled {
+                    "Upload cancelled".into()
+                } else {
+                    "Upload finished".into()
+                };
             }
         }
     }
@@ -149,7 +168,12 @@ mod tests {
 
     #[test]
     fn shift_click_checks_visible_range_skipping_uploaded() {
-        let mut vm = UploadVm::new(vec![cand("a", "gb", false), cand("b", "gb", true), cand("c", "gb", false), cand("d", "gb", false)]);
+        let mut vm = UploadVm::new(vec![
+            cand("a", "gb", false),
+            cand("b", "gb", true),
+            cand("c", "gb", false),
+            cand("d", "gb", false),
+        ]);
         vm.click(0, false);
         vm.click(3, true);
         assert!(vm.is_checked(0) && vm.is_checked(2) && vm.is_checked(3));
@@ -158,7 +182,11 @@ mod tests {
 
     #[test]
     fn range_respects_platform_filter() {
-        let mut vm = UploadVm::new(vec![cand("a", "gb", false), cand("b", "nes", false), cand("c", "gb", false)]);
+        let mut vm = UploadVm::new(vec![
+            cand("a", "gb", false),
+            cand("b", "nes", false),
+            cand("c", "gb", false),
+        ]);
         vm.set_platform(Some("gb".into()));
         vm.click(0, false);
         vm.click(2, true);

@@ -85,28 +85,18 @@ pub fn upload_game(
         ..Default::default()
     };
 
-    let real_files: Vec<&String> = game
-        .file_names
-        .iter()
-        .filter(|f| is_real_rom_file(f))
-        .collect();
+    let real_files: Vec<&String> = game.file_names.iter().filter(|f| is_real_rom_file(f)).collect();
     if real_files.is_empty() {
         emit(
             opts,
             true,
-            format!(
-                "Upload skipped: {} \u{2014} no real rom files found",
-                game.game_name
-            ),
+            format!("Upload skipped: {} \u{2014} no real rom files found", game.game_name),
         );
         return Ok(result);
     }
 
     // Resolve every path once and sum sizes so progress is a determinate "sent / total" over the whole game.
-    let paths: Vec<_> = real_files
-        .iter()
-        .map(|f| game_file_path(game, roms_root, f))
-        .collect();
+    let paths: Vec<_> = real_files.iter().map(|f| game_file_path(game, roms_root, f)).collect();
     let total_bytes: u64 = paths
         .iter()
         .filter_map(|p| std::fs::metadata(p).ok())
@@ -185,12 +175,7 @@ pub fn upload_game(
     // 4. Seed the mapping cache.
     if !found_roms.is_empty() {
         for rom in &found_roms {
-            cache.add(seed_entry(
-                rom.id,
-                &game.system,
-                &rom.fs_name_no_ext,
-                &game.file_names,
-            ));
+            cache.add(seed_entry(rom.id, &game.system, &rom.fs_name_no_ext, &game.file_names));
         }
         cache.save()?;
         result.seeded = true;

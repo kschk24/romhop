@@ -82,11 +82,22 @@ fn events_drive_running_state_and_status() {
     assert_eq!(vm.status_label(), "1 selected");
     vm.apply(&UploadEvent::BatchStarted { total: 1 });
     assert!(!vm.can_start(), "no start while running");
-    vm.apply(&UploadEvent::ItemStarted { index: 1, total: 1, game_name: "Zelda".into() });
+    vm.apply(&UploadEvent::ItemStarted {
+        index: 1,
+        total: 1,
+        game_name: "Zelda".into(),
+    });
     assert_eq!(vm.status_label(), "Uploading 1/1: Zelda");
-    vm.apply(&UploadEvent::Progress { game_name: "Zelda".into(), sent: 50, total: 200 });
+    vm.apply(&UploadEvent::Progress {
+        game_name: "Zelda".into(),
+        sent: 50,
+        total: 200,
+    });
     assert_eq!(vm.status_label(), "Zelda: 25%");
-    vm.apply(&UploadEvent::Message { is_error: true, message: "boom".into() });
+    vm.apply(&UploadEvent::Message {
+        is_error: true,
+        message: "boom".into(),
+    });
     assert_eq!(vm.status_label(), "Error: boom");
     vm.apply(&UploadEvent::BatchFinished { cancelled: true });
     assert_eq!(vm.status_label(), "Upload cancelled");
@@ -96,6 +107,10 @@ fn events_drive_running_state_and_status() {
 #[test]
 fn zero_total_progress_reads_as_done() {
     let mut vm = sample();
-    vm.apply(&UploadEvent::Progress { game_name: "Empty".into(), sent: 0, total: 0 });
+    vm.apply(&UploadEvent::Progress {
+        game_name: "Empty".into(),
+        sent: 0,
+        total: 0,
+    });
     assert_eq!(vm.status_label(), "Empty: 100%");
 }

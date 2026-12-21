@@ -13,7 +13,11 @@ fn headline_counts_matched_and_unmatched() {
 
 #[test]
 fn headline_with_no_unmatched() {
-    let vm = ScanVm::new(ScanSummary { matched: 2, unmatched: vec![], collisions: 0 });
+    let vm = ScanVm::new(ScanSummary {
+        matched: 2,
+        unmatched: vec![],
+        collisions: 0,
+    });
     assert_eq!(vm.headline(), "Matched 2 games. 0 not found in RomM.");
 }
 

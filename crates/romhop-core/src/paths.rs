@@ -20,11 +20,7 @@ pub enum Os {
 impl Os {
     /// The platform this binary was built for.
     pub fn current() -> Os {
-        if cfg!(windows) {
-            Os::Windows
-        } else {
-            Os::Linux
-        }
+        if cfg!(windows) { Os::Windows } else { Os::Linux }
     }
 }
 
@@ -65,11 +61,7 @@ enum Kind {
 /// Non-blank XDG value, trimmed, as platformdirs reads it (no absolute-path check).
 fn xdg_value(raw: &Option<OsString>) -> Option<PathBuf> {
     let s = raw.as_ref()?.to_str()?.trim();
-    if s.is_empty() {
-        None
-    } else {
-        Some(PathBuf::from(s))
-    }
+    if s.is_empty() { None } else { Some(PathBuf::from(s)) }
 }
 
 fn dir_for(os: Os, kind: Kind, env: &Env) -> PathBuf {

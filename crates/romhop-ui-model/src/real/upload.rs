@@ -54,14 +54,23 @@ impl UploadService for RealUpload {
 
         let mut targets = Vec::new();
         for want in &games {
-            match found.iter().find(|t| t.slug == want.platform_slug && t.game.game_name == want.game_name) {
+            match found
+                .iter()
+                .find(|t| t.slug == want.platform_slug && t.game.game_name == want.game_name)
+            {
                 Some(t) => targets.push(t.clone()),
-                None => message(true, format!("{} is no longer uploadable (already in RomM?)", want.game_name)),
+                None => message(
+                    true,
+                    format!("{} is no longer uploadable (already in RomM?)", want.game_name),
+                ),
             }
         }
         let jobs = resolve_jobs(&client, &targets, &mut |event| match event {
             PlatformEvent::Failed { slug, error } => {
-                message(true, format!("Could not create platform '{slug}': {}", svc_err_ref(error)));
+                message(
+                    true,
+                    format!("Could not create platform '{slug}': {}", svc_err_ref(error)),
+                );
             }
             PlatformEvent::Created { .. } => {}
         });
@@ -70,7 +79,11 @@ impl UploadService for RealUpload {
         let current = RefCell::new(String::new());
         let mut on_started = |index: usize, total: usize, name: &str| {
             *current.borrow_mut() = name.to_owned();
-            events.emit(AppEvent::Upload(UploadEvent::ItemStarted { index, total, game_name: name.to_owned() }));
+            events.emit(AppEvent::Upload(UploadEvent::ItemStarted {
+                index,
+                total,
+                game_name: name.to_owned(),
+            }));
         };
         let mut on_progress = |_file: &str, sent: u64, total: u64| {
             events.emit(AppEvent::Upload(UploadEvent::Progress {
@@ -80,9 +93,16 @@ impl UploadService for RealUpload {
             }));
         };
         let mut on_event = |e: romhop_core::upload_game::UploadEvent| {
-            let kind = if e.is_error { ActivityKind::Error } else { ActivityKind::UploadDone };
+            let kind = if e.is_error {
+                ActivityKind::Error
+            } else {
+                ActivityKind::UploadDone
+            };
             events.activity(kind, e.message.clone());
-            events.emit(AppEvent::Upload(UploadEvent::Message { is_error: e.is_error, message: e.message }));
+            events.emit(AppEvent::Upload(UploadEvent::Message {
+                is_error: e.is_error,
+                message: e.message,
+            }));
         };
         let mut opts = UploadOptions {
             cancel: Some(cancel),

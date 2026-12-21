@@ -59,10 +59,7 @@ pub fn resolve_target(
 
 /// First regular file named `file_name` anywhere under `base` (exact name compare, no glob). Entries visited in sorted order.
 fn find_existing(base: &Path, file_name: &str) -> Option<PathBuf> {
-    let mut entries: Vec<_> = std::fs::read_dir(base)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .collect();
+    let mut entries: Vec<_> = std::fs::read_dir(base).ok()?.filter_map(|e| e.ok()).collect();
     entries.sort_by_key(|e| e.file_name());
     let mut subdirs = Vec::new();
     for entry in entries {

@@ -31,7 +31,11 @@ impl SettingsService for RealSettings {
         if url.is_empty() {
             return Err(ServiceError("Enter the RomM URL first.".into()));
         }
-        let token = if token.is_empty() { self.0.tokens.get().unwrap_or_default() } else { token.to_owned() };
+        let token = if token.is_empty() {
+            self.0.tokens.get().unwrap_or_default()
+        } else {
+            token.to_owned()
+        };
         if token.is_empty() {
             return Err(ServiceError("Enter an API token first.".into()));
         }

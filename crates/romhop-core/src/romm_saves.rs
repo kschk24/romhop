@@ -53,31 +53,12 @@ impl RommClient {
         self.list_files("/api/states", rom_id)
     }
     /// POST /api/saves?rom_id=&emulator= (emulator omitted when `None`/empty), multipart field `saveFile`, type application/octet-stream.
-    pub fn upload_save(
-        &self,
-        rom_id: i64,
-        emulator: Option<&str>,
-        file_name: &str,
-        data: &[u8],
-    ) -> Result<()> {
+    pub fn upload_save(&self, rom_id: i64, emulator: Option<&str>, file_name: &str, data: &[u8]) -> Result<()> {
         self.upload_file("/api/saves", "saveFile", rom_id, emulator, file_name, data)
     }
     /// Same as `upload_save` for POST /api/states, multipart field `stateFile`.
-    pub fn upload_state(
-        &self,
-        rom_id: i64,
-        emulator: Option<&str>,
-        file_name: &str,
-        data: &[u8],
-    ) -> Result<()> {
-        self.upload_file(
-            "/api/states",
-            "stateFile",
-            rom_id,
-            emulator,
-            file_name,
-            data,
-        )
+    pub fn upload_state(&self, rom_id: i64, emulator: Option<&str>, file_name: &str, data: &[u8]) -> Result<()> {
+        self.upload_file("/api/states", "stateFile", rom_id, emulator, file_name, data)
     }
     /// GET /api/saves/{id}/content. 404 -> `Error::Http{status:404,..}` (pull counts it as `missing`).
     pub fn download_save_content(&self, save_id: i64) -> Result<Vec<u8>> {

@@ -22,11 +22,7 @@ fn exec(ctx: &Ctx, cmd: ConfigCmd) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = run(cmd, ctx, &mut out, &mut err).unwrap();
-    (
-        code,
-        String::from_utf8(out).unwrap(),
-        String::from_utf8(err).unwrap(),
-    )
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
 fn set(key: &str, value: &str) -> ConfigCmd {
@@ -113,10 +109,7 @@ fn set_bad_float_exits_2_with_python_message() {
         let (code, out, err) = exec(&f.ctx, set("sync_delay_seconds", bad));
         assert_eq!(code, 2, "value {bad:?}");
         assert_eq!(out, "");
-        assert_eq!(
-            err,
-            format!("sync_delay_seconds must be a number, got {shown}\n")
-        );
+        assert_eq!(err, format!("sync_delay_seconds must be a number, got {shown}\n"));
     }
 }
 
@@ -133,10 +126,7 @@ fn set_platform_adds_then_removes_override() {
     assert_eq!(code, 0);
     assert_eq!(out, "platform_overrides = {'genesis-slug': 'genesis'}\n");
     assert_eq!(
-        load(&f.ctx)
-            .platform_overrides
-            .get("genesis-slug")
-            .map(String::as_str),
+        load(&f.ctx).platform_overrides.get("genesis-slug").map(String::as_str),
         Some("genesis")
     );
 
@@ -165,10 +155,7 @@ fn set_core_adds_then_removes_override() {
     assert_eq!(code, 0);
     assert_eq!(out, "core_overrides = {'MyCore': 'n64'}\n");
     assert_eq!(
-        load(&f.ctx)
-            .core_overrides
-            .get("MyCore")
-            .map(String::as_str),
+        load(&f.ctx).core_overrides.get("MyCore").map(String::as_str),
         Some("n64")
     );
 

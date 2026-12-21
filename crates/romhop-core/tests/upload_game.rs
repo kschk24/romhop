@@ -29,13 +29,9 @@ fn fake(exists: &[&str], fail: &[&str]) -> (RommClient, Arc<Mutex<Vec<String>>>)
                 .find(|h| h.field.equiv("x-upload-filename"))
                 .map(|h| h.value.to_string());
             let path = req.url().to_string();
-            seen.lock()
-                .unwrap()
-                .push(format!("{} {}", req.method(), path));
+            seen.lock().unwrap().push(format!("{} {}", req.method(), path));
             let (status, body) = match name {
-                Some(n) if exists.contains(&n) => {
-                    (400, r#"{"detail":"already exists"}"#.to_string())
-                }
+                Some(n) if exists.contains(&n) => (400, r#"{"detail":"already exists"}"#.to_string()),
                 Some(n) if fail.contains(&n) => (500, "boom".to_string()),
                 _ if path == "/api/roms/upload/start" => (200, r#"{"upload_id":"u1"}"#.to_string()),
                 _ => (201, String::new()),
@@ -43,10 +39,7 @@ fn fake(exists: &[&str], fail: &[&str]) -> (RommClient, Arc<Mutex<Vec<String>>>)
             let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(status));
         }
     });
-    (
-        RommClient::new(&format!("http://127.0.0.1:{port}"), "tok"),
-        log,
-    )
+    (RommClient::new(&format!("http://127.0.0.1:{port}"), "tok"), log)
 }
 
 fn game(system: &str, name: &str, files: &[&str]) -> LocalGame {
@@ -80,11 +73,7 @@ fn env() -> Env {
     let dir = tempfile::tempdir().unwrap();
     let cache = MappingCache::load(&dir.path().join("cache.json")).unwrap();
     let session = UploadSession::new(&dir.path().join("upload_session.json"));
-    Env {
-        dir,
-        cache,
-        session,
-    }
+    Env { dir, cache, session }
 }
 
 fn no_scan<'a>() -> UploadOptions<'a> {
@@ -112,25 +101,12 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_fallback_entry() {
     let mut opts = no_scan();
     opts.progress = Some(&mut pf);
     opts.on_event = Some(&mut ev);
-    let r = upload_game(
-        &g,
-        &client,
-        3,
-        "psx",
-        &root,
-        &mut e.cache,
-        &e.session,
-        &mut opts,
-    )
-    .unwrap();
+    let r = upload_game(&g, &client, 3, "psx", &root, &mut e.cache, &e.session, &mut opts).unwrap();
     drop(opts);
 
     assert_eq!(r.uploaded_files, vec!["disc1.bin".to_string()]);
     assert!(r.fallback && r.seeded && !r.pending_metadata);
-    assert_eq!(
-        calls,
-        vec![("disc1.bin".into(), 4, 8), ("disc1.bin".into(), 8, 8)]
-    );
+    assert_eq!(calls, vec![("disc1.bin".into(), 4, 8), ("disc1.bin".into(), 8, 8)]);
     assert_eq!(
         log.lock()
             .unwrap()
@@ -143,8 +119,7 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_fallback_entry() {
         events,
         vec![UploadEvent {
             is_error: false,
-            message: "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing"
-                .into()
+            message: "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing".into()
         }]
     );
     // Fallback entry: rom_id 0, saved to disk, upload id bracketed away again.
@@ -226,16 +201,7 @@ fn cancel_before_upload_errors_and_batch_keeps_dirty_session() {
     let mut opts = no_scan();
     opts.cancel = Some(&token);
     assert!(matches!(
-        upload_game(
-            &g,
-            &client,
-            1,
-            "snes",
-            &root,
-            &mut e.cache,
-            &e.session,
-            &mut opts
-        ),
+        upload_game(&g, &client, 1, "snes", &root, &mut e.cache, &e.session, &mut opts),
         Err(Error::Cancelled)
     ));
 
@@ -301,23 +267,13 @@ fn fake_with_scan() -> RommClient {
                     .to_string();
                 let accept = tungstenite::handshake::derive_accept_key(key.as_bytes());
                 let resp = tiny_http::Response::empty(101)
-                    .with_header(
-                        tiny_http::Header::from_bytes(&b"Sec-WebSocket-Accept"[..], accept)
-                            .unwrap(),
-                    )
-                    .with_header(
-                        tiny_http::Header::from_bytes(&b"Upgrade"[..], &b"websocket"[..]).unwrap(),
-                    )
-                    .with_header(
-                        tiny_http::Header::from_bytes(&b"Connection"[..], &b"Upgrade"[..]).unwrap(),
-                    );
+                    .with_header(tiny_http::Header::from_bytes(&b"Sec-WebSocket-Accept"[..], accept).unwrap())
+                    .with_header(tiny_http::Header::from_bytes(&b"Upgrade"[..], &b"websocket"[..]).unwrap())
+                    .with_header(tiny_http::Header::from_bytes(&b"Connection"[..], &b"Upgrade"[..]).unwrap());
                 let stream = req.upgrade("websocket", resp);
                 std::thread::spawn(move || {
-                    let mut ws = tungstenite::WebSocket::from_raw_socket(
-                        stream,
-                        tungstenite::protocol::Role::Server,
-                        None,
-                    );
+                    let mut ws =
+                        tungstenite::WebSocket::from_raw_socket(stream, tungstenite::protocol::Role::Server, None);
                     ws.send(tungstenite::Message::text(
                         r#"0{"sid":"x","pingInterval":25000,"pingTimeout":20000}"#,
                     ))
@@ -325,13 +281,9 @@ fn fake_with_scan() -> RommClient {
                     while let Ok(m) = ws.read() {
                         let Ok(t) = m.into_text() else { break };
                         match t.as_str() {
-                            "40" => ws
-                                .send(tungstenite::Message::text(r#"40{"sid":"y"}"#))
-                                .unwrap(),
+                            "40" => ws.send(tungstenite::Message::text(r#"40{"sid":"y"}"#)).unwrap(),
                             t if t.starts_with("42[\"scan\"") => ws
-                                .send(tungstenite::Message::text(
-                                    r#"42["scan:done",{"new_roms":1}]"#,
-                                ))
+                                .send(tungstenite::Message::text(r#"42["scan:done",{"new_roms":1}]"#))
                                 .unwrap(),
                             "41" => break,
                             _ => {}
@@ -372,29 +324,13 @@ fn scan_success_seeds_cache_with_real_rom_id_and_no_fallback() {
         on_event: Some(&mut ev),
         ..Default::default()
     };
-    let r = upload_game(
-        &g,
-        &client,
-        3,
-        "gb",
-        &root,
-        &mut e.cache,
-        &e.session,
-        &mut opts,
-    )
-    .unwrap();
+    let r = upload_game(&g, &client, 3, "gb", &root, &mut e.cache, &e.session, &mut opts).unwrap();
     drop(opts);
 
     assert_eq!(r.uploaded_files, vec!["Game.gb".to_string()]);
     assert!(r.seeded && !r.fallback);
     let reloaded = MappingCache::load(&e.cache.path).unwrap();
-    assert_eq!(
-        reloaded
-            .find_by_basename("Game", Some("gb"))
-            .unwrap()
-            .rom_id,
-        42
-    );
+    assert_eq!(reloaded.find_by_basename("Game", Some("gb")).unwrap().rom_id, 42);
     assert_eq!(
         events,
         vec![UploadEvent {

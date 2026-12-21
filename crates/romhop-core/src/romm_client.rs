@@ -76,12 +76,7 @@ impl RommClient {
                 (page, None)
             } else {
                 let total = page.get("total").and_then(Value::as_u64);
-                (
-                    page.get("items")
-                        .cloned()
-                        .unwrap_or(Value::Array(Vec::new())),
-                    total,
-                )
+                (page.get("items").cloned().unwrap_or(Value::Array(Vec::new())), total)
             };
             let items: Vec<RawRom> = serde_json::from_value(items)?;
             let count = items.len();
@@ -132,11 +127,7 @@ impl RommClient {
     }
 
     /// GET with query pairs and the bearer header. Any 4xx/5xx -> `Error::Http`.
-    pub(crate) fn send_get(
-        &self,
-        path: &str,
-        query: &[(&str, &str)],
-    ) -> Result<ureq::http::Response<ureq::Body>> {
+    pub(crate) fn send_get(&self, path: &str, query: &[(&str, &str)]) -> Result<ureq::http::Response<ureq::Body>> {
         let mut req = self.agent.get(&self.url(path));
         for (key, value) in query {
             req = req.query(*key, *value);
@@ -167,16 +158,15 @@ impl RommClient {
         let resp = self.agent.get(url).call().map_err(map_ureq_error)?;
         let status = resp.status().as_u16();
         if status >= 400 {
-            return Err(Error::Http { status, body: String::new() });
+            return Err(Error::Http {
+                status,
+                body: String::new(),
+            });
         }
         Ok(resp)
     }
 
-    fn get_json<T: serde::de::DeserializeOwned>(
-        &self,
-        path: &str,
-        query: &[(&str, &str)],
-    ) -> Result<T> {
+    fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
         let mut resp = self.send_get(path, query)?;
         let text = resp
             .body_mut()
@@ -232,12 +222,7 @@ impl From<RawRom> for Rom {
             platform_slug: raw.platform_slug,
             fs_name: raw.fs_name,
             fs_name_no_ext: raw.fs_name_no_ext,
-            file_names: raw
-                .files
-                .unwrap_or_default()
-                .into_iter()
-                .map(|f| f.file_name)
-                .collect(),
+            file_names: raw.files.unwrap_or_default().into_iter().map(|f| f.file_name).collect(),
             has_multiple_files: raw.has_multiple_files.unwrap_or(false),
             // Prefer the copy RomM caches itself over the external (IGDB) url.
             url_cover: raw.path_cover_small.filter(|p| !p.is_empty()).or(raw.url_cover),

@@ -32,8 +32,7 @@ pub struct UploadTarget {
 impl UploadTarget {
     /// The job, when the platform already exists.
     pub fn job(&self) -> Option<UploadJob> {
-        self.platform_id
-            .map(|id| (self.game.clone(), id, self.slug.clone()))
+        self.platform_id.map(|id| (self.game.clone(), id, self.slug.clone()))
     }
 }
 
@@ -51,12 +50,7 @@ impl UploadPlan {
         let cats = discover_uploadable(games, romm_platforms, overrides);
         let mut targets = Vec::new();
         for (game, platform) in cats.resolvable {
-            let text = |k: &str| {
-                platform
-                    .get(k)
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-            };
+            let text = |k: &str| platform.get(k).and_then(|v| v.as_str()).filter(|s| !s.is_empty());
             targets.push(UploadTarget {
                 platform_id: Some(platform["id"].as_i64().unwrap_or_default()),
                 slug: text("slug")
@@ -97,10 +91,7 @@ impl UploadPlan {
 }
 
 /// Local games RomM does not have yet (discovery only: nothing is seeded), plus the roms fetched on the way.
-pub fn find_unmatched(
-    client: &RommClient,
-    settings: &Settings,
-) -> Result<(Vec<LocalGame>, Vec<Rom>)> {
+pub fn find_unmatched(client: &RommClient, settings: &Settings) -> Result<(Vec<LocalGame>, Vec<Rom>)> {
     let roms = client.list_roms(None)?;
     let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, None);
     let unmatched = match_to_roms(&locals, &roms, &settings.platform_overrides).unmatched;
@@ -136,10 +127,7 @@ pub fn resolve_jobs(
                     .or_else(|| created["fs_slug"].as_str())
                     .unwrap_or(&target.slug)
                     .to_string();
-                on_event(PlatformEvent::Created {
-                    slug: &target.slug,
-                    id,
-                });
+                on_event(PlatformEvent::Created { slug: &target.slug, id });
                 jobs.push((target.game.clone(), id, slug));
             }
             Err(error) => on_event(PlatformEvent::Failed {

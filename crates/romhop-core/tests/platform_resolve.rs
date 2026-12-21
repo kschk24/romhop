@@ -3,10 +3,7 @@ use romhop_core::platform_resolve::{invert_to_slugs, resolve_platform};
 use serde_json::json;
 
 fn ov(pairs: &[(&str, &str)]) -> Overrides {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect()
+    pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
 }
 
 #[test]
@@ -76,8 +73,7 @@ fn resolve_platform_user_override_wins() {
         json!({"id": 99, "slug": "customslug", "fs_slug": "customslug"}),
         json!({"id": 1, "slug": "mydir", "fs_slug": "mydir"}),
     ];
-    let result =
-        resolve_platform("mydir", &platforms, &ov(&[("customslug", "mydir")])).expect("found");
+    let result = resolve_platform("mydir", &platforms, &ov(&[("customslug", "mydir")])).expect("found");
     assert_eq!(result["id"], 99);
 }
 
