@@ -2,6 +2,8 @@
 //! tests/test_gui_toast.py, test_gui_activity_log.py.
 use std::time::{Duration, SystemTime};
 
+use chrono::{DateTime, Local};
+
 use crate::events::ActivityEvent;
 
 /// How long a toast stays visible.
@@ -11,7 +13,9 @@ pub const MAX_TOASTS: usize = 3;
 
 #[derive(Debug, Default)]
 pub struct ActivityVm {
+    /// Chronological (oldest first); `history()` reverses it.
     history: Vec<ActivityEvent>,
+    /// Live toasts, arrival order. Error toasts never expire.
     toasts: Vec<ActivityEvent>,
 }
 
@@ -19,28 +23,56 @@ impl ActivityVm {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Record in history and show as toast.
+
+    /// Record in history and show as toast. Over `MAX_TOASTS`, the oldest toast is dropped.
     pub fn push(&mut self, event: ActivityEvent) {
-        todo!("activity: push {event:?} {:?}", (&self.history, &self.toasts))
+        self.history.push(event.clone());
+        self.toasts.push(event);
+        if self.toasts.len() > MAX_TOASTS {
+            let extra = self.toasts.len() - MAX_TOASTS;
+            self.toasts.drain(..extra);
+        }
     }
+
     /// Session history, newest first.
     pub fn history(&self) -> Vec<ActivityEvent> {
-        todo!("activity: history")
+        self.history.iter().rev().cloned().collect()
     }
-    /// Toasts still alive at `now`.
+
+    /// Toasts still alive at `now`, arrival order.
     pub fn toasts(&self, now: SystemTime) -> Vec<ActivityEvent> {
-        todo!("activity: toasts {now:?}")
+        self.toasts.iter().filter(|t| alive(t, now)).cloned().collect()
     }
-    /// Drop expired toasts; true if any were dropped (view re-renders).
+
+    /// Drop expired toasts; true if any were dropped (view re-renders). After this call the
+    /// stored toasts equal the live ones, so `dismiss_toast` indexes match `toasts(now)`.
     pub fn expire(&mut self, now: SystemTime) -> bool {
-        todo!("activity: expire {now:?}")
+        let before = self.toasts.len();
+        self.toasts.retain(|t| alive(t, now));
+        self.toasts.len() != before
     }
+
+    /// Close the toast at `index` (position in the live list). Out of range: no-op.
     pub fn dismiss_toast(&mut self, index: usize) {
-        todo!("activity: dismiss_toast {index}")
+        if index < self.toasts.len() {
+            self.toasts.remove(index);
+        }
+    }
+}
+
+/// Error toasts stay until dismissed; info toasts live `TOAST_TTL` from their timestamp.
+fn alive(event: &ActivityEvent, now: SystemTime) -> bool {
+    if event.is_error() {
+        return true;
+    }
+    match now.duration_since(event.timestamp) {
+        Ok(age) => age < TOAST_TTL,
+        Err(_) => true, // timestamp in the future: not expired yet
     }
 }
 
 /// Log line, e.g. "14:03:12  Synced foo.srm" (local time).
 pub fn log_line(event: &ActivityEvent) -> String {
-    todo!("activity: log_line {event:?}")
+    let local: DateTime<Local> = event.timestamp.into();
+    format!("{}  {}", local.format("%H:%M:%S"), event.message)
 }
