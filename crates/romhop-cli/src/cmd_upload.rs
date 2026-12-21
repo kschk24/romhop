@@ -1,16 +1,14 @@
 //! `romhop upload` (port of cli.py `upload`), plus the upload step shared with `scan --upload-unmatched`.
 use std::cell::RefCell;
 use std::io::{IsTerminal, Write};
-use std::time::Duration;
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
-use romhop_core::local_index::{LocalGame, index_local_library, match_to_roms};
-use romhop_core::mapping_cache::MappingCache;
+use romhop_core::local_index::LocalGame;
 use romhop_core::romm_client::RommClient;
-use romhop_core::upload_discover::discover_uploadable;
-use romhop_core::upload_game::{UploadEvent, UploadOptions, run_upload_batch};
-use romhop_core::upload_session::UploadSession;
+use romhop_core::upload_flow::{PlatformEvent, UploadPlan, find_unmatched, resolve_jobs, upload_jobs};
+use romhop_core::upload_game::{UploadEvent, UploadOptions};
+use romhop_core::upload_session::{RecoveryInfo, UploadSession};
 
 use crate::Ctx;
 use crate::cmd_download::check_roms_root;
@@ -57,9 +55,8 @@ pub struct UploadArgs {
     pub yes: bool,
 }
 
-/// `upload_session.json` next to the mapping cache (Python keeps both in the user data dir).
-pub(crate) fn session_for(ctx: &Ctx) -> UploadSession {
-    UploadSession::new(&ctx.mapping_cache_path.with_file_name("upload_session.json"))
+pub(crate) fn recover_session(ctx: &Ctx, client: &RommClient) -> romhop_core::Result<RecoveryInfo> {
+    UploadSession::beside(&ctx.mapping_cache_path).recover(client)
 }
 
 pub fn run(
@@ -105,8 +102,7 @@ pub fn upload_with_prompts(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> anyhow::Result<i32> {
-    let session = session_for(ctx);
-    let info = match session.recover(client) {
+    let info = match recover_session(ctx, client) {
         Ok(info) => info,
         Err(e) => return report_error(e, err),
     };
@@ -116,14 +112,11 @@ pub fn upload_with_prompts(
             "Note: previous upload was interrupted — re-run scan or upload to continue."
         )?;
     }
-    let roms = match client.list_roms(None) {
-        Ok(roms) => roms,
+    // Discovery only: matched games are not seeded here.
+    let mut unmatched = match find_unmatched(client, settings) {
+        Ok((unmatched, _roms)) => unmatched,
         Err(e) => return report_error(e, err),
     };
-
-    // Discovery only: match to find unmatched games. Matched games are not seeded here.
-    let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, None);
-    let mut unmatched = match_to_roms(&locals, &roms, &settings.platform_overrides).unmatched;
 
     // Name filter: case-insensitive substring of game_name, any term matches.
     if !args.name.is_empty() {
@@ -144,7 +137,7 @@ pub fn upload_with_prompts(
         return Ok(0);
     }
     upload_unmatched_with(
-        &unmatched, settings, client, ctx, &session, args.yes, 1, true, prompts, out, err,
+        &unmatched, settings, client, ctx, args.yes, 1, true, prompts, out, err,
     )
 }
 
@@ -158,7 +151,6 @@ pub(crate) fn upload_unmatched(
     settings: &Settings,
     client: &RommClient,
     ctx: &Ctx,
-    session: &UploadSession,
     yes: bool,
     platform_error_code: i32,
     out: &mut dyn Write,
@@ -169,7 +161,6 @@ pub(crate) fn upload_unmatched(
         settings,
         client,
         ctx,
-        session,
         yes,
         platform_error_code,
         false,
@@ -185,7 +176,6 @@ fn upload_unmatched_with(
     settings: &Settings,
     client: &RommClient,
     ctx: &Ctx,
-    session: &UploadSession,
     yes: bool,
     platform_error_code: i32,
     grouped: bool,
@@ -201,31 +191,24 @@ fn upload_unmatched_with(
         }
     };
 
-    let cats = discover_uploadable(games, &platforms, &settings.platform_overrides);
-    if !cats.unresolvable.is_empty() {
+    let plan = UploadPlan::new(games, &platforms, &settings.platform_overrides);
+    if !plan.unresolvable.is_empty() {
         writeln!(out, "Cannot upload (no RomM slug derivable):")?;
-        for game in &cats.unresolvable {
+        for game in &plan.unresolvable {
             writeln!(out, "  {}/{}", game.system, game.game_name)?;
         }
     }
 
-    let mut candidates: Vec<Candidate> = cats
-        .resolvable
-        .into_iter()
-        .map(|(game, platform)| {
-            let id = platform["id"].as_i64().unwrap_or_default();
-            let slug = platform_slug(&platform, &game.system);
-            (game, id, slug)
-        })
-        .collect();
+    let mut candidates: Vec<Candidate> = plan.existing_jobs();
 
-    if !cats.missing_platform.is_empty() {
+    let missing = plan.missing();
+    if !missing.is_empty() {
         writeln!(out, "Platforms missing in RomM:")?;
-        for (game, slug) in &cats.missing_platform {
+        for t in &missing {
             writeln!(
                 out,
-                "  {}/{}  → would create '{slug}'",
-                game.system, game.game_name
+                "  {}/{}  → would create '{}'",
+                t.game.system, t.game.game_name, t.slug
             )?;
         }
         if yes
@@ -235,17 +218,17 @@ fn upload_unmatched_with(
                 out,
             )?
         {
-            for (game, slug) in cats.missing_platform {
-                match client.create_platform(&slug) {
-                    Ok(created) => {
-                        let id = created["id"].as_i64().unwrap_or_default();
-                        let created_slug = platform_slug(&created, &slug);
-                        writeln!(out, "Created platform '{slug}' (id {id})")?;
-                        candidates.push((game, id, created_slug));
+            let mut on_platform = |event: PlatformEvent<'_>| {
+                let _ = match event {
+                    PlatformEvent::Created { slug, id } => {
+                        writeln!(out, "Created platform '{slug}' (id {id})")
                     }
-                    Err(e) => writeln!(err, "  Failed to create '{slug}': {e}")?,
-                }
-            }
+                    PlatformEvent::Failed { slug, error } => {
+                        writeln!(err, "  Failed to create '{slug}': {error}")
+                    }
+                };
+            };
+            candidates.extend(resolve_jobs(client, &missing, &mut on_platform));
         }
     }
 
@@ -290,7 +273,6 @@ fn upload_unmatched_with(
         return Ok(0);
     }
 
-    let mut cache = MappingCache::load(&ctx.mapping_cache_path)?;
     // Both callbacks and the batch write to the terminal, so the streams sit behind RefCells.
     let out_cell = RefCell::new(out);
     let err_cell = RefCell::new(err);
@@ -304,38 +286,18 @@ fn upload_unmatched_with(
         let _ = writeln!(err_cell.borrow_mut(), "  Failed: {msg}");
     };
     let mut opts = UploadOptions {
-        scan_timeout: Duration::from_secs(settings.scan_timeout_seconds.max(0) as u64),
-        chunk_size: settings.upload_chunk_size_mb.max(1) as u64 * (1 << 20),
         on_event: Some(&mut on_event),
         on_item_started: Some(&mut on_started),
         on_item_error: Some(&mut on_error),
         ..Default::default()
     };
-    let batch = run_upload_batch(
-        &selected,
-        client,
-        &settings.roms_root,
-        &mut cache,
-        session,
-        &mut opts,
-    );
+    let batch = upload_jobs(&selected, client, settings, &ctx.mapping_cache_path, &mut opts);
     #[allow(clippy::drop_non_drop)] // ends the callback borrows held by `opts`
     drop(opts);
     match batch {
         Ok(_) => Ok(0),
         Err(e) => report_error(e, &mut *err_cell.borrow_mut()),
     }
-}
-
-/// RomM platform slug: `slug`, else `fs_slug`, else the ES-DE system dir (Python `p.get("slug") or p.get("fs_slug", ...)`).
-fn platform_slug(platform: &serde_json::Value, system: &str) -> String {
-    platform
-        .get("slug")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .or_else(|| platform.get("fs_slug").and_then(|v| v.as_str()))
-        .unwrap_or(system)
-        .to_string()
 }
 
 /// Terminal picker: `inquire::MultiSelect` checkbox, nothing pre-checked (as Python `"enabled": False`). Standalone

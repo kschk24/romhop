@@ -10,7 +10,7 @@ use romhop_core::romm_client::RommClient;
 use romhop_core::scan::{apply_scan, preview_scan, run_scan};
 use romhop_core::token;
 
-use crate::cmd_upload::{session_for, upload_unmatched};
+use crate::cmd_upload::{recover_session, upload_unmatched};
 use crate::{Ctx, http_error};
 
 #[derive(Args, Debug)]
@@ -46,8 +46,7 @@ pub fn run(
         )?;
         return Ok(1);
     };
-    let session = session_for(ctx);
-    let info = match session.recover(&client) {
+    let info = match recover_session(ctx, &client) {
         Ok(info) => info,
         Err(e) => return report_error(e, err),
     };
@@ -71,7 +70,6 @@ pub fn run(
             &settings,
             &client,
             ctx,
-            &session,
             args.yes,
             0,
             out,
@@ -90,8 +88,7 @@ pub fn run(
                 &settings,
                 &client,
                 ctx,
-                &session,
-                false,
+                    false,
                 0,
                 out,
                 err,

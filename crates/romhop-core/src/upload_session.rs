@@ -26,6 +26,13 @@ impl UploadSession {
             path: path.to_path_buf(),
         }
     }
+    /// `upload_session.json` next to the mapping cache (the one place both frontends derive it from).
+    pub fn beside(mapping_cache_path: &Path) -> Self {
+        Self::new(&crate::paths::sibling_data_file(
+            mapping_cache_path,
+            "upload_session.json",
+        ))
+    }
     /// `<paths::data_dir()>/upload_session.json`.
     pub fn at_default_path() -> Self {
         UploadSession {

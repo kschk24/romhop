@@ -92,7 +92,11 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// User-facing text for a core error: friendly RomM wording when there is one, else the plain message.
 pub(crate) fn svc_err(e: Error) -> ServiceError {
-    ServiceError(http_error::describe(&e).unwrap_or_else(|| e.to_string()))
+    svc_err_ref(&e)
+}
+
+pub(crate) fn svc_err_ref(e: &Error) -> ServiceError {
+    ServiceError(http_error::describe(e).unwrap_or_else(|| e.to_string()))
 }
 
 /// State shared by all real services.
