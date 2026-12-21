@@ -129,9 +129,22 @@ impl RommClient {
 
     /// GET with query pairs and the bearer header. Any 4xx/5xx -> `Error::Http`.
     pub(crate) fn send_get(&self, path: &str, query: &[(&str, &str)]) -> Result<ureq::http::Response<ureq::Body>> {
+        self.send_get_with_headers(path, query, &[])
+    }
+
+    /// [`send_get`](Self::send_get) plus extra request headers (e.g. `Range`).
+    pub(crate) fn send_get_with_headers(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        headers: &[(&str, &str)],
+    ) -> Result<ureq::http::Response<ureq::Body>> {
         let mut req = self.agent.get(&self.url(path));
         for (key, value) in query {
             req = req.query(*key, *value);
+        }
+        for (key, value) in headers {
+            req = req.header(*key, *value);
         }
         if let Some(header) = self.auth_header() {
             req = req.header("Authorization", header.as_str());
@@ -276,10 +289,7 @@ impl From<RawRom> for Rom {
             screenshots: raw.merged_screenshots.unwrap_or_default(),
             created_at: raw.created_at,
             fs_size_bytes: raw.fs_size_bytes,
-            release_year: raw
-                .metadatum
-                .and_then(|m| m.first_release_date)
-                .map(year_from_epoch_ms),
+            release_year: raw.metadatum.and_then(|m| m.first_release_date).map(year_from_epoch_ms),
             missing_from_fs: raw.missing_from_fs.unwrap_or(false),
         }
     }

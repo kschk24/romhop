@@ -78,6 +78,16 @@ fn any_match(have: &[String], wanted: &[String]) -> bool {
     wanted.is_empty() || wanted.iter().any(|w| have.iter().any(|h| h == w))
 }
 
+/// Larger first, `None` after every `Some`.
+fn desc_none_last<T: Ord>(a: &Option<T>, b: &Option<T>) -> std::cmp::Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) => y.cmp(x),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    }
+}
+
 impl GalleryVm {
     pub fn new() -> Self {
         Self::default()
@@ -97,13 +107,34 @@ impl GalleryVm {
     }
     /// Distinct region names of the loaded library, sorted (filter chips). Same for languages and tags.
     pub fn available_regions(&self) -> Vec<String> {
-        todo!("gallery-vm")
+        self.distinct(|r| &r.regions)
     }
     pub fn available_languages(&self) -> Vec<String> {
-        todo!("gallery-vm")
+        self.distinct(|r| &r.languages)
     }
     pub fn available_tags(&self) -> Vec<String> {
-        todo!("gallery-vm")
+        self.distinct(|r| &r.tags)
+    }
+    fn distinct(&self, field: impl Fn(&Rom) -> &Vec<String>) -> Vec<String> {
+        let set: BTreeSet<&String> = self.roms.iter().flat_map(|r| field(r).iter()).collect();
+        set.into_iter().cloned().collect()
+    }
+    /// Roms passing the filter, in `sort` order.
+    fn ordered(&self) -> Vec<&Rom> {
+        let mut v: Vec<&Rom> = self.roms.iter().filter(|r| self.passes(r)).collect();
+        let name = |r: &Rom| r.name.to_lowercase();
+        // Stable sorts; ties fall back to name A-Z. `None` always sorts last.
+        v.sort_by(|a, b| {
+            match self.sort {
+                SortOrder::NameAsc => name(a).cmp(&name(b)),
+                SortOrder::NameDesc => name(b).cmp(&name(a)),
+                SortOrder::RecentlyAdded => desc_none_last(&a.created_at, &b.created_at),
+                SortOrder::FileSize => desc_none_last(&a.fs_size_bytes, &b.fs_size_bytes),
+                SortOrder::ReleaseYear => desc_none_last(&a.release_year, &b.release_year),
+            }
+            .then_with(|| name(a).cmp(&name(b)))
+        });
+        v
     }
     pub fn filter(&self) -> &GalleryFilter {
         &self.filter
@@ -129,13 +160,9 @@ impl GalleryVm {
             platform_slug: rom.platform_slug.clone(),
         }
     }
-    /// Tiles passing the filter, in library order.
+    /// Tiles passing the filter, in `sort` order.
     pub fn visible(&self) -> Vec<Tile> {
-        self.roms
-            .iter()
-            .filter(|r| self.passes(r))
-            .map(|r| self.tile(r))
-            .collect()
+        self.ordered().into_iter().map(|r| self.tile(r)).collect()
     }
     /// Number of tiles passing the filter (cheap; no clones).
     pub fn visible_count(&self) -> usize {
@@ -162,7 +189,7 @@ impl GalleryVm {
         if !self.knows(rom_id) {
             return false;
         }
-        let order: Vec<i64> = self.roms.iter().filter(|r| self.passes(r)).map(|r| r.id).collect();
+        let order: Vec<i64> = self.ordered().into_iter().map(|r| r.id).collect();
         self.selected.click(rom_id, shift, &order, |_| false)
     }
     /// Shift key went up: the next shift-click starts a new range.

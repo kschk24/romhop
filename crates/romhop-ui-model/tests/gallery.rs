@@ -1,6 +1,6 @@
 //! Gallery VM, ported from Python tests/test_gui_views.py + test_gui_filter_bar.py.
 use romhop_ui_model::Rom;
-use romhop_ui_model::vm::gallery::{GalleryFilter, GalleryVm, PAD, TILE_W, columns_for_width, rows_for};
+use romhop_ui_model::vm::gallery::{GalleryFilter, GalleryVm, PAD, SortOrder, TILE_W, columns_for_width, rows_for};
 
 fn rom(id: i64, name: &str, slug: &str) -> Rom {
     Rom {
@@ -50,8 +50,8 @@ fn filter_rules_combine() {
     vm.set_roms(vec![sonic, rage, rom(3, "Mario", "nes")], [1]);
     assert_eq!(
         names(&vm),
-        ["Sonic", "Streets of Rage", "Mario"],
-        "library order, no filter"
+        ["Mario", "Sonic", "Streets of Rage"],
+        "default sort Name A-Z, no filter"
     );
 
     vm.set_filter(GalleryFilter {
@@ -132,6 +132,7 @@ fn set_roms_clears_selection_and_stale_downloaded() {
 fn ribbon_only_on_downloaded_and_mark_downloaded_adds_it() {
     let mut vm = GalleryVm::new();
     vm.set_roms(vec![rom(1, "Sonic", "genesis"), rom(2, "Mario", "nes")], [1]);
+    vm.set_sort(SortOrder::NameDesc); // Sonic first
     let ribbons: Vec<bool> = vm.visible().iter().map(|t| t.downloaded).collect();
     assert_eq!(ribbons, [true, false]);
     assert_eq!(vm.visible()[1].platform_slug, "nes", "pill carries the slug");
@@ -250,4 +251,53 @@ fn select_visible_and_clear_selection_span_platforms() {
     // A fresh shift-click range must not reuse a stale anchor.
     vm.click(1, false);
     assert_eq!(selected(&vm), ["A"]);
+}
+
+#[test]
+fn sort_orders_put_unknown_last_and_drive_ranges() {
+    let mk = |id, name: &str, created: Option<&str>, size, year| Rom {
+        created_at: created.map(Into::into),
+        fs_size_bytes: size,
+        release_year: year,
+        ..rom(id, name, "nes")
+    };
+    let mut vm = GalleryVm::new();
+    vm.set_roms(
+        vec![
+            mk(1, "b", Some("2024-01-01T00:00:00Z"), Some(10), Some(1990)),
+            mk(2, "A", None, None, None),
+            mk(3, "c", Some("2025-01-01T00:00:00Z"), Some(500), Some(2001)),
+        ],
+        [],
+    );
+    let order = |vm: &GalleryVm| names(vm).join("");
+    assert_eq!(vm.sort(), SortOrder::NameAsc);
+    assert_eq!(order(&vm), "Abc", "case-insensitive");
+    vm.set_sort(SortOrder::NameDesc);
+    assert_eq!(order(&vm), "cbA");
+    vm.set_sort(SortOrder::RecentlyAdded);
+    assert_eq!(order(&vm), "cbA");
+    vm.set_sort(SortOrder::FileSize);
+    assert_eq!(order(&vm), "cbA");
+    vm.set_sort(SortOrder::ReleaseYear);
+    assert_eq!(order(&vm), "cbA");
+    vm.set_sort(SortOrder::FileSize);
+    vm.click(3, false);
+    vm.click(2, true); // range follows displayed order: c, b, A
+    assert_eq!(selected(&vm), ["b", "A", "c"], "all three in the displayed range");
+}
+
+#[test]
+fn available_filter_values_are_distinct_and_sorted() {
+    let mut vm = GalleryVm::new();
+    let mut a = rom(1, "A", "nes");
+    a.regions = vec!["USA".into(), "Europe".into()];
+    a.tags = vec!["Hack".into()];
+    let mut b = rom(2, "B", "nes");
+    b.regions = vec!["USA".into()];
+    b.languages = vec!["English".into()];
+    vm.set_roms(vec![a, b], []);
+    assert_eq!(vm.available_regions(), ["Europe", "USA"]);
+    assert_eq!(vm.available_languages(), ["English"]);
+    assert_eq!(vm.available_tags(), ["Hack"]);
 }

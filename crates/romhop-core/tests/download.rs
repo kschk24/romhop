@@ -280,3 +280,175 @@ fn rate_limit_is_re_read_during_download() {
     .unwrap();
     assert!(calls.load(Ordering::SeqCst) >= 3, "limit consulted once per chunk");
 }
+
+// ---- HTTP Range resume (TASK-072.26) ----
+
+/// Rom `body`, 100 bytes of 0..100, served with ETag "e1" like RomM. Honors Range + If-Range.
+/// Records (Range, If-Range) of each request on the channel; serves `n` requests.
+fn serve_ranged(
+    body: Vec<u8>,
+    etag: &'static str,
+    n: usize,
+) -> (String, std::sync::mpsc::Receiver<(Option<String>, Option<String>)>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.server_addr().to_ip().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for _ in 0..n {
+            let req = server.recv().unwrap();
+            let h = |name: &str| {
+                req.headers()
+                    .iter()
+                    .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+                    .map(|h| h.value.as_str().to_string())
+            };
+            let (range, if_range) = (h("Range"), h("If-Range"));
+            tx.send((range.clone(), if_range.clone())).unwrap();
+            let etag_h = tiny_http::Header::from_bytes("ETag", etag).unwrap();
+            let start = range
+                .as_deref()
+                .and_then(|r| r.strip_prefix("bytes="))
+                .and_then(|r| r.strip_suffix('-'))
+                .and_then(|r| r.parse::<usize>().ok());
+            let resp = match start {
+                Some(s) if if_range.as_deref() == Some(etag) => {
+                    let len = body.len();
+                    tiny_http::Response::from_data(body[s..].to_vec())
+                        .with_status_code(206)
+                        .with_header(
+                            tiny_http::Header::from_bytes("Content-Range", format!("bytes {s}-{}/{len}", len - 1))
+                                .unwrap(),
+                        )
+                        .with_header(etag_h)
+                }
+                _ => tiny_http::Response::from_data(body.clone()).with_header(etag_h),
+            };
+            let _ = req.respond(resp);
+        }
+    });
+    (url, rx)
+}
+
+fn put_part(root: &std::path::Path, system: &str, name: &str, prefix: &[u8], validator: &str, size: u64) {
+    let dir = root.join(system);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.part")), prefix).unwrap();
+    std::fs::write(
+        dir.join(format!("{name}.part.json")),
+        format!(r#"{{"size":{size},"validator":{validator:?}}}"#),
+    )
+    .unwrap();
+}
+
+fn download_from(
+    base: &str,
+    r: &Rom,
+    root: &std::path::Path,
+) -> (romhop_core::Result<std::path::PathBuf>, Vec<(u64, Option<u64>)>) {
+    let mut cache = MappingCache::load(&root.join("c.json")).unwrap();
+    let client = RommClient::new(base, "tok");
+    let ov = Overrides::new();
+    let mut seen = Vec::new();
+    let mut cb = |d: u64, t: Option<u64>| seen.push((d, t));
+    let res = download_rom(
+        r,
+        &client,
+        DownloadOptions {
+            roms_root: root,
+            cache: &mut cache,
+            overrides: &ov,
+            is_multi_file: None,
+            on_progress: Some(&mut cb),
+            cancel: None,
+            rate_limit_kbps: romhop_core::download::fixed_limit(0),
+        },
+    );
+    (res, seen)
+}
+
+#[test]
+fn part_with_matching_validator_resumes_with_206() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &body[..40], "\"e1\"", 100);
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let (res, seen) = download_from(&base, &r, dir.path());
+    let path = res.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), body);
+    assert_eq!(rx.recv().unwrap(), (Some("bytes=40-".into()), Some("\"e1\"".into())));
+    assert!(seen.first().unwrap().0 > 40, "progress counts the prefix");
+    assert_eq!(seen.last(), Some(&(100, Some(100))));
+    assert!(no_part_files(dir.path()));
+    assert!(
+        !dir.path().join("gba/Big.gba.part.json").exists(),
+        "sidecar removed after success"
+    );
+}
+
+#[test]
+fn stale_validator_or_missing_range_support_restarts_from_zero() {
+    let body: Vec<u8> = (0..100).collect();
+    // Stale validator: the server answers a plain 200 with the whole file; the old prefix must not be kept.
+    let dir = tempfile::tempdir().unwrap();
+    let (base, rx) = serve_ranged(body.clone(), "\"e2\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &[9u8; 40], "\"e1\"", 100);
+    let (res, seen) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
+    assert_eq!(
+        rx.recv().unwrap().1.as_deref(),
+        Some("\"e1\""),
+        "stale validator was offered"
+    );
+    assert_eq!(seen.last(), Some(&(100, Some(100))));
+
+    // Sidecar without validator or a part without sidecar: no Range at all.
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("gba")).unwrap();
+    std::fs::write(dir.path().join("gba/Big.gba.part"), [9u8; 40]).unwrap();
+    let (base, rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
+    assert_eq!(rx.recv().unwrap().0, None);
+}
+
+#[test]
+fn bundles_never_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let payload = zip_bytes(&[("FF7 (Disc 1).cue", "CUE1")]);
+    let (base, rx) = serve_ranged(payload, "\"e1\"", 1);
+    put_part(dir.path(), "psx", "FF7.cue", b"PKjunk", "\"e1\"", 99);
+    let (res, _) = download_from(&base, &rom(9, "psx", "FF7.cue", "FF7", true), dir.path());
+    res.unwrap();
+    assert_eq!(rx.recv().unwrap(), (None, None));
+    assert!(dir.path().join("psx/FF7.m3u").exists());
+}
+
+#[test]
+fn dropped_connection_keeps_part_then_next_attempt_resumes() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    // Raw server: promise 100 bytes, send 40, hang up.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let prefix = body[..40].to_vec();
+    std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        let mut req = [0u8; 2048];
+        let _ = std::io::Read::read(&mut s, &mut req);
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nETag: \"e1\"\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        s.write_all(&prefix).unwrap();
+    });
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let (res, _) = download_from(&base, &r, dir.path());
+    assert!(matches!(res, Err(Error::Network(_))), "got {res:?}");
+    assert_eq!(std::fs::read(dir.path().join("gba/Big.gba.part")).unwrap(), &body[..40]);
+    assert!(dir.path().join("gba/Big.gba.part.json").exists());
+
+    let (base, rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    let (res, _) = download_from(&base, &r, dir.path());
+    assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
+    assert_eq!(rx.recv().unwrap().0.as_deref(), Some("bytes=40-"));
+}

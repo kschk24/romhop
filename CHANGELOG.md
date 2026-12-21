@@ -14,7 +14,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - upload-progress: TODO changelog entry written by its unit
 - scan-vm: TODO changelog entry written by its unit
 - scan-dialog: TODO changelog entry written by its unit
-- gallery-vm: TODO changelog entry written by its unit
+- Gallery sort control logic (Name A-Z/Z-A, Recently added, File size, Release year; unknown last) and regions/languages/tags filter chips values (`available_*`). Default order is now Name A-Z, not library order.
 - gallery-view: TODO changelog entry written by its unit
 - pull-bg: TODO changelog entry written by its unit
 - dedup-settings: TODO changelog entry written by its unit
@@ -34,7 +34,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - remove-vm: TODO changelog entry written by its unit
 - remove-dialog: TODO changelog entry written by its unit
 - Core persistent download queue (JSON, atomic save, update barrier item) for resumable downloads.
-- range-resume: TODO changelog entry written by its unit
+- Single-file rom downloads resume after a dropped connection: `.part` + `.part.json` sidecar (size, ETag/Last-Modified), `Range` + `If-Range`; bundles, non-206 answers and stale validators restart from zero.
 - queue-service: TODO changelog entry written by its unit
 - queue-ui: TODO changelog entry written by its unit
 

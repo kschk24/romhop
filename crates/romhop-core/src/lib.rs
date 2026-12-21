@@ -35,3 +35,4 @@ pub mod upload_session;
 pub use cancel::CancelToken;
 pub use error::{Error, Result};
 pub use model::{Overrides, Rom, RomStream};
+pub use romm_content::{ContentStream, ResumePoint};

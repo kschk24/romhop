@@ -176,3 +176,64 @@ fn external_cover_url_is_encoded_without_token() {
     assert_eq!(seen.path, "/img/a%20b.jpg");
     assert_eq!(seen.auth, None);
 }
+
+#[test]
+fn ranged_request_sends_range_and_if_range_and_reports_206() {
+    use romhop_core::ResumePoint;
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen2 = seen.clone();
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    thread::spawn(move || {
+        for i in 0..3 {
+            let req = server.recv().unwrap();
+            let h = |n: &str| {
+                req.headers()
+                    .iter()
+                    .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(n))
+                    .map(|h| h.value.as_str().to_string())
+            };
+            seen2.lock().unwrap().push((h("Range"), h("If-Range")));
+            let hdr = |k: &str, v: &str| tiny_http::Header::from_bytes(k, v).unwrap();
+            let resp = match i {
+                0 => tiny_http::Response::from_data(b"cdef".to_vec())
+                    .with_status_code(206)
+                    .with_header(hdr("Content-Range", "bytes 2-5/6"))
+                    .with_header(hdr("ETag", "\"v2\"")),
+                // Server ignores the range (e.g. stale validator): full body with a new Last-Modified.
+                1 => tiny_http::Response::from_data(b"abcdef".to_vec())
+                    .with_header(hdr("Last-Modified", "Wed, 01 Jan 2025 00:00:00 GMT")),
+                // 206 that starts elsewhere than asked: refuse.
+                _ => tiny_http::Response::from_data(b"ef".to_vec())
+                    .with_status_code(206)
+                    .with_header(hdr("Content-Range", "bytes 4-5/6")),
+            };
+            req.respond(resp).unwrap();
+        }
+    });
+    let c = client(&base, "");
+    let point = ResumePoint {
+        offset: 2,
+        validator: "\"v1\"".into(),
+    };
+
+    let mut got = c.stream_rom_content_from(1, "x", Some(&point)).unwrap();
+    assert!(got.resumed);
+    assert_eq!((got.full_size, got.stream.total), (Some(6), Some(4)));
+    assert_eq!(got.validator.as_deref(), Some("\"v2\""));
+    let mut body = Vec::new();
+    got.stream.reader.read_to_end(&mut body).unwrap();
+    assert_eq!(body, b"cdef");
+
+    let got = c.stream_rom_content_from(1, "x", Some(&point)).unwrap();
+    assert!(!got.resumed, "200 = restart from zero");
+    assert_eq!(got.full_size, Some(6));
+    assert_eq!(got.validator.as_deref(), Some("Wed, 01 Jan 2025 00:00:00 GMT"));
+
+    assert!(matches!(
+        c.stream_rom_content_from(1, "x", Some(&point)),
+        Err(Error::Network(_))
+    ));
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0], (Some("bytes=2-".into()), Some("\"v1\"".into())));
+}

@@ -14,6 +14,7 @@ use crate::mapping_cache::{MappingCache, seed_entry};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 use crate::romm_client::RommClient;
+use crate::romm_content::{ContentStream, ResumePoint};
 use crate::upload_discover::game_file_path;
 
 /// Rom files that are themselves archives: a zip payload IS the rom, not a server bundle.
@@ -170,9 +171,50 @@ pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -
     let file_name = base_name(&rom.fs_name).to_string();
     let part = system_dir.join(format!("{file_name}.part"));
 
+    let meta = resume_meta_path(&part);
     let result = download_and_finalize(rom, client, opts, &system, game_name, &system_dir, &file_name, &part);
-    let _ = fs::remove_file(&part);
+    // A dropped connection keeps `.part` + sidecar so the next attempt can continue with a Range request.
+    // Everything else (done, cancel, other errors) leaves nothing behind.
+    let keep = matches!(result, Err(Error::Network(_))) && meta.exists();
+    if !keep {
+        let _ = fs::remove_file(&part);
+        let _ = fs::remove_file(&meta);
+    }
     result
+}
+
+/// What the `.part` file is a prefix of: lets a later attempt ask for the rest only (`Range` + `If-Range`).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ResumeMeta {
+    /// Size of the whole file, if the server said.
+    size: Option<u64>,
+    /// ETag or Last-Modified of the file the bytes came from.
+    validator: String,
+}
+
+fn resume_meta_path(part: &Path) -> PathBuf {
+    let mut name = part.as_os_str().to_owned();
+    name.push(".json");
+    PathBuf::from(name)
+}
+
+/// Single-file roms only: a multi-disc server bundle is a zip made on the fly, so a prefix of it is worthless.
+fn resumable(rom: &Rom, is_multi_file: Option<bool>) -> bool {
+    let m3u = Path::new(&rom.fs_name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("m3u"));
+    !rom.has_multiple_files && !m3u && is_multi_file != Some(true)
+}
+
+/// The `.part` prefix and its sidecar, when both are usable and the file is not already complete.
+fn load_resume(part: &Path, meta: &Path) -> Option<ResumePoint> {
+    let m: ResumeMeta = serde_json::from_slice(&fs::read(meta).ok()?).ok()?;
+    let offset = fs::metadata(part).ok()?.len();
+    let short = m.size.is_none_or(|s| offset < s);
+    (offset > 0 && short && !m.validator.is_empty()).then_some(ResumePoint {
+        offset,
+        validator: m.validator,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -197,10 +239,46 @@ fn download_and_finalize(
     } = opts;
     let mut limiter = RateLimiter::new(Box::new(move || rate_limit_kbps()));
 
-    let mut stream = client.stream_rom_content(rom.id, &rom.fs_name)?;
-    let mut out = fs::File::create(part).map_err(|e| Error::io(part, e))?;
+    let can_resume = resumable(rom, is_multi_file);
+    let meta = resume_meta_path(part);
+    let point = if can_resume { load_resume(part, &meta) } else { None };
+    let ContentStream {
+        mut stream,
+        resumed,
+        full_size,
+        validator,
+    } = match client.stream_rom_content_from(rom.id, &rom.fs_name, point.as_ref()) {
+        // Range not satisfiable (the prefix is longer than the file now): start over.
+        Err(Error::Http { status: 416, .. }) if point.is_some() => {
+            client.stream_rom_content_from(rom.id, &rom.fs_name, None)?
+        }
+        other => other?,
+    };
+    let mut downloaded = match (&point, resumed) {
+        (Some(p), true) => p.offset,
+        _ => 0,
+    };
+    let mut out = if resumed {
+        fs::OpenOptions::new().append(true).open(part)
+    } else {
+        fs::File::create(part)
+    }
+    .map_err(|e| Error::io(part, e))?;
+    match validator.filter(|_| can_resume) {
+        Some(validator) => {
+            let json = serde_json::to_vec(&ResumeMeta {
+                size: full_size,
+                validator,
+            })?;
+            fs::write(&meta, json).map_err(|e| Error::io(&meta, e))?;
+        }
+        None => {
+            let _ = fs::remove_file(&meta);
+        }
+    }
+    let total = full_size.or(stream.total);
+    limiter.last_total = downloaded;
     let mut buf = vec![0u8; CHUNK];
-    let mut downloaded: u64 = 0;
     loop {
         let n = stream
             .reader
@@ -215,7 +293,7 @@ fn download_and_finalize(
         out.write_all(&buf[..n]).map_err(|e| Error::io(part, e))?;
         downloaded += n as u64;
         if let Some(cb) = on_progress.as_mut() {
-            cb(downloaded, stream.total);
+            cb(downloaded, total);
         }
         limiter.tick(downloaded);
     }
