@@ -36,10 +36,19 @@ pub use romhop_core::{CancelToken, Rom};
 /// (bytes with no decimals, larger units with one; base 1024; TB is the largest unit).
 /// Shared by the download bar, upload dialog and detail panel.
 pub fn human_size(num_bytes: u64) -> String {
-    todo!("seam: human_size {num_bytes}")
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = num_bytes as f64;
+    for (i, unit) in UNITS.iter().enumerate() {
+        if value < 1024.0 || i == UNITS.len() - 1 {
+            return if i == 0 { format!("{value:.0} {unit}") } else { format!("{value:.1} {unit}") };
+        }
+        value /= 1024.0;
+    }
+    unreachable!()
 }
 
 /// Transfer speed: `human_size(bytes_per_sec) + "/s"`, e.g. `"1.2 MB/s"`. Negative/NaN -> `"0 B/s"`.
 pub fn human_speed(bytes_per_sec: f64) -> String {
-    todo!("seam: human_speed {bytes_per_sec}")
+    let b = if bytes_per_sec.is_finite() && bytes_per_sec > 0.0 { bytes_per_sec as u64 } else { 0 };
+    format!("{}/s", human_size(b))
 }

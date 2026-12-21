@@ -2,26 +2,58 @@
 //! knobs (set them before the call) and the records (read them after). No sleeping except
 //! `FakeSync::run`, which polls its cancel token every 5 ms.
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
-use romhop_core::config::Settings;
+use romhop_core::config::{Settings, default_settings};
 use romhop_core::{CancelToken, Rom};
 
-use crate::events::EventSink;
+use crate::events::{ActivityKind, AppEvent, DownloadEvent, EventSink, SyncEvent, SyncState, UpdateEvent, UploadEvent};
 use crate::services::*;
 use crate::vm::conflict::{ConflictChoice, PullConflict};
+
+const FAKE_ROOT: &str = "/tmp/romhop-fake";
 
 /// Six roms on two platforms: ids 1-3 `snes` ("Super Nintendo"), ids 4-6 `gba` ("Game Boy Advance").
 /// Names "Snes Game 1".."Snes Game 3", "Gba Game 4".."Gba Game 6"; `fs_name` = `<name>.zip`; no covers.
 pub fn sample_roms() -> Vec<Rom> {
-    todo!("seam: sample_roms")
+    (1..=6)
+        .map(|id| {
+            let (slug, label, platform) = if id <= 3 {
+                ("snes", "Snes", "Super Nintendo")
+            } else {
+                ("gba", "Gba", "Game Boy Advance")
+            };
+            let name = format!("{label} Game {id}");
+            Rom {
+                id,
+                name: name.clone(),
+                platform_slug: slug.into(),
+                fs_name: format!("{name}.zip"),
+                fs_name_no_ext: name.clone(),
+                file_names: vec![format!("{name}.zip")],
+                platform_name: Some(platform.into()),
+                ..Rom::default()
+            }
+        })
+        .collect()
 }
 
 /// `Settings` that count as configured: `romm_url = "http://romm.test"`, roms/saves/states under `/tmp/romhop-fake`.
 pub fn configured_settings() -> Settings {
-    todo!("seam: configured_settings")
+    let mut s = default_settings();
+    s.romm_url = "http://romm.test".into();
+    s.roms_root = PathBuf::from(FAKE_ROOT).join("roms");
+    s.saves_dir = PathBuf::from(FAKE_ROOT).join("saves");
+    s.states_dir = PathBuf::from(FAKE_ROOT).join("states");
+    s
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[derive(Default)]
@@ -36,27 +68,48 @@ pub struct FakeLibrary {
 
 impl FakeLibrary {
     pub fn with_roms(roms: Vec<Rom>) -> Self {
-        todo!("seam: FakeLibrary::with_roms {}", roms.len())
+        Self { roms: Mutex::new(roms), ..Self::default() }
+    }
+    fn check_fail(&self) -> ServiceResult<()> {
+        match lock(&self.fail).clone() {
+            Some(msg) => Err(ServiceError(msg)),
+            None => Ok(()),
+        }
     }
 }
 
 impl LibraryService for FakeLibrary {
     fn list_roms(&self) -> ServiceResult<Vec<Rom>> {
-        todo!("seam: FakeLibrary::list_roms")
+        self.check_fail()?;
+        Ok(lock(&self.roms).clone())
     }
     fn downloaded_ids(&self, roms: &[Rom]) -> BTreeSet<i64> {
-        todo!("seam: downloaded_ids {}", roms.len())
+        let d = lock(&self.downloaded);
+        roms.iter().map(|r| r.id).filter(|id| d.contains(id)).collect()
     }
     /// "snes" -> "Super Nintendo", "gba" -> "Game Boy Advance", else the slug.
     fn platform_name(&self, slug: &str) -> String {
-        todo!("seam: platform_name {slug}")
+        match slug {
+            "snes" => "Super Nintendo".into(),
+            "gba" => "Game Boy Advance".into(),
+            other => other.into(),
+        }
     }
     fn cover_bytes(&self, rom: &Rom) -> ServiceResult<Option<Vec<u8>>> {
-        todo!("seam: cover_bytes {}", rom.id)
+        Ok(lock(&self.covers).get(&rom.id).cloned())
     }
     /// `romm_url = "http://romm.test/rom/<id>"`, `local_dir` = `/tmp/romhop-fake/roms/<slug>` when downloaded.
     fn rom_detail(&self, rom: &Rom) -> ServiceResult<RomDetail> {
-        todo!("seam: rom_detail {}", rom.id)
+        self.check_fail()?;
+        let downloaded = lock(&self.downloaded).contains(&rom.id);
+        Ok(RomDetail {
+            summary: Some(format!("About {}", rom.name)),
+            release_year: Some(1994),
+            genres: vec!["Action".into()],
+            size_bytes: Some(4 * 1024 * 1024),
+            romm_url: format!("http://romm.test/rom/{}", rom.id),
+            local_dir: downloaded.then(|| PathBuf::from(FAKE_ROOT).join("roms").join(&rom.platform_slug)),
+        })
     }
 }
 
@@ -71,14 +124,57 @@ pub struct FakeDownloads {
 
 impl Default for FakeDownloads {
     fn default() -> Self {
-        todo!("seam: FakeDownloads::default (item_bytes 2 MiB)")
+        Self { item_bytes: 2 * 1024 * 1024, fail_ids: Mutex::default(), calls: Mutex::default() }
     }
 }
 
 impl DownloadService for FakeDownloads {
     /// Checks `cancel` before each item; once set, emits `BatchFinished { cancelled: true }`.
     fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
-        todo!("seam: FakeDownloads::download {} {events:?} {cancel:?}", roms.len())
+        lock(&self.calls).push(roms.iter().map(|r| r.id).collect());
+        let total = roms.len();
+        let mut sum = DownloadSummary::default();
+        events.emit(AppEvent::Download(DownloadEvent::BatchStarted { total }));
+        for (i, rom) in roms.iter().enumerate() {
+            if cancel.is_cancelled() {
+                sum.cancelled = true;
+                break;
+            }
+            events.emit(AppEvent::Download(DownloadEvent::ItemStarted {
+                rom_id: rom.id,
+                name: rom.name.clone(),
+                index: i + 1,
+                total,
+            }));
+            for done in [self.item_bytes / 2, self.item_bytes] {
+                events.emit(AppEvent::Download(DownloadEvent::Progress {
+                    rom_id: rom.id,
+                    done,
+                    total: Some(self.item_bytes),
+                    bytes_per_sec: 1024.0 * 1024.0,
+                }));
+            }
+            if lock(&self.fail_ids).contains(&rom.id) {
+                sum.failed += 1;
+                events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
+                    rom_id: rom.id,
+                    message: format!("Download failed: {}", rom.name),
+                }));
+            } else {
+                sum.completed += 1;
+                events.emit(AppEvent::Download(DownloadEvent::ItemFinished {
+                    rom_id: rom.id,
+                    path: PathBuf::from(FAKE_ROOT).join("roms").join(&rom.platform_slug).join(&rom.fs_name),
+                }));
+                events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
+            }
+        }
+        events.emit(AppEvent::Download(DownloadEvent::BatchFinished {
+            completed: sum.completed,
+            failed: sum.failed,
+            cancelled: sum.cancelled,
+        }));
+        sum
     }
 }
 
@@ -94,29 +190,38 @@ pub struct FakeSettings {
 
 impl FakeSettings {
     pub fn new(settings: Settings, token: Option<&str>) -> Self {
-        todo!("seam: FakeSettings::new {settings:?} {token:?}")
+        Self {
+            settings: Mutex::new(settings),
+            token: Mutex::new(token.map(str::to_owned)),
+            ping_ok: Mutex::new(true),
+            saves: AtomicUsize::new(0),
+            retroarch: None,
+        }
     }
 }
 
 impl SettingsService for FakeSettings {
     fn load(&self) -> Settings {
-        todo!("seam: load")
+        lock(&self.settings).clone()
     }
     fn save(&self, settings: &Settings) -> ServiceResult<()> {
-        todo!("seam: save {settings:?}")
+        *lock(&self.settings) = settings.clone();
+        self.saves.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
     fn has_token(&self) -> bool {
-        todo!("seam: has_token")
+        lock(&self.token).as_deref().is_some_and(|t| !t.is_empty())
     }
     fn set_token(&self, token: &str) -> ServiceResult<()> {
-        todo!("seam: set_token {token}")
+        *lock(&self.token) = Some(token.to_owned());
+        Ok(())
     }
     /// Fails with "Connection failed" unless `ping_ok`.
-    fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()> {
-        todo!("seam: test_connection {url} {token}")
+    fn test_connection(&self, _url: &str, _token: &str) -> ServiceResult<()> {
+        if *lock(&self.ping_ok) { Ok(()) } else { Err(ServiceError("Connection failed".into())) }
     }
     fn detect_retroarch(&self) -> Option<RetroarchDetect> {
-        todo!("seam: detect_retroarch")
+        self.retroarch.clone()
     }
 }
 
@@ -129,7 +234,12 @@ pub struct FakeSync {
 impl SyncService for FakeSync {
     /// Emits `State(Watching)`, waits for `cancel`, emits `Stopped { error: None }`.
     fn run(&self, events: &EventSink, cancel: &CancelToken) {
-        todo!("seam: FakeSync::run {events:?} {cancel:?}")
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        events.emit(AppEvent::Sync(SyncEvent::State(SyncState::Watching)));
+        while !cancel.is_cancelled() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        events.emit(AppEvent::Sync(SyncEvent::Stopped { error: None }));
     }
 }
 
@@ -145,12 +255,20 @@ impl PullService for FakePull {
     /// `written` = answers that were `UseRemote`, `kept` = the rest.
     fn pull(
         &self,
-        rom_ids: &[i64],
+        _rom_ids: &[i64],
         resolve: &(dyn Fn(&PullConflict) -> ConflictChoice + Sync),
-        events: &EventSink,
+        _events: &EventSink,
     ) -> ServiceResult<PullSummary> {
-        let _ = resolve;
-        todo!("seam: FakePull::pull {rom_ids:?} {events:?}")
+        let mut sum = PullSummary::default();
+        for c in &self.conflicts {
+            let choice = resolve(c);
+            lock(&self.answers).push(choice);
+            match choice {
+                ConflictChoice::UseRemote => sum.written += 1,
+                ConflictChoice::KeepLocal => sum.kept += 1,
+            }
+        }
+        Ok(sum)
     }
 }
 
@@ -164,13 +282,29 @@ pub struct FakeUpload {
 
 impl UploadService for FakeUpload {
     fn candidates(&self) -> ServiceResult<Vec<UploadCandidate>> {
-        todo!("seam: candidates")
+        Ok(self.candidates.clone())
     }
     fn upload(&self, games: Vec<UploadCandidate>, events: &EventSink, cancel: &CancelToken) -> ServiceResult<()> {
-        todo!("seam: FakeUpload::upload {} {events:?} {cancel:?}", games.len())
+        let total = games.len();
+        events.emit(AppEvent::Upload(UploadEvent::BatchStarted { total }));
+        let mut cancelled = false;
+        for (i, g) in games.iter().enumerate() {
+            if cancel.is_cancelled() {
+                cancelled = true;
+                break;
+            }
+            events.emit(AppEvent::Upload(UploadEvent::ItemStarted { index: i + 1, total, game_name: g.game_name.clone() }));
+            events.emit(AppEvent::Upload(UploadEvent::Progress { game_name: g.game_name.clone(), sent: 100, total: 100 }));
+            let msg = format!("Uploaded {} (1 file(s))", g.game_name);
+            events.emit(AppEvent::Upload(UploadEvent::Message { is_error: false, message: msg.clone() }));
+            events.activity(ActivityKind::UploadDone, msg);
+            lock(&self.uploaded).push(g.game_name.clone());
+        }
+        events.emit(AppEvent::Upload(UploadEvent::BatchFinished { cancelled }));
+        Ok(())
     }
     fn interrupted_session(&self) -> Option<String> {
-        todo!("seam: interrupted_session")
+        lock(&self.interrupted).clone()
     }
 }
 
@@ -182,7 +316,8 @@ pub struct FakeScan {
 
 impl ScanService for FakeScan {
     fn scan(&self) -> ServiceResult<ScanSummary> {
-        todo!("seam: FakeScan::scan")
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(self.summary.clone())
     }
 }
 
@@ -196,14 +331,20 @@ pub struct FakeUpdate {
 impl UpdateService for FakeUpdate {
     /// Ignores prereleases unless `include_prereleases`.
     fn check(&self, include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>> {
-        todo!("seam: check {include_prereleases}")
+        Ok(lock(&self.available).clone().filter(|u| include_prereleases || !u.prerelease))
     }
     /// Emits `Downloading { 50 }`, `Downloading { 100 }`, `ReadyToRestart`.
-    fn install(&self, info: &UpdateInfo, events: &EventSink) -> ServiceResult<()> {
-        todo!("seam: install {info:?} {events:?}")
+    fn install(&self, _info: &UpdateInfo, events: &EventSink) -> ServiceResult<()> {
+        self.installs.fetch_add(1, Ordering::SeqCst);
+        for percent in [50, 100] {
+            events.emit(AppEvent::Update(UpdateEvent::Downloading { percent }));
+        }
+        events.emit(AppEvent::Update(UpdateEvent::ReadyToRestart));
+        Ok(())
     }
     fn restart(&self) -> ServiceResult<()> {
-        todo!("seam: restart")
+        self.restarts.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -225,14 +366,53 @@ impl Fakes {
     /// retroarch detected at `/tmp/romhop-fake/ra/{saves,states}`, one upload candidate per platform,
     /// scan summary 4 matched / ["Unknown Game"] unmatched.
     pub fn new() -> Self {
-        todo!("seam: Fakes::new")
+        Self::build(configured_settings(), Some("tok"))
     }
     /// Like `new` but unconfigured: default settings, no token (wizard auto-launches).
     pub fn unconfigured() -> Self {
-        todo!("seam: Fakes::unconfigured")
+        Self::build(default_settings(), None)
+    }
+    fn build(settings: Settings, token: Option<&str>) -> Self {
+        let mut fs = FakeSettings::new(settings, token);
+        let ra = PathBuf::from(FAKE_ROOT).join("ra");
+        fs.retroarch = Some(RetroarchDetect { saves_dir: ra.join("saves"), states_dir: ra.join("states") });
+        let cand = |g: &str, slug: &str, name: &str| UploadCandidate {
+            game_name: g.into(),
+            platform_slug: slug.into(),
+            platform_name: name.into(),
+            already_uploaded: false,
+        };
+        Self {
+            library: Arc::new(FakeLibrary::with_roms(sample_roms())),
+            downloads: Arc::new(FakeDownloads::default()),
+            settings: Arc::new(fs),
+            sync: Arc::new(FakeSync::default()),
+            pull: Arc::new(FakePull::default()),
+            upload: Arc::new(FakeUpload {
+                candidates: vec![
+                    cand("Local Snes", "snes", "Super Nintendo"),
+                    cand("Local Gba", "gba", "Game Boy Advance"),
+                ],
+                ..FakeUpload::default()
+            }),
+            scan: Arc::new(FakeScan {
+                summary: ScanSummary { matched: 4, unmatched: vec!["Unknown Game".into()], collisions: 0 },
+                calls: AtomicUsize::new(0),
+            }),
+            update: Arc::new(FakeUpdate::default()),
+        }
     }
     pub fn services(&self) -> AppServices {
-        todo!("seam: Fakes::services")
+        AppServices {
+            library: self.library.clone(),
+            downloads: self.downloads.clone(),
+            settings: self.settings.clone(),
+            sync: self.sync.clone(),
+            pull: self.pull.clone(),
+            upload: self.upload.clone(),
+            scan: self.scan.clone(),
+            update: self.update.clone(),
+        }
     }
 }
 
@@ -241,4 +421,3 @@ impl Default for Fakes {
         Self::new()
     }
 }
-

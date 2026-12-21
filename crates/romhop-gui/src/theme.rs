@@ -22,14 +22,46 @@ impl Global for Theme {}
 
 impl Theme {
     pub fn dark() -> Self {
-        todo!("seam: Theme::dark {:?}", rgb(0))
+        Self {
+            dark: true,
+            bg: rgb(0x1e1f22),
+            panel: rgb(0x2b2d31),
+            accent: rgb(0x5865f2),
+            text: rgb(0xe6e6e6),
+            text_dim: rgb(0x9a9a9a),
+            border: rgb(0x3a3c42),
+            ok: rgb(0x3ba55d),
+            warn: rgb(0xfaa61a),
+            error: rgb(0xed4245),
+            radius: 6.,
+            font_size: 13.,
+        }
     }
     pub fn light() -> Self {
-        todo!("seam: Theme::light")
+        Self {
+            dark: false,
+            bg: rgb(0xf3f3f3),
+            panel: rgb(0xffffff),
+            accent: rgb(0x5865f2),
+            text: rgb(0x1e1f22),
+            text_dim: rgb(0x5a5a5a),
+            border: rgb(0xd0d0d0),
+            ok: rgb(0x2d8a4e),
+            warn: rgb(0xc77c02),
+            error: rgb(0xd83c3e),
+            ..Self::dark()
+        }
     }
     /// `mode` = "light" | "dark" | "system" (anything else = system); system Light/VibrantLight -> light, else dark.
     pub fn resolve(mode: &str, system: WindowAppearance) -> Self {
-        todo!("seam: Theme::resolve {mode} {system:?}")
+        match mode {
+            "light" => Self::light(),
+            "dark" => Self::dark(),
+            _ => match system {
+                WindowAppearance::Light | WindowAppearance::VibrantLight => Self::light(),
+                _ => Self::dark(),
+            },
+        }
     }
 }
 

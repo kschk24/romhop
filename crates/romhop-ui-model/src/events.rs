@@ -147,10 +147,10 @@ pub struct ActivityEvent {
 impl ActivityEvent {
     /// Timestamp = now.
     pub fn new(kind: ActivityKind, message: impl Into<String>) -> Self {
-        todo!("seam: ActivityEvent::new {kind:?} {}", message.into())
+        Self { kind, message: message.into(), timestamp: SystemTime::now() }
     }
     pub fn is_error(&self) -> bool {
-        todo!("seam: is_error")
+        self.kind == ActivityKind::Error
     }
 }
 
@@ -164,22 +164,23 @@ pub struct EventReceiver(mpsc::Receiver<AppEvent>);
 
 /// New connected sink/receiver pair.
 pub fn channel() -> (EventSink, EventReceiver) {
-    todo!("seam: channel")
+    let (tx, rx) = mpsc::channel();
+    (EventSink(tx), EventReceiver(rx))
 }
 
 impl EventSink {
     pub fn emit(&self, event: AppEvent) {
-        todo!("seam: emit {event:?} {:?}", self.0)
+        let _ = self.0.send(event);
     }
     /// Shorthand for `emit(AppEvent::Activity(ActivityEvent::new(kind, message)))`.
     pub fn activity(&self, kind: ActivityKind, message: impl Into<String>) {
-        todo!("seam: activity {kind:?} {}", message.into())
+        self.emit(AppEvent::Activity(ActivityEvent::new(kind, message)));
     }
 }
 
 impl EventReceiver {
     /// Every event queued right now, without blocking.
     pub fn drain(&self) -> Vec<AppEvent> {
-        todo!("seam: drain {:?}", self.0)
+        self.0.try_iter().collect()
     }
 }

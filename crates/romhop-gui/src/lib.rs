@@ -16,11 +16,13 @@ pub mod widgets;
 
 use std::sync::Arc;
 
-use gpui::{Context, Global};
+use gpui::{App, AppContext, Bounds, Context, Global, QuitMode, WindowBounds, WindowHandle, WindowOptions, px, size};
 pub use romhop_ui_model as model;
-use romhop_ui_model::{AppServices, EventSink};
+use romhop_ui_model::{AppServices, EventReceiver, EventSink};
 
-use crate::platform::Platform;
+use crate::shell::Shell;
+
+use crate::platform::{LinuxPlatform, Platform, Tray};
 
 /// What every view gets at construction. Cheap to clone.
 #[derive(Clone)]
@@ -39,14 +41,86 @@ pub fn run_bg<V: 'static, T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
     done: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
 ) {
-    let _ = (cx, work, done);
-    todo!("seam: run_bg")
+    let task = cx.background_spawn(async move { work() });
+    cx.spawn(async move |this, cx| {
+        let value = task.await;
+        this.update(cx, |view, cx| {
+            done(view, value, cx);
+            cx.notify();
+        })
+        .ok();
+    })
+    .detach();
 }
 
 /// Start the GUI (blocks until Quit). `romhop gui` calls this with real services; `--fake` and the
 /// smoke test with `Fakes`. Takes the single-instance lock first: a second instance asks the first
 /// to show its window and returns at once.
 pub fn run(services: AppServices) {
-    let _ = services;
-    todo!("seam: run")
+    let (events, rx) = romhop_ui_model::channel();
+    let platform: Arc<dyn Platform> = Arc::new(LinuxPlatform);
+    if let Ok(false) = platform.single_instance(events.clone()) {
+        return;
+    }
+    let tray = match platform.tray(events.clone()) {
+        Ok(t) => Some(t),
+        Err(e) => {
+            eprintln!("romhop: no system tray ({e}); closing the window will quit");
+            None
+        }
+    };
+    let ui = Ui { services, events, platform };
+    gpui_platform::application().run(move |cx: &mut App| {
+        start(ui, rx, tray, cx);
+    });
+}
+
+/// App-level state that outlives the window (close-to-tray keeps the shell and its state alive).
+pub struct AppState {
+    pub shell: gpui::Entity<Shell>,
+    pub window: Option<WindowHandle<Shell>>,
+}
+
+impl Global for AppState {}
+
+/// Build the shell inside a running GPUI app and open the window. Used by [`run`] and the smoke test.
+/// Without a tray the app quits when the window closes; with one it stays (`QuitMode::Explicit`).
+pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut App) {
+    cx.set_quit_mode(QuitMode::Explicit);
+    let mode = ui.services.settings.load().theme_mode;
+    cx.set_global(theme::Theme::resolve(&mode, cx.window_appearance()));
+    cx.set_global(ui.clone());
+    let has_tray = tray.is_some();
+    let shell = cx.new(|cx| Shell::new(ui, rx, tray, cx));
+    cx.set_global(AppState { shell, window: None });
+    show_window(cx);
+    if !has_tray {
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+    }
+}
+
+/// Raise the window, or reopen it after close-to-tray.
+pub fn show_window(cx: &mut App) {
+    let (window, shell) = {
+        let s = cx.global::<AppState>();
+        (s.window, s.shell.clone())
+    };
+    if let Some(handle) = window
+        && handle.update(cx, |_, window, _| window.activate_window()).is_ok()
+    {
+        return;
+    }
+    let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+    let handle = cx
+        .open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                app_id: Some("romhop".into()),
+                ..Default::default()
+            },
+            |_, _| shell,
+        )
+        .expect("open window");
+    cx.global_mut::<AppState>().window = Some(handle);
+    cx.activate(true);
 }
