@@ -6,9 +6,8 @@ use std::sync::{Mutex, Once};
 use clap::Args;
 use romhop_core::CancelToken;
 use romhop_core::config::{self, Settings};
-use romhop_core::mapping_cache::MappingCache;
 use romhop_core::romm_client::RommClient;
-use romhop_core::sync_watch::{self, SyncEvent, WatchOptions};
+use romhop_core::sync_watch::{self, SyncEvent};
 use romhop_core::token;
 
 use crate::{Ctx, http_error};
@@ -82,16 +81,8 @@ pub fn watch_saves_with(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> anyhow::Result<i32> {
-    let cache = MappingCache::load(&ctx.mapping_cache_path)?;
-    writeln!(out, "Watching for save changes (Ctrl-C to stop)...")?;
-    let dirs = [settings.saves_dir.clone(), settings.states_dir.clone()];
-    let opts = WatchOptions {
-        debounce: debounce_from(settings.sync_delay_seconds),
-        core_overrides: settings.core_overrides.clone(),
-        state_path: Some(ctx.mapping_cache_path.with_file_name("sync_seen.json")),
-    };
     let mut on_event = |event: SyncEvent| report_event(&event, &mut *out, &mut *err);
-    match sync_watch::watch_and_push(&dirs, &cache, client, &opts, cancel, &mut on_event) {
+    match sync_watch::watch_saves(settings, client, &ctx.mapping_cache_path, cancel, &mut on_event) {
         Ok(()) if cancel.is_cancelled() => {
             writeln!(err, "Aborted!")?;
             Ok(1)
@@ -114,6 +105,9 @@ pub use romhop_core::sync_watch::debounce_from;
 /// so a closed pipe does not stop the watch.
 pub fn report_event(event: &SyncEvent, out: &mut dyn Write, err: &mut dyn Write) {
     match event {
+        SyncEvent::Started { .. } => {
+            let _ = writeln!(out, "Watching for save changes (Ctrl-C to stop)...");
+        }
         SyncEvent::Pushed { file_name } => {
             let _ = writeln!(out, "Synced {file_name}");
         }

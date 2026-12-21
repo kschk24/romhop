@@ -479,6 +479,26 @@ pub fn roms_root_configured(settings: &Settings) -> bool {
     !s.is_empty() && s != "."
 }
 
+/// Why `roms_root` cannot be used for downloads/uploads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RomsRootIssue {
+    /// Empty (or `.`).
+    NotSet,
+    /// Set but unusable (message from [`roms_root_problem`]).
+    Unusable(String),
+}
+
+/// `roms_root` must be set and usable. Frontends word the `NotSet` hint themselves.
+pub fn check_roms_root(settings: &Settings) -> std::result::Result<(), RomsRootIssue> {
+    if !roms_root_configured(settings) {
+        return Err(RomsRootIssue::NotSet);
+    }
+    match roms_root_problem(&settings.roms_root) {
+        Some(problem) => Err(RomsRootIssue::Unusable(problem)),
+        None => Ok(()),
+    }
+}
+
 fn expanduser(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
     if s == "~" {

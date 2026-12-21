@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 
 use clap::Args;
-use romhop_core::config::{self, Settings};
+use romhop_core::config::{self, RomsRootIssue, Settings};
 use romhop_core::download::{BatchEvent, BatchOptions, download_batch, fixed_limit};
 use romhop_core::error::Error;
 use romhop_core::mapping_cache::MappingCache;
@@ -48,18 +48,20 @@ pub fn run(
 
 /// roms_root must be set and usable. Returns `Some(1)` after printing the problem.
 pub fn check_roms_root(settings: &Settings, err: &mut dyn Write) -> anyhow::Result<Option<i32>> {
-    if !config::roms_root_configured(settings) {
-        writeln!(
-            err,
-            "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
-        )?;
-        return Ok(Some(1));
+    match config::check_roms_root(settings) {
+        Ok(()) => Ok(None),
+        Err(RomsRootIssue::NotSet) => {
+            writeln!(
+                err,
+                "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
+            )?;
+            Ok(Some(1))
+        }
+        Err(RomsRootIssue::Unusable(problem)) => {
+            writeln!(err, "{problem}")?;
+            Ok(Some(1))
+        }
     }
-    if let Some(problem) = config::roms_root_problem(&settings.roms_root) {
-        writeln!(err, "{problem}")?;
-        return Ok(Some(1));
-    }
-    Ok(None)
 }
 
 /// Resolve the terms to a deduped batch of roms and download each one. Split from `run` so tests can pass a client

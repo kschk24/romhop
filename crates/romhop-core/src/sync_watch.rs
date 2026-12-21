@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use notify::{RecursiveMode, Watcher};
 
 use crate::cancel::CancelToken;
+use crate::config::Settings;
 use crate::error::{Error, Result};
 use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::mapping_cache::{MappingCache, RomEntry};
@@ -20,6 +21,9 @@ const TICK: Duration = Duration::from_millis(200);
 /// Something worth telling the user while watching.
 #[derive(Debug, Clone)]
 pub enum SyncEvent {
+    /// [`watch_saves`] is set up (cache loaded). `watching` = the saves/states dirs that exist; empty means the
+    /// call returns at once. Sent before the blocking watch starts.
+    Started { watching: Vec<PathBuf> },
     /// `Synced <file_name>` (Python `ActivityKind.SYNC_PUSH`).
     Pushed { file_name: String },
     /// Save collides across systems; carries the candidates for the "Set a core mapping" hint.
@@ -38,6 +42,31 @@ pub fn debounce_from(seconds: f64) -> Duration {
     } else {
         Duration::ZERO
     }
+}
+
+/// Everything a frontend does to watch saves: load the mapping cache, build [`WatchOptions`] from `settings`
+/// (`sync_seen.json` sits beside the cache), announce [`SyncEvent::Started`], then [`watch_and_push`]. Blocks until
+/// `cancel` is set (or no dir exists).
+pub fn watch_saves(
+    settings: &Settings,
+    client: &RommClient,
+    mapping_cache_path: &Path,
+    cancel: &CancelToken,
+    on_event: &mut dyn FnMut(SyncEvent),
+) -> Result<()> {
+    let cache = MappingCache::load(mapping_cache_path)?;
+    let dirs = [settings.saves_dir.clone(), settings.states_dir.clone()];
+    let opts = WatchOptions {
+        debounce: debounce_from(settings.sync_delay_seconds),
+        core_overrides: settings.core_overrides.clone(),
+        state_path: Some(crate::paths::sibling_data_file(
+            mapping_cache_path,
+            "sync_seen.json",
+        )),
+    };
+    let watching = dirs.iter().filter(|d| d.is_dir()).cloned().collect();
+    on_event(SyncEvent::Started { watching });
+    watch_and_push(&dirs, &cache, client, &opts, cancel, on_event)
 }
 
 pub struct WatchOptions {

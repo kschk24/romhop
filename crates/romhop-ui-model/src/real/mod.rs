@@ -42,10 +42,6 @@ impl RealPaths {
             cache_dir: paths::cache_dir(),
         }
     }
-    /// `sync_seen.json` and `upload_session.json` sit next to the mapping cache, as in the CLI.
-    pub(crate) fn data_file(&self, name: &str) -> PathBuf {
-        self.mapping_cache_path.with_file_name(name)
-    }
 }
 
 /// Where the API token lives. The real one is the OS keyring; tests use [`MemoryTokens`].
@@ -145,12 +141,12 @@ impl Shared {
 
     /// `roms_root` must be set and usable; the message says what to fix.
     pub fn check_roms_root(settings: &Settings) -> Result<(), String> {
-        if !config::roms_root_configured(settings) {
-            return Err("ROMs folder not set. Open Settings and set the Rom directory.".into());
-        }
-        match config::roms_root_problem(&settings.roms_root) {
-            Some(problem) => Err(problem),
-            None => Ok(()),
+        match config::check_roms_root(settings) {
+            Ok(()) => Ok(()),
+            Err(config::RomsRootIssue::NotSet) => {
+                Err("ROMs folder not set. Open Settings and set the Rom directory.".into())
+            }
+            Err(config::RomsRootIssue::Unusable(problem)) => Err(problem),
         }
     }
 }
