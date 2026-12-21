@@ -127,7 +127,12 @@ impl Shell {
                 return cx.notify();
             }
             AppEvent::PullRequested(ids) => return start_pull(&self.ui, ids),
-            AppEvent::ShowWindow => return crate::show_window(cx),
+            // Re-entrancy: Shell is mid-update here and `show_window` updates/opens the window whose root
+            // view is this Shell. Run it after the current update ends.
+            AppEvent::ShowWindow => {
+                cx.defer(crate::show_window);
+                return;
+            }
             // Screens see Quit first (sync cancels its watcher), then the app exits below.
             AppEvent::Quit => {}
             AppEvent::SettingsSaved(ref s) => {
