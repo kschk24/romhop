@@ -1,0 +1,19 @@
+[package]
+name = "romhop-gui"
+edition.workspace = true
+version.workspace = true
+
+# GPUI app. Depends on romhop-ui-model only, never on romhop-core directly (spec §4, §11).
+[dependencies]
+romhop-ui-model = { path = "../romhop-ui-model" }
+gpui = { workspace = true }
+gpui_platform = { workspace = true }
+image = "0.25"
+anyhow = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tray-icon = "0.27"
+gtk = "0.19"
+
+[dev-dependencies]
+tempfile = "3.27.0"

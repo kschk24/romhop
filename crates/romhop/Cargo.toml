@@ -9,6 +9,8 @@ path = "src/main.rs"
 
 [dependencies]
 romhop-cli = { path = "../romhop-cli" }
+romhop-gui = { path = "../romhop-gui" }
+romhop-ui-model = { path = "../romhop-ui-model" }
 anyhow = "1"
 clap = { version = "4.6.10", features = ["derive"] }
 

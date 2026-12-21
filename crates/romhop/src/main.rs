@@ -1,6 +1,12 @@
 use clap::Parser as _;
 
 fn main() {
+    // `romhop gui [--fake]` launches the window; everything else is the CLI.
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("gui") {
+        romhop_gui::run(romhop_gui_services(args.iter().any(|a| a == "--fake")));
+        return;
+    }
     let cli = romhop_cli::Cli::parse();
     let ctx = romhop_cli::Ctx::from_env();
     let code = match romhop_cli::run(cli, &ctx, &mut std::io::stdout(), &mut std::io::stderr()) {
@@ -11,4 +17,10 @@ fn main() {
         }
     };
     std::process::exit(code);
+}
+
+/// Services for `romhop gui`. Real core-backed services are not wired yet: both paths use fakes.
+fn romhop_gui_services(fake: bool) -> romhop_ui_model::AppServices {
+    let _ = fake;
+    romhop_ui_model::fakes::Fakes::new().services()
 }

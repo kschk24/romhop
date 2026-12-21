@@ -1,0 +1,181 @@
+//! One blocking trait per domain (spec §11). Real impls wrap romhop-core; [`crate::fakes`] holds
+//! in-memory impls for tests and the smoke run. All traits are `Send + Sync` so the GUI can call
+//! them from GPUI's background executor through an `Arc`.
+use std::collections::BTreeSet;
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use romhop_core::config::Settings;
+use romhop_core::{CancelToken, Rom};
+
+use crate::events::EventSink;
+use crate::vm::conflict::{ConflictChoice, PullConflict};
+
+/// Error a service hands to the GUI: already a user-facing message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceError(pub String);
+
+impl fmt::Display for ServiceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ServiceError {}
+
+impl From<romhop_core::Error> for ServiceError {
+    fn from(e: romhop_core::Error) -> Self {
+        ServiceError(e.to_string())
+    }
+}
+
+pub type ServiceResult<T> = Result<T, ServiceError>;
+
+/// Extra fields for the detail panel (fetched on focus, may be slow).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RomDetail {
+    pub summary: Option<String>,
+    pub release_year: Option<i32>,
+    pub genres: Vec<String>,
+    pub size_bytes: Option<u64>,
+    /// Web page of this rom in RomM ("Open in RomM").
+    pub romm_url: String,
+    /// Local game folder when downloaded ("Open folder").
+    pub local_dir: Option<PathBuf>,
+}
+
+pub trait LibraryService: Send + Sync {
+    /// All roms of the server (paginated by the impl).
+    fn list_roms(&self) -> ServiceResult<Vec<Rom>>;
+    /// Ids of `roms` already present under `roms_root`.
+    fn downloaded_ids(&self, roms: &[Rom]) -> BTreeSet<i64>;
+    /// Display name of a RomM platform slug (shared `PlatformNames` cache).
+    fn platform_name(&self, slug: &str) -> String;
+    /// Small cover bytes (`path_cover_small`, on-disk cached). `Ok(None)` = rom has no cover.
+    /// Decode/downscale is the GUI's job (`romhop_gui::covers`).
+    fn cover_bytes(&self, rom: &Rom) -> ServiceResult<Option<Vec<u8>>>;
+    fn rom_detail(&self, rom: &Rom) -> ServiceResult<RomDetail>;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DownloadSummary {
+    pub completed: usize,
+    pub failed: usize,
+    pub cancelled: bool,
+}
+
+pub trait DownloadService: Send + Sync {
+    /// Download `roms` one after the other, emitting `AppEvent::Download(..)` for every step
+    /// (`BatchStarted` first, `BatchFinished` last, also on cancel) plus `ActivityKind::DownloadDone`
+    /// per finished game. Rate limit is read live from settings by the impl. `cancel` stops the whole batch.
+    fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
+}
+
+/// RetroArch install found on this machine (wizard pre-fills saves/states dirs).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RetroarchDetect {
+    pub saves_dir: PathBuf,
+    pub states_dir: PathBuf,
+}
+
+pub trait SettingsService: Send + Sync {
+    fn load(&self) -> Settings;
+    /// Write `settings.ini` (never contains the token).
+    fn save(&self, settings: &Settings) -> ServiceResult<()>;
+    /// A token is stored in the keyring.
+    fn has_token(&self) -> bool;
+    /// Store the token in the keyring (never in the ini). Live: running clients pick it up.
+    fn set_token(&self, token: &str) -> ServiceResult<()>;
+    /// Ping RomM with these credentials (wizard "Test"; `""` token = use the stored one).
+    fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()>;
+    fn detect_retroarch(&self) -> Option<RetroarchDetect>;
+}
+
+pub trait SyncService: Send + Sync {
+    /// Reconcile then watch saves/states and push changes until `cancel` is set. Emits
+    /// `SyncEvent::State(Watching)` once watching, `Pushed`/`Failed`/`Ambiguous` per file,
+    /// `Stopped { error }` at the end, and `ActivityKind::SyncPush` per push. Blocks.
+    fn run(&self, events: &EventSink, cancel: &CancelToken);
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullSummary {
+    pub written: usize,
+    pub skipped: usize,
+    pub kept: usize,
+    pub failed: usize,
+    pub missing: usize,
+}
+
+pub trait PullService: Send + Sync {
+    /// Pull saves and states of `rom_ids`. For each differing local file `resolve` is called
+    /// (from this background thread; it may block until the user answers).
+    fn pull(
+        &self,
+        rom_ids: &[i64],
+        resolve: &(dyn Fn(&PullConflict) -> ConflictChoice + Sync),
+        events: &EventSink,
+    ) -> ServiceResult<PullSummary>;
+}
+
+/// One local game offered in the upload dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UploadCandidate {
+    pub game_name: String,
+    /// RomM platform slug (filter key).
+    pub platform_slug: String,
+    pub platform_name: String,
+    /// Already in RomM: shown disabled.
+    pub already_uploaded: bool,
+}
+
+pub trait UploadService: Send + Sync {
+    fn candidates(&self) -> ServiceResult<Vec<UploadCandidate>>;
+    /// Upload sequentially, emitting `AppEvent::Upload(..)` and `ActivityKind::UploadDone`. Blocks.
+    fn upload(&self, games: Vec<UploadCandidate>, events: &EventSink, cancel: &CancelToken) -> ServiceResult<()>;
+    /// An earlier upload session crashed mid-way: message for the crash-safe notice, `None` if clean.
+    fn interrupted_session(&self) -> Option<String>;
+}
+
+/// Result of a local-library scan (seeds the mapping cache).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScanSummary {
+    pub matched: usize,
+    /// Display names of local games without a RomM match.
+    pub unmatched: Vec<String>,
+    pub collisions: usize,
+}
+
+pub trait ScanService: Send + Sync {
+    fn scan(&self) -> ServiceResult<ScanSummary>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub prerelease: bool,
+    pub notes_url: String,
+}
+
+pub trait UpdateService: Send + Sync {
+    /// `Ok(None)` = up to date.
+    fn check(&self, include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>>;
+    /// Download + verify + stage the installer, emitting `UpdateEvent::Downloading`/`ReadyToRestart`/`Failed`.
+    fn install(&self, info: &UpdateInfo, events: &EventSink) -> ServiceResult<()>;
+    /// Quit and run the staged installer.
+    fn restart(&self) -> ServiceResult<()>;
+}
+
+/// Every service, injected at app start (folds in TASK-062). Cheap to clone.
+#[derive(Clone)]
+pub struct AppServices {
+    pub library: Arc<dyn LibraryService>,
+    pub downloads: Arc<dyn DownloadService>,
+    pub settings: Arc<dyn SettingsService>,
+    pub sync: Arc<dyn SyncService>,
+    pub pull: Arc<dyn PullService>,
+    pub upload: Arc<dyn UploadService>,
+    pub scan: Arc<dyn ScanService>,
+    pub update: Arc<dyn UpdateService>,
+}
