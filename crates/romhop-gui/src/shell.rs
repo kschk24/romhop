@@ -136,7 +136,7 @@ impl Shell {
                 self.route = route;
                 return cx.notify();
             }
-            AppEvent::PullRequested(ids) => return start_pull(&self.ui, ids),
+            AppEvent::PullRequested(ids) => return start_pull(&self.ui, ids, cx),
             // Re-entrancy: Shell is mid-update here and `show_window` updates/opens the window whose root
             // view is this Shell. Run it after the current update ends.
             AppEvent::ShowWindow => {

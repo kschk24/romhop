@@ -8,21 +8,48 @@ use crate::events::ConnectionState;
 pub const POLL_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Unknown -> Off, Checking -> Busy, Ok -> Ok, Error -> Error.
-pub fn lamp_class(_state: &ConnectionState) -> StatusClass {
-    todo!("lamp-vm")
+pub fn lamp_class(state: &ConnectionState) -> StatusClass {
+    match state {
+        ConnectionState::Unknown => StatusClass::Off,
+        ConnectionState::Checking => StatusClass::Busy,
+        ConnectionState::Ok => StatusClass::Ok,
+        ConnectionState::Error(_) => StatusClass::Error,
+    }
+}
+
+/// Host part of a url (`https://romm.example.com/x` -> `romm.example.com`).
+fn host_of(url: &str) -> &str {
+    let url = url.trim();
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split('/').next().unwrap_or("")
 }
 
 /// Tooltip / label: host of `romm_url` plus the state ("romm.example.com: connected", last error when failed).
-pub fn tooltip(_romm_url: &str, _state: &ConnectionState) -> String {
-    todo!("lamp-vm")
+pub fn tooltip(romm_url: &str, state: &ConnectionState) -> String {
+    let host = host_of(romm_url);
+    let host = if host.is_empty() { "RomM" } else { host };
+    match state {
+        ConnectionState::Unknown => format!("{host}: not checked yet"),
+        ConnectionState::Checking => format!("{host}: checking..."),
+        ConnectionState::Ok => format!("{host}: connected"),
+        ConnectionState::Error(e) => format!("{host}: {e}"),
+    }
 }
 
 /// A poll tick runs a check only while the window is visible and no check is running.
-pub fn should_poll(_window_visible: bool, _state: &ConnectionState) -> bool {
-    todo!("lamp-vm")
+pub fn should_poll(window_visible: bool, state: &ConnectionState) -> bool {
+    window_visible && *state != ConnectionState::Checking
 }
 
 /// Activity-log line for a state change (`None` when the class did not change or the state is `Checking`).
-pub fn activity_line(_old: &ConnectionState, _new: &ConnectionState, _host: &str) -> Option<String> {
-    todo!("lamp-vm")
+pub fn activity_line(old: &ConnectionState, new: &ConnectionState, host: &str) -> Option<String> {
+    if lamp_class(old) == lamp_class(new) {
+        return None;
+    }
+    match new {
+        ConnectionState::Checking => None,
+        ConnectionState::Unknown => None,
+        ConnectionState::Ok => Some(format!("Connected to {host}")),
+        ConnectionState::Error(e) => Some(format!("Connection to {host} failed: {e}")),
+    }
 }

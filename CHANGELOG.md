@@ -16,10 +16,10 @@ All notable changes to romhop are documented here. Format loosely follows
 - Scan dialog: unmatched picker with select all and shift-range, Upload selected with progress and log, collisions line, platform notice (TASK-072.14 #8)
 - Gallery sort control logic (Name A-Z/Z-A, Recently added, File size, Release year; unknown last) and regions/languages/tags filter chips values (`available_*`). Default order is now Name A-Z, not library order.
 - Rust GUI gallery: Sort button cycles Name A-Z/Z-A, Recently added, File size, Release year; Region/Language/Tag chip rows filter the library; an animated banner shows `Loading library…` / `Scan running…` instead of the stale not-configured text; the gallery emits `Busy` around loads and `LibraryFailed` on error (lamp re-checks).
-- pull-bg: TODO changelog entry written by its unit
+- Rust GUI pull (`start_pull`) now runs on GPUI's background executor instead of a bare `std::thread`.
 - dedup-settings: TODO changelog entry written by its unit
 - detail-panel: GUI detail panel shows the platform display name, collapses long descriptions to 10 lines (Show more/less), pins the action buttons below a scrolling body and offers Remove from library for downloaded games.
-- lamp-vm: TODO changelog entry written by its unit
+- Connection lamp logic: state-to-color mapping, host + last-error tooltip, visible-and-idle poll rule and activity line only on color change.
 - lamp-view: Rust GUI bottom bar shows a RomM connection lamp with host and last error; it re-checks at startup, after settings save, on library load failure and every 60 s while the window is visible (paused while hidden in the tray, one re-check on show). Click opens Settings; state changes go to the activity log.
 - esde-core: `romhop_core::esde_cfg::detect_rom_dir` reads the ROMs folder from ES-DE's `es_settings.xml` (empty value -> `~/ROMs`, `%ESPATH%`/`~` expanded, legacy `~/.emulationstation` fallback, `None` without ES-DE).
 - wizard-detect: TODO changelog entry written by its unit

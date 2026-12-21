@@ -65,16 +65,17 @@ impl Render for ConflictDialog {
 
 /// Run a pull in the background for `rom_ids`; conflicts are asked through
 /// `vm::conflict::ask_blocking` (dialog via `OpenDialog(Conflict)`), summary as an activity line.
-/// Called by the shell on `AppEvent::PullRequested`.
-pub fn start_pull(ui: &Ui, rom_ids: Vec<i64>) {
+/// Called by the shell on `AppEvent::PullRequested`. Runs on GPUI's background executor.
+pub fn start_pull(ui: &Ui, rom_ids: Vec<i64>, cx: &gpui::App) {
     let pull = ui.services.pull.clone();
     let events: EventSink = ui.events.clone();
-    // Blocking pull on its own thread: `start_pull` has no `cx`, so it cannot use `run_bg`.
-    std::thread::spawn(move || {
-        let resolve = |conflict: &PullConflict| ask_blocking(&events, conflict);
-        match pull.pull(&rom_ids, &resolve, &events) {
-            Ok(summary) => events.activity(ActivityKind::Pull, summary_line(&summary)),
-            Err(e) => events.activity(ActivityKind::Error, format!("Pull failed: {e}")),
-        }
-    });
+    cx.background_executor()
+        .spawn(async move {
+            let resolve = |conflict: &PullConflict| ask_blocking(&events, conflict);
+            match pull.pull(&rom_ids, &resolve, &events) {
+                Ok(summary) => events.activity(ActivityKind::Pull, summary_line(&summary)),
+                Err(e) => events.activity(ActivityKind::Error, format!("Pull failed: {e}")),
+            }
+        })
+        .detach();
 }
