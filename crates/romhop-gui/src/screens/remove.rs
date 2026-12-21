@@ -53,8 +53,9 @@ impl RemoveDialog {
                             ActivityKind::Error
                         };
                         this.ui.events.activity(kind, line);
-                        let ids = this.vm.roms().iter().map(|r| r.id).collect();
-                        this.ui.events.emit(AppEvent::LocalRemoved(ids));
+                        if !summary.removed_ids.is_empty() {
+                            this.ui.events.emit(AppEvent::LocalRemoved(summary.removed_ids));
+                        }
                         this.ui.events.emit(AppEvent::CloseDialog);
                     }
                     Err(e) => this.error = Some(e.to_string()),

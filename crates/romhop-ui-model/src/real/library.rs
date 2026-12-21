@@ -24,6 +24,7 @@ impl LibraryService for RealLibrary {
             summary.saves_removed += report.saves_removed;
             if report.errors.is_empty() {
                 summary.games_removed += 1;
+                summary.removed_ids.push(rom.id);
             }
             summary
                 .errors

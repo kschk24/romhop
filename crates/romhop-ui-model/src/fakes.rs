@@ -95,6 +95,7 @@ impl LibraryService for FakeLibrary {
         Ok(RemoveSummary {
             games_removed: roms.len(),
             files_removed: roms.len(),
+            removed_ids: roms.iter().map(|r| r.id).collect(),
             ..RemoveSummary::default()
         })
     }

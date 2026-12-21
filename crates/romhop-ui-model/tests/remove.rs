@@ -48,6 +48,7 @@ fn removes_files_and_cache_entry_and_keeps_saves_unless_asked() {
     let sum = svc.library.remove_local(std::slice::from_ref(&a), false).unwrap();
     assert_eq!((sum.games_removed, sum.files_removed, sum.saves_removed), (1, 1, 0));
     assert!(sum.errors.is_empty());
+    assert_eq!(sum.removed_ids, vec![1]);
     assert!(!gb.join("Alpha.gb").exists() && gb.join("Beta.gb").exists());
     assert!(s.saves_dir.join("Alpha.srm").exists(), "saves kept by default");
     let ids: Vec<i64> = MappingCache::load(&paths.mapping_cache_path)
@@ -69,5 +70,6 @@ fn removes_files_and_cache_entry_and_keeps_saves_unless_asked() {
     };
     let sum = svc.library.remove_local(&[bad], false).unwrap();
     assert_eq!(sum.games_removed, 0);
+    assert!(sum.removed_ids.is_empty(), "failed rom must not be reported removed");
     assert!(sum.errors[0].starts_with("Bad: "), "{:?}", sum.errors);
 }
