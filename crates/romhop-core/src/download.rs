@@ -5,14 +5,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::cancel::CancelToken;
-use crate::config::roms_root_problem;
+use crate::config::{Settings, roms_root_problem};
 use crate::error::{Error, Result};
 use crate::fsutil::base_name;
-use crate::library::write_game;
+use crate::library::{norm, write_game};
+use crate::local_index::index_local_library;
 use crate::mapping_cache::{MappingCache, seed_entry};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 use crate::romm_client::RommClient;
+use crate::upload_discover::game_file_path;
 
 /// Rom files that are themselves archives: a zip payload IS the rom, not a server bundle.
 const ARCHIVE_EXTS: [&str; 2] = [".zip", ".7z"];
@@ -257,4 +259,105 @@ fn download_and_finalize(
     cache.add(seed_entry(rom.id, system, game_name, &cache_files));
     cache.save()?;
     Ok(written)
+}
+
+/// Progress of [`download_batch`]. Borrowed data lives only for the callback.
+#[derive(Debug)]
+pub enum BatchEvent<'a> {
+    /// About to handle `rom` (`index` is 1-based). Sent for every item, also ones that end up skipped.
+    ItemStarted { rom: &'a Rom, index: usize, total: usize },
+    /// Bytes of the current item.
+    Progress { rom: &'a Rom, done: u64, total: Option<u64> },
+    /// The game is already in the ES-DE library: the mapping cache was seeded for save sync, nothing downloaded.
+    /// `path` is its first local file.
+    AlreadyLocal { rom: &'a Rom, path: PathBuf },
+    ItemFinished { rom: &'a Rom, path: PathBuf },
+    /// `message` is [`friendly_download_error`]; `error` is the raw cause for frontends with their own wording.
+    ItemFailed { rom: &'a Rom, error: &'a Error, message: String },
+    /// The cancel token fired; the rest of the batch is dropped.
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DownloadBatchSummary {
+    pub downloaded: usize,
+    /// Already local (mapped, not downloaded).
+    pub skipped: usize,
+    pub failed: usize,
+    pub cancelled: bool,
+}
+
+pub struct BatchOptions<'a> {
+    pub rate_limit_kbps: RateLimitSource,
+    pub cancel: Option<&'a CancelToken>,
+}
+
+/// Download `roms` one after the other. An already-local game (same file name in the ES-DE layout) is mapped for
+/// save sync instead of downloaded. Per-item failures are reported and counted, the batch goes on. The cache is
+/// saved at the end. No printing: frontends turn `on_event` into text or UI events.
+pub fn download_batch(
+    roms: &[Rom],
+    client: &RommClient,
+    settings: &Settings,
+    cache: &mut MappingCache,
+    opts: BatchOptions<'_>,
+    on_event: &mut dyn FnMut(BatchEvent<'_>),
+) -> Result<DownloadBatchSummary> {
+    let total = roms.len();
+    let mut sum = DownloadBatchSummary::default();
+    for (i, rom) in roms.iter().enumerate() {
+        if opts.cancel.is_some_and(|c| c.is_cancelled()) {
+            sum.cancelled = true;
+            on_event(BatchEvent::Cancelled);
+            break;
+        }
+        on_event(BatchEvent::ItemStarted { rom, index: i + 1, total });
+
+        let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
+        let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
+        let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
+        if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
+            cache.add(seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names));
+            let path = match local.file_names.first() {
+                Some(f) => game_file_path(local, &settings.roms_root, f),
+                None => settings.roms_root.join(&system).join(&rom.fs_name),
+            };
+            sum.skipped += 1;
+            on_event(BatchEvent::AlreadyLocal { rom, path });
+            continue;
+        }
+
+        let mut progress = |done: u64, total: Option<u64>| on_event(BatchEvent::Progress { rom, done, total });
+        let result = download_rom(
+            rom,
+            client,
+            DownloadOptions {
+                roms_root: &settings.roms_root,
+                cache,
+                overrides: &settings.platform_overrides,
+                is_multi_file: None,
+                on_progress: Some(&mut progress),
+                cancel: opts.cancel,
+                rate_limit_kbps: opts.rate_limit_kbps.clone(),
+            },
+        );
+        match result {
+            Ok(path) => {
+                sum.downloaded += 1;
+                on_event(BatchEvent::ItemFinished { rom, path });
+            }
+            Err(Error::Cancelled) => {
+                sum.cancelled = true;
+                on_event(BatchEvent::Cancelled);
+                break;
+            }
+            Err(error) => {
+                sum.failed += 1;
+                let message = friendly_download_error(&rom.name, rom.id, &error);
+                on_event(BatchEvent::ItemFailed { rom, error: &error, message });
+            }
+        }
+    }
+    cache.save()?;
+    Ok(sum)
 }

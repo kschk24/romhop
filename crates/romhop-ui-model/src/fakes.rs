@@ -171,6 +171,7 @@ impl DownloadService for FakeDownloads {
         }
         events.emit(AppEvent::Download(DownloadEvent::BatchFinished {
             completed: sum.completed,
+            skipped: sum.skipped,
             failed: sum.failed,
             cancelled: sum.cancelled,
         }));

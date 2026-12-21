@@ -61,6 +61,8 @@ pub trait LibraryService: Send + Sync {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DownloadSummary {
     pub completed: usize,
+    /// Already local: mapped for save sync, nothing downloaded.
+    pub skipped: usize,
     pub failed: usize,
     pub cancelled: bool,
 }
@@ -68,7 +70,7 @@ pub struct DownloadSummary {
 pub trait DownloadService: Send + Sync {
     /// Download `roms` one after the other, emitting `AppEvent::Download(..)` for every step
     /// (`BatchStarted` first, `BatchFinished` last, also on cancel) plus `ActivityKind::DownloadDone`
-    /// per finished game. Rate limit is read live from settings by the impl. `cancel` stops the whole batch.
+    /// per finished game (an already-local game counts as skipped: `ItemFinished` + an activity line). Rate limit is read live from settings by the impl. `cancel` stops the whole batch.
     fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
 }
 

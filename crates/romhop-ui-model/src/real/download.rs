@@ -1,14 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use romhop_core::config;
-use romhop_core::download::{DownloadOptions, RateLimitSource, download_rom, friendly_download_error};
-use romhop_core::error::Error;
+use romhop_core::download::{BatchEvent, BatchOptions, RateLimitSource, download_batch};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::{CancelToken, Rom};
 
-use super::{Shared, lock};
+use super::{Shared, lock, svc_err};
 use crate::events::{ActivityKind, AppEvent, DownloadEvent, EventSink};
 use crate::services::{DownloadService, DownloadSummary};
 
@@ -73,47 +72,79 @@ impl DownloadService for RealDownloads {
             let cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(|e| e.to_string())?;
             Ok((settings, client, cache))
         });
-        let mut setup = setup;
-        let limit = live_limit(self.0.paths.settings_path.clone());
-
-        for (i, rom) in roms.iter().enumerate() {
-            if cancel.is_cancelled() {
-                sum.cancelled = true;
-                break;
-            }
-            events.emit(AppEvent::Download(DownloadEvent::ItemStarted {
-                rom_id: rom.id,
-                name: rom.name.clone(),
-                index: i + 1,
-                total,
-            }));
-            let result = match &mut setup {
-                Err(msg) => Err(Err(msg.clone())),
-                Ok((settings, client, cache)) => {
-                    run_one(rom, settings, client, cache, &limit, events, cancel).map_err(|e| match e {
-                        Error::Cancelled => Ok(()),
-                        other => Err(friendly_download_error(&rom.name, rom.id, &other)),
-                    })
-                }
-            };
-            match result {
-                Ok(path) => {
-                    sum.completed += 1;
-                    events.emit(AppEvent::Download(DownloadEvent::ItemFinished { rom_id: rom.id, path }));
-                    events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
-                }
-                Err(Ok(())) => {
-                    sum.cancelled = true;
-                    break;
-                }
-                Err(Err(message)) => {
+        match setup {
+            Err(message) => {
+                for (i, rom) in roms.iter().enumerate() {
+                    if cancel.is_cancelled() {
+                        sum.cancelled = true;
+                        break;
+                    }
+                    started(events, rom, i + 1, total);
                     sum.failed += 1;
-                    events.emit(AppEvent::Download(DownloadEvent::ItemFailed { rom_id: rom.id, message }));
+                    events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
+                        rom_id: rom.id,
+                        message: message.clone(),
+                    }));
+                }
+            }
+            Ok((settings, client, mut cache)) => {
+                let opts = BatchOptions {
+                    rate_limit_kbps: live_limit(self.0.paths.settings_path.clone()),
+                    cancel: Some(cancel),
+                };
+                let mut speed = Speed::new();
+                let mut last_emit: Option<Instant> = None;
+                let mut on_event = |event: BatchEvent<'_>| match event {
+                    BatchEvent::ItemStarted { rom, index, total } => {
+                        speed = Speed::new();
+                        last_emit = None;
+                        started(events, rom, index, total);
+                    }
+                    BatchEvent::Progress { rom, done, total } => {
+                        let finished = total == Some(done);
+                        if !finished && last_emit.is_some_and(|t| t.elapsed() < EMIT_EVERY) {
+                            return;
+                        }
+                        last_emit = Some(Instant::now());
+                        events.emit(AppEvent::Download(DownloadEvent::Progress {
+                            rom_id: rom.id,
+                            done,
+                            total,
+                            bytes_per_sec: speed.update(done),
+                        }));
+                    }
+                    BatchEvent::AlreadyLocal { rom, path } => {
+                        events.emit(AppEvent::Download(DownloadEvent::ItemFinished { rom_id: rom.id, path }));
+                        events.activity(
+                            ActivityKind::DownloadDone,
+                            format!("Already local: {} — mapped for save sync", rom.name),
+                        );
+                    }
+                    BatchEvent::ItemFinished { rom, path } => {
+                        events.emit(AppEvent::Download(DownloadEvent::ItemFinished { rom_id: rom.id, path }));
+                        events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
+                    }
+                    BatchEvent::ItemFailed { rom, message, .. } => {
+                        events.emit(AppEvent::Download(DownloadEvent::ItemFailed { rom_id: rom.id, message }));
+                    }
+                    BatchEvent::Cancelled => {}
+                };
+                match download_batch(&roms, &client, &settings, &mut cache, opts, &mut on_event) {
+                    Ok(s) => {
+                        sum = DownloadSummary {
+                            completed: s.downloaded,
+                            skipped: s.skipped,
+                            failed: s.failed,
+                            cancelled: s.cancelled,
+                        }
+                    }
+                    Err(e) => events.activity(ActivityKind::Error, svc_err(e).0),
                 }
             }
         }
         events.emit(AppEvent::Download(DownloadEvent::BatchFinished {
             completed: sum.completed,
+            skipped: sum.skipped,
             failed: sum.failed,
             cancelled: sum.cancelled,
         }));
@@ -121,43 +152,11 @@ impl DownloadService for RealDownloads {
     }
 }
 
-fn run_one(
-    rom: &Rom,
-    settings: &config::Settings,
-    client: &romhop_core::romm_client::RommClient,
-    cache: &mut MappingCache,
-    limit: &RateLimitSource,
-    events: &EventSink,
-    cancel: &CancelToken,
-) -> Result<PathBuf, Error> {
-    let mut speed = Speed::new();
-    let mut last_emit: Option<Instant> = None;
-    let rom_id = rom.id;
-    let mut progress = |done: u64, total: Option<u64>| {
-        let finished = total == Some(done);
-        if !finished && last_emit.is_some_and(|t| t.elapsed() < EMIT_EVERY) {
-            return;
-        }
-        last_emit = Some(Instant::now());
-        events.emit(AppEvent::Download(DownloadEvent::Progress {
-            rom_id,
-            done,
-            total,
-            bytes_per_sec: speed.update(done),
-        }));
-    };
-    let roms_root: &Path = &settings.roms_root;
-    download_rom(
-        rom,
-        client,
-        DownloadOptions {
-            roms_root,
-            cache,
-            overrides: &settings.platform_overrides,
-            is_multi_file: None,
-            on_progress: Some(&mut progress),
-            cancel: Some(cancel),
-            rate_limit_kbps: limit.clone(),
-        },
-    )
+fn started(events: &EventSink, rom: &Rom, index: usize, total: usize) {
+    events.emit(AppEvent::Download(DownloadEvent::ItemStarted {
+        rom_id: rom.id,
+        name: rom.name.clone(),
+        index,
+        total,
+    }));
 }

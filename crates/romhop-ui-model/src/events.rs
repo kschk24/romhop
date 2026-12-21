@@ -76,7 +76,8 @@ pub enum DownloadEvent {
     /// Friendly message (core `friendly_download_error`); the batch goes on.
     ItemFailed { rom_id: i64, message: String },
     /// Batch over. `cancelled` = user pressed Cancel (whole batch stops).
-    BatchFinished { completed: usize, failed: usize, cancelled: bool },
+    /// `completed` = downloaded; `skipped` = already local (mapped for save sync, not downloaded).
+    BatchFinished { completed: usize, skipped: usize, failed: usize, cancelled: bool },
 }
 
 /// Coarse sync state, drives the indicator color and the tray icon.

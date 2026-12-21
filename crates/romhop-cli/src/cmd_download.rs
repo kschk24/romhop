@@ -3,13 +3,10 @@ use std::io::Write;
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
-use romhop_core::download::{DownloadOptions, download_rom, fixed_limit};
+use romhop_core::download::{BatchEvent, BatchOptions, download_batch, fixed_limit};
 use romhop_core::error::Error;
-use romhop_core::library::norm;
-use romhop_core::local_index::index_local_library;
-use romhop_core::mapping_cache::{MappingCache, seed_entry};
+use romhop_core::mapping_cache::MappingCache;
 use romhop_core::model::Rom;
-use romhop_core::platform_map::esde_system_for_slug;
 use romhop_core::platform_names::{PlatformNames, display_name};
 use romhop_core::romm_client::RommClient;
 use romhop_core::token;
@@ -110,72 +107,46 @@ pub fn download_names(
     }
 
     let mut cache = MappingCache::load(&ctx.mapping_cache_path)?;
-    let rate_limit_kbps = fixed_limit(settings.download_rate_limit_kbps.max(0) as u64);
-    let (mut n_downloaded, mut n_skipped, mut n_failed) = (0u32, 0u32, 0u32);
-
-    for rom in &batch {
-        let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
-        let locals = index_local_library(
-            &settings.roms_root,
-            &settings.platform_overrides,
-            Some(&system),
-        );
-        let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
-        if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
-            cache.add(seed_entry(
-                rom.id,
-                &system,
-                &rom.fs_name_no_ext,
-                &local.file_names,
-            ));
-            writeln!(
+    let opts = BatchOptions {
+        rate_limit_kbps: fixed_limit(settings.download_rate_limit_kbps.max(0) as u64),
+        cancel: None,
+    };
+    let mut io_err: Option<std::io::Error> = None;
+    let mut on_event = |event: BatchEvent<'_>| {
+        let r = match event {
+            BatchEvent::Progress { rom, done, total } => {
+                let total = total.map_or_else(|| "?".to_string(), |t| t.to_string());
+                write!(out, "\r{}: {done} / {total} bytes", rom.name)
+            }
+            BatchEvent::AlreadyLocal { rom, .. } => writeln!(
                 out,
                 "Already local: {} — mapped for save sync (no download).",
                 rom.name
-            )?;
-            n_skipped += 1;
-            continue;
-        }
-
-        let name = rom.name.clone();
-        let mut progress = |done: u64, total: Option<u64>| {
-            let total = total.map_or_else(|| "?".to_string(), |t| t.to_string());
-            let _ = write!(out, "\r{name}: {done} / {total} bytes");
+            ),
+            BatchEvent::ItemFinished { rom, path } => {
+                writeln!(out, "\rDownloaded {} -> {}", rom.name, path.display())
+            }
+            BatchEvent::ItemFailed { rom, error, .. } => {
+                writeln!(err, "{}", download_error_message(&rom.name, error))
+            }
+            BatchEvent::ItemStarted { .. } | BatchEvent::Cancelled => Ok(()),
         };
-        let on_progress: Option<&mut dyn FnMut(u64, Option<u64>)> = Some(&mut progress);
-        let result = download_rom(
-            rom,
-            client,
-            DownloadOptions {
-                roms_root: &settings.roms_root,
-                cache: &mut cache,
-                overrides: &settings.platform_overrides,
-                is_multi_file: None,
-                on_progress,
-                cancel: None,
-                rate_limit_kbps: rate_limit_kbps.clone(),
-            },
-        );
-        match result {
-            Ok(written) => {
-                writeln!(out, "\rDownloaded {} -> {}", rom.name, written.display())?;
-                n_downloaded += 1;
-            }
-            Err(e) => {
-                writeln!(err, "{}", download_error_message(&rom.name, &e))?;
-                n_failed += 1;
-            }
+        if let Err(e) = r {
+            io_err.get_or_insert(e);
         }
+    };
+    let sum = download_batch(&batch, client, settings, &mut cache, opts, &mut on_event)?;
+    if let Some(e) = io_err {
+        return Err(e.into());
     }
-
-    cache.save()?;
-    if batch.len() > 1 || n_failed > 0 {
+    if batch.len() > 1 || sum.failed > 0 {
         writeln!(
             out,
-            "Downloaded {n_downloaded}, skipped {n_skipped} (already local), failed {n_failed}."
+            "Downloaded {}, skipped {} (already local), failed {}.",
+            sum.downloaded, sum.skipped, sum.failed
         )?;
     }
-    Ok(if n_failed > 0 { 1 } else { 0 })
+    Ok(if sum.failed > 0 { 1 } else { 0 })
 }
 
 /// Pick one rom for a term: single match, or unique exact name. Ambiguous -> prints candidates, `Err(2)`.

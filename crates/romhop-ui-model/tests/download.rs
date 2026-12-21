@@ -42,6 +42,7 @@ fn button_and_cancel_follow_selection_and_batch() {
 
     vm.apply(&E::BatchFinished {
         completed: 0,
+        skipped: 0,
         failed: 0,
         cancelled: true,
     });
@@ -128,6 +129,7 @@ fn item_error_shows_in_download_area_and_summary_counts_it() {
 
     vm.apply(&E::BatchFinished {
         completed: 1,
+        skipped: 0,
         failed: 1,
         cancelled: false,
     });
@@ -135,10 +137,19 @@ fn item_error_shows_in_download_area_and_summary_counts_it() {
     vm.apply(&E::BatchStarted { total: 1 });
     vm.apply(&E::BatchFinished {
         completed: 1,
+        skipped: 0,
         failed: 0,
         cancelled: false,
     });
     assert_eq!(vm.status_label(), "Downloaded 1");
+    vm.apply(&E::BatchStarted { total: 2 });
+    vm.apply(&E::BatchFinished {
+        completed: 1,
+        skipped: 1,
+        failed: 0,
+        cancelled: false,
+    });
+    assert_eq!(vm.status_label(), "Downloaded 1, 1 already local");
 }
 
 #[test]

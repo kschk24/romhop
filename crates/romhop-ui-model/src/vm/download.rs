@@ -94,6 +94,7 @@ impl DownloadVm {
             }
             DownloadEvent::BatchFinished {
                 completed,
+                skipped,
                 failed,
                 cancelled,
             } => {
@@ -103,10 +104,15 @@ impl DownloadVm {
                 self.permille = 0;
                 self.label = if *cancelled {
                     "Cancelled".to_string()
-                } else if *failed > 0 {
-                    format!("Downloaded {completed}, {failed} failed")
                 } else {
-                    format!("Downloaded {completed}")
+                    let mut label = format!("Downloaded {completed}");
+                    if *skipped > 0 {
+                        label += &format!(", {skipped} already local");
+                    }
+                    if *failed > 0 {
+                        label += &format!(", {failed} failed");
+                    }
+                    label
                 };
             }
         }

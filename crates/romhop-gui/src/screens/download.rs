@@ -70,6 +70,7 @@ impl DownloadBar {
                 if this.vm.is_running() {
                     this.vm.apply(&DownloadEvent::BatchFinished {
                         completed: summary.completed,
+                        skipped: summary.skipped,
                         failed: summary.failed,
                         cancelled: summary.cancelled,
                     });

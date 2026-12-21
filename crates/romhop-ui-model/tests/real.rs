@@ -159,7 +159,7 @@ fn download_emits_batch_events_writes_file_and_marks_downloaded() {
     assert!(matches!(events.first(), Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 1 }))));
     assert!(matches!(
         events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished { completed: 1, failed: 0, cancelled: false }))
+        Some(AppEvent::Download(DownloadEvent::BatchFinished { completed: 1, skipped: 0, failed: 0, cancelled: false }))
     ));
     let path = events
         .iter()
@@ -174,6 +174,34 @@ fn download_emits_batch_events_writes_file_and_marks_downloaded() {
     assert!(e.svc.library.downloaded_ids(&roms).contains(&1));
     let d = e.svc.library.rom_detail(&roms[0]).unwrap();
     assert_eq!(d.local_dir.as_deref(), path.parent());
+}
+
+#[test]
+fn download_skips_already_local_game_and_maps_it() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let roms = e.svc.library.list_roms().unwrap();
+    // Game 1 is already in the ES-DE layout with different content than the server would send.
+    let local = e.dir.path().join("roms/gb/Game 1.gb");
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    std::fs::write(&local, b"MY OWN COPY").unwrap();
+
+    let (sink, rx) = channel();
+    let sum = e.svc.downloads.download(vec![roms[0].clone(), roms[1].clone()], &sink, &CancelToken::new());
+    assert_eq!((sum.completed, sum.skipped, sum.failed, sum.cancelled), (1, 1, 0, false));
+    assert_eq!(std::fs::read(&local).unwrap(), b"MY OWN COPY", "must not be overwritten");
+
+    let events = rx.drain();
+    assert!(events.iter().any(|ev| matches!(
+        ev,
+        AppEvent::Download(DownloadEvent::ItemFinished { rom_id: 1, path }) if *path == local
+    )));
+    assert!(matches!(
+        events.last(),
+        Some(AppEvent::Download(DownloadEvent::BatchFinished { completed: 1, skipped: 1, failed: 0, cancelled: false }))
+    ));
+    assert!(e.svc.library.downloaded_ids(&roms).contains(&1), "mapped for save sync");
 }
 
 #[test]
