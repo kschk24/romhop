@@ -122,3 +122,50 @@ fn cancelled_watch_aborts_with_exit_1() {
         "no cache write on interrupt"
     );
 }
+
+/// Python `watch_and_push` logs and returns when no dir exists: banner printed, exit 0, no error.
+#[test]
+fn startup_with_missing_dirs_exits_0_after_banner() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_in(dir.path());
+    let mut settings = default_settings();
+    settings.saves_dir = dir.path().join("nope-saves");
+    settings.states_dir = dir.path().join("nope-states");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = romhop_cli::cmd_sync::watch_saves_with(
+        &settings,
+        &offline_client(),
+        &ctx,
+        &romhop_core::CancelToken::new(),
+        &mut out,
+        &mut err,
+    )
+    .unwrap();
+    assert_eq!(code, 0);
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "Watching for save changes (Ctrl-C to stop)...\n"
+    );
+    assert!(err.is_empty());
+}
+
+#[test]
+fn startup_with_empty_dir_settings_exits_0() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_in(dir.path());
+    let mut settings = default_settings();
+    settings.saves_dir = PathBuf::new();
+    settings.states_dir = PathBuf::new();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = romhop_cli::cmd_sync::watch_saves_with(
+        &settings,
+        &offline_client(),
+        &ctx,
+        &romhop_core::CancelToken::new(),
+        &mut out,
+        &mut err,
+    )
+    .unwrap();
+    assert_eq!(code, 0);
+    assert!(err.is_empty());
+}
