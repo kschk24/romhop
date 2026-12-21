@@ -238,8 +238,14 @@ fn upload_rom_cancel_between_chunks() {
 }
 
 #[test]
-fn cancel_upload_swallows_errors() {
+fn cancel_upload_returns_failure() {
     let (c, _) = fake(|_| (404, String::new()));
-    c.cancel_upload("nope");
-    RommClient::new("http://127.0.0.1:1", "t").cancel_upload("x");
+    assert!(c.cancel_upload("nope").is_err());
+    assert!(
+        RommClient::new("http://127.0.0.1:1", "t")
+            .cancel_upload("x")
+            .is_err()
+    );
+    let (ok, _) = fake(|_| (200, String::new()));
+    assert!(ok.cancel_upload("fine").is_ok());
 }

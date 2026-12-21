@@ -282,3 +282,124 @@ fn batch_continues_after_item_error_and_clears_session_on_clean_finish() {
         "session file removed on clean finish"
     );
 }
+
+/// Fake RomM that serves both the upload REST calls and the Socket.IO scan on one port (tiny_http upgrades
+/// `/ws/socket.io/` to a websocket). Answers the quick scan with `scan:done`, then lists one rom.
+fn fake_with_scan() -> RommClient {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    std::thread::spawn(move || {
+        for mut req in server.incoming_requests() {
+            let path = req.url().to_string();
+            if path.starts_with("/ws/socket.io/") {
+                let key = req
+                    .headers()
+                    .iter()
+                    .find(|h| h.field.equiv("sec-websocket-key"))
+                    .unwrap()
+                    .value
+                    .to_string();
+                let accept = tungstenite::handshake::derive_accept_key(key.as_bytes());
+                let resp = tiny_http::Response::empty(101)
+                    .with_header(
+                        tiny_http::Header::from_bytes(&b"Sec-WebSocket-Accept"[..], accept)
+                            .unwrap(),
+                    )
+                    .with_header(
+                        tiny_http::Header::from_bytes(&b"Upgrade"[..], &b"websocket"[..]).unwrap(),
+                    )
+                    .with_header(
+                        tiny_http::Header::from_bytes(&b"Connection"[..], &b"Upgrade"[..]).unwrap(),
+                    );
+                let stream = req.upgrade("websocket", resp);
+                std::thread::spawn(move || {
+                    let mut ws = tungstenite::WebSocket::from_raw_socket(
+                        stream,
+                        tungstenite::protocol::Role::Server,
+                        None,
+                    );
+                    ws.send(tungstenite::Message::text(
+                        r#"0{"sid":"x","pingInterval":25000,"pingTimeout":20000}"#,
+                    ))
+                    .unwrap();
+                    while let Ok(m) = ws.read() {
+                        let Ok(t) = m.into_text() else { break };
+                        match t.as_str() {
+                            "40" => ws
+                                .send(tungstenite::Message::text(r#"40{"sid":"y"}"#))
+                                .unwrap(),
+                            t if t.starts_with("42[\"scan\"") => ws
+                                .send(tungstenite::Message::text(
+                                    r#"42["scan:done",{"new_roms":1}]"#,
+                                ))
+                                .unwrap(),
+                            "41" => break,
+                            _ => {}
+                        }
+                    }
+                });
+                continue;
+            }
+            let mut sink = Vec::new();
+            req.as_reader().read_to_end(&mut sink).unwrap();
+            let (status, body) = if path == "/api/roms/upload/start" {
+                (200, r#"{"upload_id":"u1"}"#.to_string())
+            } else if path.starts_with("/api/roms?") {
+                (
+                    200,
+                    r#"{"items":[{"id":42,"name":"Game","platform_slug":"gb","fs_name":"Game.gb","fs_name_no_ext":"Game","files":[]}],"total":1}"#.to_string(),
+                )
+            } else {
+                (201, String::new())
+            };
+            let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(status));
+        }
+    });
+    RommClient::new(&format!("http://127.0.0.1:{port}"), "tok")
+}
+
+#[test]
+fn scan_success_seeds_cache_with_real_rom_id_and_no_fallback() {
+    let client = fake_with_scan();
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    write(&root, "gb/Game.gb", b"1234");
+    let g = game("gb", "Game", &["Game.gb"]);
+    let mut events = Vec::new();
+    let mut ev = |x: UploadEvent| events.push(x);
+    let mut opts = UploadOptions {
+        scan_timeout: Duration::from_secs(5),
+        on_event: Some(&mut ev),
+        ..Default::default()
+    };
+    let r = upload_game(
+        &g,
+        &client,
+        3,
+        "gb",
+        &root,
+        &mut e.cache,
+        &e.session,
+        &mut opts,
+    )
+    .unwrap();
+    drop(opts);
+
+    assert_eq!(r.uploaded_files, vec!["Game.gb".to_string()]);
+    assert!(r.seeded && !r.fallback);
+    let reloaded = MappingCache::load(&e.cache.path).unwrap();
+    assert_eq!(
+        reloaded
+            .find_by_basename("Game", Some("gb"))
+            .unwrap()
+            .rom_id,
+        42
+    );
+    assert_eq!(
+        events,
+        vec![UploadEvent {
+            is_error: false,
+            message: "Uploaded Game (1 file(s))".into()
+        }]
+    );
+}

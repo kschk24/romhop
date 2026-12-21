@@ -16,6 +16,35 @@ use crate::Ctx;
 use crate::cmd_download::check_roms_root;
 use crate::cmd_scan::{client_for, confirm, report_error};
 
+/// `(game, RomM platform id, RomM platform slug)`.
+pub type Candidate = (LocalGame, i64, String);
+
+/// Interactive game picker seam. Gets the candidates and whether to group them by system (standalone `upload`; `scan`
+/// lists them flat). Returns `Ok(None)` when no interactive picker is possible (no terminal: take every candidate), else
+/// the chosen indexes into the slice (empty = nothing selected).
+pub type PickFn<'a> = &'a dyn Fn(&[Candidate], bool) -> anyhow::Result<Option<Vec<usize>>>;
+
+/// Interactive prompts of the upload flow, injectable so tests need no terminal or stdin.
+pub struct Prompts<'a> {
+    pub pick: PickFn<'a>,
+    /// The final "Proceed?" confirm (default yes); writes its question to the given stream.
+    pub proceed: &'a dyn Fn(&mut dyn Write) -> std::io::Result<bool>,
+}
+
+fn terminal_proceed(out: &mut dyn Write) -> std::io::Result<bool> {
+    confirm("Proceed?", true, out)
+}
+
+impl Prompts<'static> {
+    /// `inquire` checkbox picker on a terminal, stdin confirm.
+    pub fn terminal() -> Self {
+        Prompts {
+            pick: &pick_on_terminal,
+            proceed: &terminal_proceed,
+        }
+    }
+}
+
 #[derive(Args, Debug)]
 pub struct UploadArgs {
     /// Game name(s) (substring match against local unmatched games).
@@ -63,6 +92,19 @@ pub fn upload_with_client(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> anyhow::Result<i32> {
+    upload_with_prompts(args, settings, client, ctx, &Prompts::terminal(), out, err)
+}
+
+/// `upload_with_client` with injectable prompts (tests).
+pub fn upload_with_prompts(
+    args: UploadArgs,
+    settings: &Settings,
+    client: &RommClient,
+    ctx: &Ctx,
+    prompts: &Prompts<'_>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let session = session_for(ctx);
     let info = match session.recover(client) {
         Ok(info) => info,
@@ -101,14 +143,15 @@ pub fn upload_with_client(
         writeln!(out, "No unmatched local games found.")?;
         return Ok(0);
     }
-    upload_unmatched(
-        &unmatched, settings, client, ctx, &session, args.yes, 1, out, err,
+    upload_unmatched_with(
+        &unmatched, settings, client, ctx, &session, args.yes, 1, true, prompts, out, err,
     )
 }
 
 /// Upload step shared by `upload` and `scan --upload-unmatched`: discover RomM platforms, offer to create missing ones,
 /// pick games, confirm, then run the batch. `platform_error_code` is the exit code when RomM's platform list cannot be
 /// read (`upload` exits 1, `scan` only reports it and exits 0, as Python does).
+/// Flat (ungrouped) picker on the terminal, as `scan` does.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn upload_unmatched(
     games: &[LocalGame],
@@ -118,6 +161,35 @@ pub(crate) fn upload_unmatched(
     session: &UploadSession,
     yes: bool,
     platform_error_code: i32,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
+    upload_unmatched_with(
+        games,
+        settings,
+        client,
+        ctx,
+        session,
+        yes,
+        platform_error_code,
+        false,
+        &Prompts::terminal(),
+        out,
+        err,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn upload_unmatched_with(
+    games: &[LocalGame],
+    settings: &Settings,
+    client: &RommClient,
+    ctx: &Ctx,
+    session: &UploadSession,
+    yes: bool,
+    platform_error_code: i32,
+    grouped: bool,
+    prompts: &Prompts<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> anyhow::Result<i32> {
@@ -137,8 +209,7 @@ pub(crate) fn upload_unmatched(
         }
     }
 
-    // (game, RomM platform id, RomM platform slug)
-    let mut candidates: Vec<(LocalGame, i64, String)> = cats
+    let mut candidates: Vec<Candidate> = cats
         .resolvable
         .into_iter()
         .map(|(game, platform)| {
@@ -183,16 +254,22 @@ pub(crate) fn upload_unmatched(
         return Ok(0);
     }
 
-    // Interactive picker: without a terminal or with --yes, take every candidate. On a terminal this falls back to
-    // one all-or-nothing confirm (the Python InquirerPy checkbox has no Rust port yet).
-    let take_all = yes
-        || !std::io::stdin().is_terminal()
-        || confirm(
-            &format!("Upload all {} resolvable games?", candidates.len()),
-            false,
-            out,
-        )?;
-    let selected = if take_all { candidates } else { Vec::new() };
+    // `--yes` takes every candidate; otherwise the picker decides (no terminal: every candidate, as Python).
+    let selected = if yes {
+        candidates
+    } else {
+        match (prompts.pick)(&candidates, grouped)? {
+            None => candidates,
+            Some(mut idx) => {
+                idx.sort_unstable();
+                idx.dedup();
+                let mut all: Vec<Option<Candidate>> = candidates.into_iter().map(Some).collect();
+                idx.into_iter()
+                    .filter_map(|i| all.get_mut(i).and_then(Option::take))
+                    .collect()
+            }
+        }
+    };
     if selected.is_empty() {
         writeln!(out, "No games selected.")?;
         return Ok(0);
@@ -208,7 +285,7 @@ pub(crate) fn upload_unmatched(
             game.file_names.len()
         )?;
     }
-    if !yes && !confirm("Proceed?", true, out)? {
+    if !yes && !(prompts.proceed)(out)? {
         writeln!(out, "Aborted.")?;
         return Ok(0);
     }
@@ -259,4 +336,41 @@ fn platform_slug(platform: &serde_json::Value, system: &str) -> String {
         .or_else(|| platform.get("fs_slug").and_then(|v| v.as_str()))
         .unwrap_or(system)
         .to_string()
+}
+
+/// Terminal picker: `inquire::MultiSelect` checkbox, nothing pre-checked (as Python `"enabled": False`). Standalone
+/// `upload` (grouped) sorts by system then lower-cased name, like Python; `scan` keeps discovery order. inquire has no
+/// group separators, so every label is `system/game` (Python's grouped picker shows the bare name under a header).
+/// Esc cancels the prompt and counts as an empty selection.
+fn pick_on_terminal(candidates: &[Candidate], grouped: bool) -> anyhow::Result<Option<Vec<usize>>> {
+    use inquire::InquireError;
+    if !std::io::stdin().is_terminal() {
+        return Ok(None);
+    }
+    let mut order: Vec<usize> = (0..candidates.len()).collect();
+    if grouped {
+        order.sort_by_key(|&i| {
+            let g = &candidates[i].0;
+            (g.system.clone(), g.game_name.to_lowercase())
+        });
+    }
+    let labels: Vec<String> = order
+        .iter()
+        .map(|&i| format!("{}/{}", candidates[i].0.system, candidates[i].0.game_name))
+        .collect();
+    let message = if grouped {
+        "Select games to upload:"
+    } else {
+        "Select games to upload (space to toggle, enter to confirm):"
+    };
+    let prompt = inquire::MultiSelect::new(message, labels)
+        .with_help_message("[space] toggle  [\u{2192}] all  [\u{2190}] none  [enter] confirm")
+        .with_page_size(15);
+    match prompt.raw_prompt() {
+        Ok(chosen) => Ok(Some(chosen.into_iter().map(|o| order[o.index]).collect())),
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
+            Ok(Some(Vec::new()))
+        }
+        Err(e) => Err(e.into()),
+    }
 }

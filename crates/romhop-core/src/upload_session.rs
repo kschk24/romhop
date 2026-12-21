@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::error::{Error, Result};
-use crate::fsutil::write_atomic;
+use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::romm_client::RommClient;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RecoveryInfo {
     pub was_dirty: bool,
-    /// Orphan upload ids cancelled.
+    /// Orphan upload ids the server confirmed cancelled.
     pub reaped: usize,
 }
 
@@ -71,7 +71,7 @@ impl UploadSession {
             Err(e) => Err(Error::io(&self.path, e)),
         }
     }
-    /// Cancel every leftover upload id via `client.cancel_upload` (infallible, best effort), clear the file, report.
+    /// Cancel every leftover upload id via `client.cancel_upload` (best effort: failures are skipped), clear the file, report only confirmed cancels.
     /// Idempotent: a second call finds nothing.
     pub fn recover(&self, client: &RommClient) -> Result<RecoveryInfo> {
         let data = self.load();
@@ -79,8 +79,10 @@ impl UploadSession {
         let mut reaped = 0;
         for entry in data["active_uploads"].as_array().into_iter().flatten() {
             if let Some(id) = entry["upload_id"].as_str().filter(|i| !i.is_empty()) {
-                client.cancel_upload(id);
-                reaped += 1;
+                // A failed cancel (404, expired session, unreachable) must not stop recovery.
+                if client.cancel_upload(id).is_ok() {
+                    reaped += 1;
+                }
             }
         }
         self.clear()?;
@@ -97,6 +99,6 @@ impl UploadSession {
             .unwrap_or_else(|| json!({}))
     }
     fn save(&self, data: &Value) -> Result<()> {
-        write_atomic(&self.path, serde_json::to_string(data)?.as_bytes())
+        write_atomic(&self.path, to_json_ascii_pretty(data)?.as_bytes())
     }
 }
