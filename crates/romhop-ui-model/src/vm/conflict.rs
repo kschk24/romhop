@@ -3,6 +3,11 @@
 use std::sync::mpsc;
 use std::time::SystemTime;
 
+use chrono::{DateTime, Local, Utc};
+
+use crate::events::{AppEvent, DialogRequest, EventSink};
+use crate::services::PullSummary;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PullConflict {
     pub file_name: String,
@@ -30,6 +35,8 @@ pub struct ConflictVm {
     conflict: PullConflict,
 }
 
+const LABEL_FORMAT: &str = "%Y-%m-%d %H:%M";
+
 impl ConflictVm {
     pub fn new(conflict: PullConflict) -> Self {
         Self { conflict }
@@ -39,16 +46,39 @@ impl ConflictVm {
     }
     /// e.g. "2026-12-21 14:03" in local time.
     pub fn local_label(&self) -> String {
-        todo!("conflict: local_label")
+        let utc: DateTime<Utc> = self.conflict.local_modified.into();
+        utc.with_timezone(&Local).format(LABEL_FORMAT).to_string()
     }
     /// Remote time converted to local; "unknown" when missing or unparsable.
     pub fn remote_label(&self) -> String {
-        todo!("conflict: remote_label")
+        match self.conflict.remote_updated.as_deref() {
+            None => "unknown".to_string(),
+            Some(raw) => match DateTime::parse_from_rfc3339(raw) {
+                Ok(dt) => dt.with_timezone(&Local).format(LABEL_FORMAT).to_string(),
+                Err(_) => "unknown".to_string(),
+            },
+        }
     }
 }
 
 /// Blocking resolver for `PullService::pull`: emits `OpenDialog(Conflict)` through `events` and waits
 /// for the answer (`KeepLocal` if the dialog is dropped without one).
-pub fn ask_blocking(events: &crate::events::EventSink, conflict: &PullConflict) -> ConflictChoice {
-    todo!("conflict: ask_blocking {events:?} {conflict:?}")
+pub fn ask_blocking(events: &EventSink, conflict: &PullConflict) -> ConflictChoice {
+    let (reply, answer) = mpsc::channel();
+    let request = ConflictRequest { conflict: conflict.clone(), reply };
+    events.emit(AppEvent::OpenDialog(DialogRequest::Conflict(request)));
+    answer.recv().unwrap_or(ConflictChoice::KeepLocal)
+}
+
+/// Activity line text for a finished pull, same wording as the Python "Pull complete" box.
+/// `Missing on RomM` and `Failed` appear only when non-zero.
+pub fn summary_line(summary: &PullSummary) -> String {
+    let mut text = format!("Written: {}  Skipped: {}  Kept: {}", summary.written, summary.skipped, summary.kept);
+    if summary.missing > 0 {
+        text.push_str(&format!("  Missing on RomM: {}", summary.missing));
+    }
+    if summary.failed > 0 {
+        text.push_str(&format!("  Failed: {}", summary.failed));
+    }
+    text
 }

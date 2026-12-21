@@ -133,6 +133,8 @@ pub enum ActivityKind {
     DownloadDone,
     UploadDone,
     SettingsSaved,
+    /// Pull of saves/states finished (summary line).
+    Pull,
     Error,
 }
 

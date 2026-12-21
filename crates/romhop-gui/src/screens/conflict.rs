@@ -1,28 +1,59 @@
 //! Screen `conflict`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::conflict`.
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
+use std::sync::mpsc;
+
+use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*};
 use romhop_ui_model::AppEvent;
+use romhop_ui_model::events::{ActivityKind, EventSink};
+use romhop_ui_model::vm::conflict::{ConflictChoice, ConflictRequest, ConflictVm, PullConflict, ask_blocking, summary_line};
 
 use crate::Ui;
+use crate::widgets::{button, dialog_frame};
 
 /// Shows both times, Keep local / Use remote; sends the choice on `request.reply` then emits `CloseDialog`.
 pub struct ConflictDialog {
     pub ui: Ui,
+    vm: ConflictVm,
+    /// Taken on the first answer. Dropping the dialog without one drops the sender: the pull keeps local.
+    reply: Option<mpsc::Sender<ConflictChoice>>,
 }
 
 impl ConflictDialog {
-    pub fn new(ui: Ui, request: romhop_ui_model::vm::conflict::ConflictRequest, cx: &mut Context<Self>) -> Self {
-        let _ = (cx, request);
-        Self { ui }
+    pub fn new(ui: Ui, request: ConflictRequest, cx: &mut Context<Self>) -> Self {
+        let _ = cx;
+        Self { ui, vm: ConflictVm::new(request.conflict), reply: Some(request.reply) }
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
-        let _ = (event, cx); // todo: conflict
+        let _ = (event, cx);
+    }
+
+    fn choose(&mut self, choice: ConflictChoice, cx: &mut Context<Self>) {
+        if let Some(reply) = self.reply.take() {
+            let _ = reply.send(choice);
+        }
+        self.ui.events.emit(AppEvent::CloseDialog);
+        cx.notify();
     }
 }
 
 impl Render for ConflictDialog {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().child("todo: ConflictDialog")
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(format!("{} differs from the RomM copy.", self.vm.file_name()))
+            .child(format!("Local: {}", self.vm.local_label()))
+            .child(format!("Remote: {}", self.vm.remote_label()))
+            .child("Which version do you want to keep?")
+            .into_any_element();
+        let keep = button("conflict-keep-local", "Keep local", false, cx)
+            .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::KeepLocal, cx)))
+            .into_any_element();
+        let take = button("conflict-take-remote", "Take remote", true, cx)
+            .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::UseRemote, cx)))
+            .into_any_element();
+        dialog_frame("Save conflict", body, vec![keep, take], cx)
     }
 }
 
@@ -30,6 +61,14 @@ impl Render for ConflictDialog {
 /// `vm::conflict::ask_blocking` (dialog via `OpenDialog(Conflict)`), summary as an activity line.
 /// Called by the shell on `AppEvent::PullRequested`.
 pub fn start_pull(ui: &Ui, rom_ids: Vec<i64>) {
-    let _ = (ui.services.pull.clone(), rom_ids);
-    todo!("conflict: start_pull")
+    let pull = ui.services.pull.clone();
+    let events: EventSink = ui.events.clone();
+    // Blocking pull on its own thread: `start_pull` has no `cx`, so it cannot use `run_bg`.
+    std::thread::spawn(move || {
+        let resolve = |conflict: &PullConflict| ask_blocking(&events, conflict);
+        match pull.pull(&rom_ids, &resolve, &events) {
+            Ok(summary) => events.activity(ActivityKind::Pull, summary_line(&summary)),
+            Err(e) => events.activity(ActivityKind::Error, format!("Pull failed: {e}")),
+        }
+    });
 }
