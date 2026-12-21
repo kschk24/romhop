@@ -12,6 +12,8 @@ use crate::services::{ScanSummary, UpdateInfo};
 use crate::vm::conflict::ConflictRequest;
 
 /// Everything that crosses between services, screens and the shell.
+/// Moved by value through a channel a few times per second: variant size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum AppEvent {
     Download(DownloadEvent),

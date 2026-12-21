@@ -17,3 +17,8 @@ gtk = "0.19"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+# Opens a real window; runs only with ROMHOP_GUI_SMOKE=1 (CI: under xvfb-run). Own main thread.
+[[test]]
+name = "smoke"
+harness = false
