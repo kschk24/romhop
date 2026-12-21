@@ -160,3 +160,28 @@ fn columns_scale_and_floor_at_one() {
     assert_eq!(rows_for(10_001, 6), 1667, "10k+ tiles = rows, only visible rows get built");
     assert_eq!(rows_for(0, 0), 0);
 }
+
+#[test]
+fn select_visible_and_clear_selection_span_platforms() {
+    let mut vm = GalleryVm::new();
+    vm.set_roms(
+        vec![rom(1, "A", "nes"), rom(2, "B", "nes"), rom(3, "C", "snes")],
+        [],
+    );
+    vm.set_filter(GalleryFilter { platform: Some("nes".into()), ..Default::default() });
+    assert!(!vm.all_visible_selected());
+    vm.select_visible();
+    assert!(vm.all_visible_selected());
+    assert_eq!(selected(&vm), ["A", "B"]);
+    // Select on another platform: selection is global, then one clear drops all of it.
+    vm.set_filter(GalleryFilter { platform: Some("snes".into()), ..Default::default() });
+    assert!(!vm.all_visible_selected());
+    vm.select_visible();
+    assert_eq!(vm.selection_count(), 3);
+    vm.clear_selection();
+    assert_eq!(vm.selection_count(), 0);
+    assert!(!vm.all_visible_selected());
+    // A fresh shift-click range must not reuse a stale anchor.
+    vm.click(1, false);
+    assert_eq!(selected(&vm), ["A"]);
+}

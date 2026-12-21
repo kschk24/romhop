@@ -126,6 +126,24 @@ impl GalleryVm {
     pub fn clear_selection(&mut self) {
         self.selected.clear();
     }
+    /// Select every currently visible rom (keeps selections on other platforms).
+    pub fn select_visible(&mut self) {
+        let ids: Vec<i64> = self.roms.iter().filter(|r| self.passes(r)).map(|r| r.id).collect();
+        for id in ids {
+            self.selected.set(id, true);
+        }
+    }
+    /// True when there is at least one visible rom and all of them are selected.
+    pub fn all_visible_selected(&self) -> bool {
+        let mut any = false;
+        for r in self.roms.iter().filter(|r| self.passes(r)) {
+            if !self.selected.contains(&r.id) {
+                return false;
+            }
+            any = true;
+        }
+        any
+    }
     pub fn is_downloaded(&self, rom_id: i64) -> bool {
         self.downloaded.contains(&rom_id)
     }

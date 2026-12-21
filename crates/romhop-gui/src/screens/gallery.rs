@@ -17,7 +17,7 @@ use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::theme::theme;
 use crate::screens::detail::DetailPanel;
-use crate::widgets::{button, checkbox};
+use crate::widgets::{button, button_disabled, checkbox};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
 
 /// Cover worker threads and thumbnail cache size (bounded memory, spec §7/§11).
@@ -263,6 +263,22 @@ impl GalleryView {
             let f = this.vm.filter().clone();
             this.set_filter(GalleryFilter { downloaded_only: !f.downloaded_only, ..f }, cx);
         }));
+        let select_all = button("select-all", "Select all", false, cx).on_click(cx.listener(|this, _, _, cx| {
+            this.vm.select_visible();
+            this.emit_selection();
+            this.refresh(cx);
+        }));
+        let clear = if self.vm.selection_count() > 0 {
+            button("clear-selection", "Clear selection", false, cx)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.vm.clear_selection();
+                    this.emit_selection();
+                    this.refresh(cx);
+                }))
+                .into_any_element()
+        } else {
+            button_disabled("clear-selection", "Clear selection", cx).into_any_element()
+        };
         let summary = format!("{} games · {} selected", self.tiles.len(), self.vm.selection_count());
         div()
             .flex()
@@ -279,6 +295,8 @@ impl GalleryView {
                     .gap_2()
                     .child(div().w(px(260.)).child(self.search.clone()))
                     .child(dl)
+                    .child(select_all)
+                    .child(clear)
                     .child(div().flex_1())
                     .child(div().text_sm().text_color(t.text_dim).child(summary)),
             )
