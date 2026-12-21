@@ -1,27 +1,135 @@
 //! Screen `update`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::update`.
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
+use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, prelude::*};
 use romhop_ui_model::AppEvent;
+use romhop_ui_model::events::UpdateEvent;
+use romhop_ui_model::vm::update::{BannerState, UpdateVm, should_check_on_start};
 
-use crate::Ui;
+use crate::theme::theme;
+use crate::widgets::button;
+use crate::{Ui, run_bg};
 
 /// Top banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `SettingsSaved`.
 pub struct UpdateBanner {
     pub ui: Ui,
+    vm: UpdateVm,
 }
 
 impl UpdateBanner {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
-        let _ = cx;
-        Self { ui }
+        let settings = ui.services.settings.load();
+        let mut this = Self { ui, vm: UpdateVm::new() };
+        if should_check_on_start(settings.auto_update_check) {
+            this.check(cx);
+        }
+        this
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
-        let _ = (event, cx); // todo: update
+        if let AppEvent::Update(ev) = event {
+            self.vm.apply(ev);
+            cx.notify();
+        }
+    }
+
+    /// Startup/manual check on the background executor; the result goes out as `AppEvent::Update`.
+    fn check(&mut self, cx: &mut Context<Self>) {
+        let svc = self.ui.services.update.clone();
+        let include = self.ui.services.settings.load().update_include_prereleases;
+        run_bg(
+            cx,
+            move || match svc.check(include) {
+                Ok(Some(info)) => UpdateEvent::Available(info),
+                Ok(None) => UpdateEvent::UpToDate,
+                Err(e) => UpdateEvent::Failed(e.0),
+            },
+            |this, ev, cx| {
+                this.ui.events.emit(AppEvent::Update(ev));
+                cx.notify();
+            },
+        );
+    }
+
+    fn on_update_clicked(&mut self, cx: &mut Context<Self>) {
+        let BannerState::Available(info) = self.vm.state().clone() else {
+            return;
+        };
+        let svc = self.ui.services.update.clone();
+        let events = self.ui.events.clone();
+        run_bg(
+            cx,
+            move || svc.install(&info, &events),
+            |this, res, cx| {
+                if let Err(e) = res {
+                    this.ui.events.emit(AppEvent::Update(UpdateEvent::Failed(e.0)));
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn on_restart_clicked(&mut self, cx: &mut Context<Self>) {
+        let svc = self.ui.services.update.clone();
+        run_bg(
+            cx,
+            move || svc.restart(),
+            |this, res, cx| {
+                if let Err(e) = res {
+                    this.ui.events.emit(AppEvent::Update(UpdateEvent::Failed(e.0)));
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn on_later_clicked(&mut self, cx: &mut Context<Self>) {
+        self.vm.dismiss();
+        cx.notify();
     }
 }
 
 impl Render for UpdateBanner {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().child("todo: UpdateBanner")
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.vm.state().clone();
+        if state == BannerState::Hidden {
+            return div();
+        }
+        let t = theme(cx);
+        let mut bar = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .p_2()
+            .bg(t.panel)
+            .border_b_1()
+            .border_color(t.border)
+            .text_color(t.text)
+            .child(self.vm.message());
+        match state {
+            BannerState::Available(_) => {
+                bar = bar
+                    .child(button("update-now", "Update", true, cx).on_click(cx.listener(
+                        |this, _event, _window, cx| this.on_update_clicked(cx),
+                    )))
+                    .child(button("update-later", "Later", false, cx).on_click(cx.listener(
+                        |this, _event, _window, cx| this.on_later_clicked(cx),
+                    )));
+            }
+            BannerState::ReadyToRestart => {
+                bar = bar
+                    .child(button("update-restart", "Restart now", true, cx).on_click(cx.listener(
+                        |this, _event, _window, cx| this.on_restart_clicked(cx),
+                    )))
+                    .child(button("update-later", "Later", false, cx).on_click(cx.listener(
+                        |this, _event, _window, cx| this.on_later_clicked(cx),
+                    )));
+            }
+            BannerState::Failed(_) => {
+                bar = bar.child(button("update-later", "Later", false, cx).on_click(cx.listener(
+                    |this, _event, _window, cx| this.on_later_clicked(cx),
+                )));
+            }
+            BannerState::Downloading { .. } | BannerState::Hidden => {}
+        }
+        bar
     }
 }
