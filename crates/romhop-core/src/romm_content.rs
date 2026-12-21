@@ -34,13 +34,29 @@ impl RommClient {
         })
     }
 
-    /// GET a relative cover url, whole body (raise the cap for images).
+    /// GET a cover url, whole body (raise the cap for images). Relative urls go to RomM with the bearer
+    /// token. RomM's `url_cover` can also be an absolute (or protocol-relative) third-party url; that is
+    /// fetched as is and never receives the RomM token.
     pub fn download_cover(&self, url_cover: &str) -> Result<Vec<u8>> {
-        let resp = self.send_get(url_cover, &[])?;
-        resp.into_body()
-            .into_with_config()
+        let mut resp = match self.external_cover_url(url_cover) {
+            Some(url) => self.send_get_external(&url)?,
+            None => self.send_get(url_cover, &[])?,
+        };
+        resp.body_mut()
+            .with_config()
             .limit(COVER_BODY_LIMIT)
             .read_to_vec()
             .map_err(|e| Error::Network(e.to_string()))
+    }
+
+    /// `Some(absolute url)` when `url` does not point at a path on the RomM server itself.
+    fn external_cover_url(&self, url: &str) -> Option<String> {
+        if url.starts_with("http://") || url.starts_with("https://") {
+            return Some(url.to_string());
+        }
+        url.starts_with("//").then(|| {
+            let scheme = if self.base_url.starts_with("http://") { "http" } else { "https" };
+            format!("{scheme}:{url}")
+        })
     }
 }

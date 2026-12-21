@@ -11,7 +11,7 @@ use romhop_ui_model::vm::gallery::{
     COVER_H, GAP, GalleryFilter, GalleryVm, LoadFailure, PAD, ROW_H, TILE_W, Tile, classify_load_failure, gallery_columns,
     rows_for,
 };
-use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, Rom, Route};
+use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, DialogRequest, DownloadEvent, Rom, Route};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
@@ -114,10 +114,14 @@ impl GalleryView {
     /// Repaint when cover loads finish. Stops once the view is gone.
     fn poll_covers(&self, cx: &mut Context<Self>) {
         let covers = self.covers.clone();
+        let events = self.ui.events.clone();
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(80)).await;
                 let ready = !covers.poll_ready().is_empty();
+                if let Some(msg) = covers.take_first_error() {
+                    events.emit(AppEvent::Activity(ActivityEvent::new(ActivityKind::Error, msg)));
+                }
                 let alive = this
                     .update(cx, |_, cx| {
                         if ready {

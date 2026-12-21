@@ -162,6 +162,16 @@ impl RommClient {
         Ok(resp)
     }
 
+    /// GET an absolute url on another host: no Authorization header. Any 4xx/5xx -> `Error::Http`.
+    pub(crate) fn send_get_external(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>> {
+        let resp = self.agent.get(url).call().map_err(map_ureq_error)?;
+        let status = resp.status().as_u16();
+        if status >= 400 {
+            return Err(Error::Http { status, body: String::new() });
+        }
+        Ok(resp)
+    }
+
     fn get_json<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -205,6 +215,7 @@ struct RawRom {
     files: Option<Vec<RawFile>>,
     has_multiple_files: Option<bool>,
     url_cover: Option<String>,
+    path_cover_small: Option<String>,
     platform_name: Option<String>,
     regions: Option<Vec<String>>,
     languages: Option<Vec<String>>,
@@ -228,7 +239,8 @@ impl From<RawRom> for Rom {
                 .map(|f| f.file_name)
                 .collect(),
             has_multiple_files: raw.has_multiple_files.unwrap_or(false),
-            url_cover: raw.url_cover,
+            // Prefer the copy RomM caches itself over the external (IGDB) url.
+            url_cover: raw.path_cover_small.filter(|p| !p.is_empty()).or(raw.url_cover),
             platform_name: raw.platform_name,
             regions: raw.regions.unwrap_or_default(),
             languages: raw.languages.unwrap_or_default(),

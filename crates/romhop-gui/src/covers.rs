@@ -77,6 +77,10 @@ struct State {
     cache: CoverCache<CoverState>,
     /// Finished since the last `poll_ready`.
     ready: Vec<i64>,
+    /// First load failure not yet taken by `take_first_error` (later failures are dropped).
+    first_error: Option<String>,
+    /// A failure was already recorded: report once, not per tile.
+    error_seen: bool,
     shutdown: bool,
 }
 
@@ -104,6 +108,8 @@ impl CoverLoader {
                 pending: HashSet::new(),
                 cache: CoverCache::new(capacity),
                 ready: Vec::new(),
+                first_error: None,
+                error_seen: false,
                 shutdown: false,
             }),
             work: Condvar::new(),
@@ -148,6 +154,10 @@ impl CoverLoader {
             pending.remove(&rom.id);
         }
     }
+    /// The first cover failure of this session (once), for the Activity log.
+    pub fn take_first_error(&self) -> Option<String> {
+        lock(&self.shared).first_error.take()
+    }
     pub fn poll_ready(&self) -> Vec<i64> {
         std::mem::take(&mut lock(&self.shared).ready)
     }
@@ -174,22 +184,29 @@ fn worker(shared: &Shared, library: &dyn LibraryService) {
                 st = shared.work.wait(st).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let cover = load(library, &rom);
+        let (cover, error) = load(library, &rom);
         let mut st = lock(shared);
+        if let Some(e) = error
+            && !st.error_seen
+        {
+            st.error_seen = true;
+            st.first_error = Some(format!("Cover for \"{}\" failed: {e} (further cover errors are not logged)", rom.name));
+        }
         st.pending.remove(&rom.id);
         st.cache.insert(rom.id, cover);
         st.ready.push(rom.id);
     }
 }
 
-fn load(library: &dyn LibraryService, rom: &Rom) -> CoverState {
+fn load(library: &dyn LibraryService, rom: &Rom) -> (CoverState, Option<String>) {
     let w = (TILE_W * 2.0).round() as u32;
     let h = (COVER_H * 2.0).round() as u32;
     match library.cover_bytes(rom) {
         Ok(Some(bytes)) => match thumbnail(&bytes, w, h) {
-            Ok(img) => CoverState::Ready(img),
-            Err(_) => CoverState::Missing,
+            Ok(img) => (CoverState::Ready(img), None),
+            Err(e) => (CoverState::Missing, Some(format!("not a decodable image ({e})"))),
         },
-        _ => CoverState::Missing,
+        Ok(None) => (CoverState::Missing, None),
+        Err(e) => (CoverState::Missing, Some(e.to_string())),
     }
 }
