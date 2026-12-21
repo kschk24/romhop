@@ -283,13 +283,12 @@ fn rate_limit_is_re_read_during_download() {
 
 // ---- HTTP Range resume (TASK-072.26) ----
 
+/// (Range, If-Range) request headers.
+type RangeHeaders = (Option<String>, Option<String>);
+
 /// Rom `body`, 100 bytes of 0..100, served with ETag "e1" like RomM. Honors Range + If-Range.
 /// Records (Range, If-Range) of each request on the channel; serves `n` requests.
-fn serve_ranged(
-    body: Vec<u8>,
-    etag: &'static str,
-    n: usize,
-) -> (String, std::sync::mpsc::Receiver<(Option<String>, Option<String>)>) {
+fn serve_ranged(body: Vec<u8>, etag: &'static str, n: usize) -> (String, std::sync::mpsc::Receiver<RangeHeaders>) {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let url = format!("http://{}", server.server_addr().to_ip().unwrap());
     let (tx, rx) = std::sync::mpsc::channel();
