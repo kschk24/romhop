@@ -124,11 +124,19 @@ fn actions_not_downloaded_offer_download_only_until_detail_loads() {
 fn actions_downloaded_offer_pull_and_folder_not_download() {
     let mut vm = DetailVm::new();
     vm.show(rom(1, "Sonic"), true);
-    assert_eq!(vm.actions(), vec![DetailAction::Pull, DetailAction::OpenFolder]);
+    assert_eq!(
+        vm.actions(),
+        vec![DetailAction::Pull, DetailAction::OpenFolder, DetailAction::Remove]
+    );
     vm.set_detail(1, detail(None));
     assert_eq!(
         vm.actions(),
-        vec![DetailAction::Pull, DetailAction::OpenInRomm, DetailAction::OpenFolder]
+        vec![
+            DetailAction::Pull,
+            DetailAction::OpenInRomm,
+            DetailAction::OpenFolder,
+            DetailAction::Remove
+        ]
     );
 }
 
@@ -142,4 +150,49 @@ fn clear_resets_everything() {
     assert_eq!(vm.summary(), None);
     assert!(vm.actions().is_empty());
     assert!(vm.fields().is_empty());
+}
+
+#[test]
+fn platform_row_uses_service_name_for_focused_game_only() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    vm.set_platform_name(9, "Wrong".to_string());
+    assert_eq!(vm.fields()[0].1, "snes");
+    vm.set_platform_name(1, "Super Nintendo".to_string());
+    assert_eq!(vm.fields()[0], ("Platform".to_string(), "Super Nintendo".to_string()));
+    vm.show(rom(2, "Mario"), false);
+    assert_eq!(vm.fields()[0].1, "snes");
+}
+
+#[test]
+fn long_summary_collapses_with_toggle_and_resets_on_new_game() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    vm.set_detail(1, detail(Some("short\ntext")));
+    assert!(!vm.summary_collapsible());
+    assert!(!vm.summary_collapsed());
+    vm.set_detail(1, detail(Some(&"word ".repeat(200))));
+    assert!(vm.summary_collapsible());
+    assert!(vm.summary_collapsed());
+    assert_eq!(vm.summary_toggle_label(), "Show more");
+    vm.toggle_summary();
+    assert!(!vm.summary_collapsed());
+    assert_eq!(vm.summary_toggle_label(), "Show less");
+    vm.show(rom(2, "Mario"), false);
+    vm.set_detail(2, detail(Some(&"word ".repeat(200))));
+    assert!(vm.summary_collapsed());
+    // Explicit newlines count as lines too.
+    vm.set_detail(2, detail(Some(&"a\n".repeat(11))));
+    assert!(vm.summary_collapsible());
+    vm.set_detail(2, detail(Some(&"a\n".repeat(10))));
+    assert!(!vm.summary_collapsible());
+}
+
+#[test]
+fn remove_only_offered_when_downloaded() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    assert!(!vm.actions().contains(&DetailAction::Remove));
+    vm.set_downloaded(1, true);
+    assert!(vm.actions().contains(&DetailAction::Remove));
 }

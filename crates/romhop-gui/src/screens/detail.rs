@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use gpui::{ClickEvent, Context, IntoElement, Render, Window, div, prelude::*, px};
-use romhop_ui_model::vm::detail::{DetailAction, DetailVm, PANEL_W};
-use romhop_ui_model::{ActivityKind, AppEvent, DownloadEvent, Rom};
+use romhop_ui_model::vm::detail::{DetailAction, DetailVm, PANEL_W, SUMMARY_MAX_LINES};
+use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, Rom};
 
 use crate::Ui;
 use crate::platform::{Platform, PlatformError, PlatformResult};
@@ -64,6 +64,16 @@ impl DetailPanel {
         self.vm.show(rom.clone(), downloaded);
         cx.notify();
         let library = self.ui.services.library.clone();
+        let slug = rom.platform_slug.clone();
+        let names = library.clone();
+        run_bg(
+            cx,
+            move || names.platform_name(&slug),
+            move |this: &mut Self, name, cx| {
+                this.vm.set_platform_name(rom_id, name);
+                cx.notify();
+            },
+        );
         run_bg(
             cx,
             move || library.rom_detail(&rom),
@@ -84,6 +94,10 @@ impl DetailPanel {
         match action {
             DetailAction::Download => self.ui.events.emit(AppEvent::DownloadRequested(vec![rom])),
             DetailAction::Pull => self.ui.events.emit(AppEvent::PullRequested(vec![rom.id])),
+            DetailAction::Remove => self
+                .ui
+                .events
+                .emit(AppEvent::OpenDialog(DialogRequest::Remove(vec![rom]))),
             DetailAction::OpenInRomm => {
                 if let Some(detail) = self.vm.detail() {
                     let url = detail.romm_url.clone();
@@ -137,6 +151,7 @@ impl DetailPanel {
             DetailAction::Pull => ("detail-pull", "Pull savegames", false),
             DetailAction::OpenInRomm => ("detail-romm", "Open in RomM", false),
             DetailAction::OpenFolder => ("detail-folder", "Open containing folder", false),
+            DetailAction::Remove => ("detail-remove", "Remove from library", false),
         };
         button(id, label, primary, cx).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.act(action, cx);
@@ -151,26 +166,28 @@ impl Render for DetailPanel {
             // No game focused: no width, no background.
             return div();
         }
-        let mut panel = div()
+        let panel = div()
             .flex()
             .flex_col()
             .flex_none()
-            .gap_2()
             .w(px(PANEL_W))
             .h_full()
-            .p_3()
             .bg(t.panel)
             .text_color(t.text);
 
-        let close = button("detail-close", "Close", false, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.vm.clear();
-            cx.notify();
-        }));
-        panel = panel.child(div().flex().justify_end().child(close));
-        panel = panel.child(div().text_lg().child(self.vm.title()));
-
+        // Scrolling body; the action buttons stay pinned below it (same pattern as Settings).
+        let mut body = div()
+            .id("detail-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3();
+        body = body.child(div().text_lg().child(self.vm.title()));
         for (label, value) in self.vm.fields() {
-            panel = panel.child(
+            body = body.child(
                 div()
                     .flex()
                     .gap_2()
@@ -179,13 +196,38 @@ impl Render for DetailPanel {
             );
         }
         if let Some(summary) = self.vm.summary() {
-            panel = panel.child(div().text_color(t.text_dim).child(summary));
+            let mut text = div().text_color(t.text_dim).child(summary);
+            if self.vm.summary_collapsed() {
+                text = text.line_clamp(SUMMARY_MAX_LINES);
+            }
+            body = body.child(text);
+            if self.vm.summary_collapsible() {
+                let label = self.vm.summary_toggle_label();
+                body = body.child(button("detail-summary-toggle", label, false, cx).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.vm.toggle_summary();
+                        cx.notify();
+                    },
+                )));
+            }
         }
 
-        let actions = self.vm.actions();
-        for action in actions {
-            panel = panel.child(self.action_button(action, cx));
+        let close = button("detail-close", "Close", false, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.vm.clear();
+            cx.notify();
+        }));
+        let mut footer = div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .border_t_1()
+            .border_color(t.border);
+        for action in self.vm.actions() {
+            footer = footer.child(self.action_button(action, cx));
         }
-        panel
+        footer = footer.child(close);
+        panel.child(body).child(footer)
     }
 }

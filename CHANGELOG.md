@@ -18,7 +18,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust GUI gallery: Sort button cycles Name A-Z/Z-A, Recently added, File size, Release year; Region/Language/Tag chip rows filter the library; an animated banner shows `Loading library…` / `Scan running…` instead of the stale not-configured text; the gallery emits `Busy` around loads and `LibraryFailed` on error (lamp re-checks).
 - pull-bg: TODO changelog entry written by its unit
 - dedup-settings: TODO changelog entry written by its unit
-- detail-panel: TODO changelog entry written by its unit
+- detail-panel: GUI detail panel shows the platform display name, collapses long descriptions to 10 lines (Show more/less), pins the action buttons below a scrolling body and offers Remove from library for downloaded games.
 - lamp-vm: TODO changelog entry written by its unit
 - lamp-view: TODO changelog entry written by its unit
 - esde-core: `romhop_core::esde_cfg::detect_rom_dir` reads the ROMs folder from ES-DE's `es_settings.xml` (empty value -> `~/ROMs`, `%ESPATH%`/`~` expanded, legacy `~/.emulationstation` fallback, `None` without ES-DE).

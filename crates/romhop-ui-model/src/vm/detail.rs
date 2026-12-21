@@ -11,6 +11,8 @@ pub enum DetailAction {
     OpenInRomm,
     OpenFolder,
     Pull,
+    /// Remove from the local library (TASK-074); only offered for downloaded games.
+    Remove,
 }
 
 #[derive(Debug, Default)]
@@ -20,7 +22,16 @@ pub struct DetailVm {
     downloaded: bool,
     /// The fetch for the focused game failed; `summary` shows the error text.
     failed: bool,
+    /// Display name of the platform (from `LibraryService::platform_name`), once resolved.
+    platform_name: Option<String>,
+    /// The long description is expanded (Show less). Reset whenever another game is focused.
+    expanded: bool,
 }
+
+/// Description lines shown while collapsed.
+pub const SUMMARY_MAX_LINES: usize = 10;
+/// Rough characters per wrapped line at `PANEL_W`; used to decide if the toggle is needed.
+const CHARS_PER_LINE: usize = 38;
 
 /// Fixed panel width in px.
 pub const PANEL_W: f32 = 320.;
@@ -56,6 +67,45 @@ impl DetailVm {
         self.detail = None;
         self.failed = false;
         self.downloaded = downloaded;
+        self.platform_name = None;
+        self.expanded = false;
+    }
+
+    /// Resolved platform display name; ignored when `rom_id` is no longer the focused game.
+    pub fn set_platform_name(&mut self, rom_id: i64, name: String) {
+        if self.is_focused(rom_id) {
+            self.platform_name = Some(name).filter(|n| !n.is_empty());
+        }
+    }
+
+    /// True when the description is longer than `SUMMARY_MAX_LINES` wrapped lines, so the
+    /// Show more / Show less toggle is needed. Loading and error texts never toggle.
+    pub fn summary_collapsible(&self) -> bool {
+        if self.failed {
+            return false;
+        }
+        let Some(text) = self.detail.as_ref().and_then(|d| d.summary.as_deref()) else {
+            return false;
+        };
+        let lines: usize = text
+            .lines()
+            .map(|l| l.chars().count().div_ceil(CHARS_PER_LINE).max(1))
+            .sum();
+        lines > SUMMARY_MAX_LINES
+    }
+
+    /// Description currently clamped to `SUMMARY_MAX_LINES` (collapsible and not expanded).
+    pub fn summary_collapsed(&self) -> bool {
+        self.summary_collapsible() && !self.expanded
+    }
+
+    pub fn toggle_summary(&mut self) {
+        self.expanded = !self.expanded;
+    }
+
+    /// Toggle label: "Show more" while collapsed, "Show less" while expanded.
+    pub fn summary_toggle_label(&self) -> &'static str {
+        if self.expanded { "Show less" } else { "Show more" }
     }
 
     /// Ignored when `rom_id` is no longer the focused game (late response).
@@ -116,7 +166,10 @@ impl DetailVm {
         };
         push(
             "Platform",
-            rom.platform_name.clone().unwrap_or_else(|| rom.platform_slug.clone()),
+            self.platform_name
+                .clone()
+                .or_else(|| rom.platform_name.clone())
+                .unwrap_or_else(|| rom.platform_slug.clone()),
         );
         push("Regions", rom.regions.join(", "));
         push("Languages", rom.languages.join(", "));
@@ -146,7 +199,7 @@ impl DetailVm {
         }
     }
 
-    /// Enabled actions: Download when not downloaded, OpenFolder/Pull when downloaded, OpenInRomm when detail loaded.
+    /// Enabled actions: Download when not downloaded, OpenFolder/Pull/Remove when downloaded, OpenInRomm when detail loaded.
     /// Order is the Python button order.
     pub fn actions(&self) -> Vec<DetailAction> {
         if self.rom.is_none() {
@@ -164,6 +217,7 @@ impl DetailVm {
         }
         if self.downloaded {
             out.push(DetailAction::OpenFolder);
+            out.push(DetailAction::Remove);
         }
         out
     }
