@@ -128,13 +128,7 @@ impl UploadVm {
                 self.status = format!("Uploading {game_name} ({index}/{total})\u{2026}");
             }
             UploadEvent::Progress { game_name, sent, total } => {
-                let pct = if *total == 0 { 100 } else { sent * 100 / total };
-                let at = self.position.map(|(i, n)| format!(" ({i}/{n})")).unwrap_or_default();
-                self.status = format!(
-                    "{game_name}{at} \u{b7} {} / {} \u{b7} {pct}%",
-                    human_size(*sent),
-                    human_size(*total)
-                );
+                self.status = progress_line(game_name, self.position, *sent, *total);
             }
             UploadEvent::Message { is_error, message } => {
                 self.status = if *is_error {
@@ -204,4 +198,16 @@ mod tests {
         assert!(vm.is_checked(0) && vm.is_checked(2));
         assert!(!vm.is_checked(1));
     }
+}
+
+/// "Game (2/5) · 1.2 MB / 4.0 MB · 30%": byte progress of the current upload item. Shared by the upload
+/// and scan dialogs; `position` is the 1-based (index, total) of the batch when known.
+pub fn progress_line(game_name: &str, position: Option<(usize, usize)>, sent: u64, total: u64) -> String {
+    let pct = if total == 0 { 100 } else { sent * 100 / total };
+    let at = position.map(|(i, n)| format!(" ({i}/{n})")).unwrap_or_default();
+    format!(
+        "{game_name}{at} \u{b7} {} / {} \u{b7} {pct}%",
+        human_size(sent),
+        human_size(total)
+    )
 }

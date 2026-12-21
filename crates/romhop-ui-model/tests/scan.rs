@@ -85,11 +85,12 @@ fn upload_progress_log_and_platform_prompt() {
         game_name: "A".into()
     }));
     assert_eq!(vm.progress_text().unwrap(), "Uploading A (1/3)\u{2026}");
-    assert!(!vm.on_upload_event(&UploadEvent::Progress {
+    assert!(vm.on_upload_event(&UploadEvent::Progress {
         game_name: "A".into(),
-        sent: 1,
-        total: 2
+        sent: 50,
+        total: 200
     }));
+    assert_eq!(vm.progress_text().unwrap(), "A (1/3) \u{b7} 50 B / 200 B \u{b7} 25%");
     vm.on_upload_event(&UploadEvent::Message {
         is_error: true,
         message: "platform snes not found in RomM".into(),

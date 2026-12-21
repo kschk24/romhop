@@ -3,6 +3,7 @@
 use crate::events::UploadEvent;
 use crate::services::{ScanSummary, UnmatchedGame, UploadCandidate};
 use crate::vm::selection::RangeSelection;
+use crate::vm::upload::progress_line;
 
 #[derive(Debug)]
 pub struct ScanVm {
@@ -12,6 +13,8 @@ pub struct ScanVm {
     progress: Option<String>,
     log: Vec<String>,
     current: Option<String>,
+    /// 1-based (index, total) of the item being uploaded.
+    position: Option<(usize, usize)>,
     platform_prompt: Option<String>,
 }
 
@@ -26,6 +29,7 @@ impl ScanVm {
             progress: None,
             log: Vec::new(),
             current: None,
+            position: None,
             platform_prompt: None,
         }
     }
@@ -81,7 +85,7 @@ impl ScanVm {
             .map(|(_, g)| UploadCandidate::from(g))
             .collect()
     }
-    /// "Uploading <name> (i/n)…" from `UploadEvent::ItemStarted`.
+    /// "Uploading <name> (i/n)…" from `UploadEvent::ItemStarted`, then byte progress from `Progress`.
     pub fn progress_text(&self) -> Option<String> {
         self.progress.clone()
     }
@@ -100,10 +104,14 @@ impl ScanVm {
             } => {
                 self.progress = Some(format!("Uploading {game_name} ({index}/{total})\u{2026}"));
                 self.current = Some(game_name.clone());
+                self.position = Some((*index, *total));
                 self.platform_prompt = None;
                 true
             }
-            UploadEvent::Progress { .. } => false,
+            UploadEvent::Progress { game_name, sent, total } => {
+                self.progress = Some(progress_line(game_name, self.position, *sent, *total));
+                true
+            }
             UploadEvent::Message { is_error, message } => {
                 if *is_error {
                     self.log.push(format!("Error: {message}"));
@@ -118,6 +126,7 @@ impl ScanVm {
             UploadEvent::BatchFinished { cancelled } => {
                 self.progress = None;
                 self.current = None;
+                self.position = None;
                 self.log
                     .push(if *cancelled { "Cancelled" } else { "Upload complete" }.into());
                 true
