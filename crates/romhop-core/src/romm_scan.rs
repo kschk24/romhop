@@ -97,7 +97,9 @@ impl RommClient {
 fn scan_session(ws: &mut Socket, platform_id: i64, timeout: Duration) -> Result<Value> {
     let deadline = Instant::now() + timeout;
     let timed_out = || Error::Scan(format!("Scan timed out after {}s", secs_text(timeout)));
-    let scan_payload = serde_json::json!({"platforms": [platform_id], "roms_ids": [], "type": "quick", "apis": []});
+    // Keys written in sorted order: gpui turns on serde_json `preserve_order` workspace-wide, so
+    // insertion order is what goes on the wire; sorted keeps the frame identical either way.
+    let scan_payload = serde_json::json!({"apis": [], "platforms": [platform_id], "roms_ids": [], "type": "quick"});
     let mut emitted = false;
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
