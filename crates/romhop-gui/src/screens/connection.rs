@@ -22,6 +22,9 @@ const HIDDEN_AFTER: Duration = Duration::from_millis(2500);
 pub struct ConnectionLamp {
     pub ui: Ui,
     state: ConnectionState,
+    /// Last state that was not `Checking`: the "old" side of activity lines, so a poll
+    /// (settled -> Checking -> settled) logs only when the class really changed.
+    settled: ConnectionState,
     romm_url: String,
     /// A check is running; a request that arrives meanwhile sets `recheck`.
     checking: bool,
@@ -47,6 +50,7 @@ impl ConnectionLamp {
         let mut lamp = Self {
             ui,
             state: ConnectionState::Unknown,
+            settled: ConnectionState::Unknown,
             romm_url: String::new(),
             checking: false,
             recheck: false,
@@ -92,7 +96,12 @@ impl ConnectionLamp {
         if new == self.state {
             return;
         }
-        let old = std::mem::replace(&mut self.state, new);
+        self.state = new;
+        if self.state == ConnectionState::Checking {
+            self.ui.events.emit(AppEvent::Connection(self.state.clone()));
+            return;
+        }
+        let old = std::mem::replace(&mut self.settled, self.state.clone());
         if let Some(line) = activity_line(&old, &self.state, host_of(&self.romm_url)) {
             let kind = if matches!(self.state, ConnectionState::Error(_)) {
                 ActivityKind::Error
