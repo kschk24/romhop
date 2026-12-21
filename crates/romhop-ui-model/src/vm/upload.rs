@@ -158,6 +158,18 @@ impl UploadVm {
     }
 }
 
+/// "Game (2/5) · 1.2 MB / 4.0 MB · 30%": byte progress of the current upload item. Shared by the upload
+/// and scan dialogs; `position` is the 1-based (index, total) of the batch when known.
+pub fn progress_line(game_name: &str, position: Option<(usize, usize)>, sent: u64, total: u64) -> String {
+    let pct = (sent * 100).checked_div(total).unwrap_or(100);
+    let at = position.map(|(i, n)| format!(" ({i}/{n})")).unwrap_or_default();
+    format!(
+        "{game_name}{at} \u{b7} {} / {} \u{b7} {pct}%",
+        human_size(sent),
+        human_size(total)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,16 +210,4 @@ mod tests {
         assert!(vm.is_checked(0) && vm.is_checked(2));
         assert!(!vm.is_checked(1));
     }
-}
-
-/// "Game (2/5) · 1.2 MB / 4.0 MB · 30%": byte progress of the current upload item. Shared by the upload
-/// and scan dialogs; `position` is the 1-based (index, total) of the batch when known.
-pub fn progress_line(game_name: &str, position: Option<(usize, usize)>, sent: u64, total: u64) -> String {
-    let pct = if total == 0 { 100 } else { sent * 100 / total };
-    let at = position.map(|(i, n)| format!(" ({i}/{n})")).unwrap_or_default();
-    format!(
-        "{game_name}{at} \u{b7} {} / {} \u{b7} {pct}%",
-        human_size(sent),
-        human_size(total)
-    )
 }

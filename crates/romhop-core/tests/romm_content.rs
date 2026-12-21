@@ -232,7 +232,7 @@ fn ranged_request_sends_range_and_if_range_and_reports_206() {
 
     assert!(matches!(
         c.stream_rom_content_from(1, "x", Some(&point)),
-        Err(Error::Network(_))
+        Err(Error::Config(_))
     ));
     let seen = seen.lock().unwrap();
     assert_eq!(seen[0], (Some("bytes=2-".into()), Some("\"v1\"".into())));
