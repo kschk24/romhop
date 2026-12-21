@@ -2,7 +2,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{Context, IntoElement, Render, Task, Window, div, prelude::*, px};
-use romhop_ui_model::vm::connection::{POLL_INTERVAL, activity_line, lamp_class, should_poll, tooltip};
+use romhop_ui_model::vm::connection::{POLL_INTERVAL, activity_line, host_of, lamp_class, should_poll, tooltip};
 use romhop_ui_model::{ActivityKind, AppEvent, ConnectionState, Route};
 
 use crate::Ui;
@@ -13,12 +13,6 @@ use crate::theme::theme;
 const TICK: Duration = Duration::from_secs(1);
 /// No paint for this long = the window is hidden.
 const HIDDEN_AFTER: Duration = Duration::from_millis(2500);
-
-/// Host part of a RomM URL ("https://romm.example.com:8080/x" -> "romm.example.com:8080").
-fn host_of(url: &str) -> String {
-    let rest = url.trim().split_once("://").map_or(url.trim(), |(_, r)| r);
-    rest.split('/').next().unwrap_or("").to_owned()
-}
 
 /// Lamp (reusing `screens::sync::lamp` + `class_color`) with host tooltip. Checks via
 /// `SettingsService::test_connection(url, "")` on the background executor at startup, on `SettingsSaved`,
@@ -99,7 +93,7 @@ impl ConnectionLamp {
             return;
         }
         let old = std::mem::replace(&mut self.state, new);
-        if let Some(line) = activity_line(&old, &self.state, &host_of(&self.romm_url)) {
+        if let Some(line) = activity_line(&old, &self.state, host_of(&self.romm_url)) {
             let kind = if matches!(self.state, ConnectionState::Error(_)) {
                 ActivityKind::Error
             } else {

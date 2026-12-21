@@ -18,7 +18,7 @@ pub fn lamp_class(state: &ConnectionState) -> StatusClass {
 }
 
 /// Host part of a url (`https://romm.example.com/x` -> `romm.example.com`).
-fn host_of(url: &str) -> &str {
+pub fn host_of(url: &str) -> &str {
     let url = url.trim();
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     rest.split('/').next().unwrap_or("")
