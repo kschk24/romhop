@@ -61,10 +61,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("end", End, c),
         KeyBinding::new("shift-home", SelectHome, c),
         KeyBinding::new("shift-end", SelectEnd, c),
-        KeyBinding::new("secondary-a", SelectAll, c),
-        KeyBinding::new("secondary-v", Paste, c),
-        KeyBinding::new("secondary-c", Copy, c),
-        KeyBinding::new("secondary-x", Cut, c),
+        // `ctrl-`, not `secondary-`: `KeyBinding::new` parses without a host OS and panics on
+        // `secondary-` (gpui-pre 0.3.14). The GUI is Linux-only, where secondary = ctrl.
+        KeyBinding::new("ctrl-a", SelectAll, c),
+        KeyBinding::new("ctrl-v", Paste, c),
+        KeyBinding::new("ctrl-c", Copy, c),
+        KeyBinding::new("ctrl-x", Cut, c),
         KeyBinding::new("shift-insert", Paste, c),
         KeyBinding::new("enter", Submit, c),
     ]);
