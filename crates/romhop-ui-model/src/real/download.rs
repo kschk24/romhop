@@ -9,7 +9,7 @@ use romhop_core::{CancelToken, Rom};
 
 use super::{Shared, lock, svc_err};
 use crate::events::{ActivityKind, AppEvent, DownloadEvent, EventSink};
-use crate::services::{DownloadService, DownloadSummary};
+use crate::services::{DownloadService, DownloadSummary, QueueSnapshot};
 
 pub struct RealDownloads(pub(super) Arc<Shared>);
 
@@ -65,6 +65,21 @@ impl Speed {
 }
 
 impl DownloadService for RealDownloads {
+    fn enqueue(&self, _roms: Vec<Rom>, _events: &EventSink) {
+        todo!("queue-service")
+    }
+    fn enqueue_update(&self, _events: &EventSink) {
+        todo!("queue-service")
+    }
+    fn run_queue(&self, _events: &EventSink, _cancel: &CancelToken) -> DownloadSummary {
+        todo!("queue-service")
+    }
+    fn queue_snapshot(&self) -> QueueSnapshot {
+        todo!("queue-service")
+    }
+    fn clear_queue(&self, _events: &EventSink) {
+        todo!("queue-service")
+    }
     fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
         let total = roms.len();
         let mut sum = DownloadSummary::default();

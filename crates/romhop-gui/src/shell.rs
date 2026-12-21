@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::*, px, rgba};
 use romhop_ui_model::vm::sync::status_class;
+use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
 use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route, SyncEvent};
 
@@ -16,9 +17,11 @@ use crate::platform::Tray;
 use crate::screens::{
     activity::{ActivityLogView, ToastHost},
     conflict::{ConflictDialog, start_pull},
+    connection::ConnectionLamp,
     detail::DetailPanel,
     download::DownloadBar,
     gallery::GalleryView,
+    remove::RemoveDialog,
     scan::ScanDialog,
     settings::SettingsView,
     sync::SyncIndicator,
@@ -35,6 +38,7 @@ pub enum ActiveDialog {
     Upload(Entity<UploadDialog>),
     Scan(Entity<ScanDialog>),
     Conflict(Entity<ConflictDialog>),
+    Remove(Entity<RemoveDialog>),
 }
 
 impl ActiveDialog {
@@ -44,6 +48,7 @@ impl ActiveDialog {
             ActiveDialog::Upload(e) => e.clone().into(),
             ActiveDialog::Scan(e) => e.clone().into(),
             ActiveDialog::Conflict(e) => e.clone().into(),
+            ActiveDialog::Remove(e) => e.clone().into(),
         }
     }
 }
@@ -55,6 +60,7 @@ pub struct Shell {
     pub detail: Entity<DetailPanel>,
     pub download: Entity<DownloadBar>,
     pub sync: Entity<SyncIndicator>,
+    pub lamp: Entity<ConnectionLamp>,
     pub settings: Entity<SettingsView>,
     pub activity_log: Entity<ActivityLogView>,
     pub toasts: Entity<ToastHost>,
@@ -64,6 +70,8 @@ pub struct Shell {
     /// Conflict requests waiting while another dialog is open.
     pub queued: Vec<DialogRequest>,
     pub tray: Option<Box<dyn Tray>>,
+    /// Tray menu/tooltip state, fed by every event.
+    pub tray_vm: TrayVm,
 }
 
 impl Shell {
@@ -75,6 +83,7 @@ impl Shell {
             detail: cx.new(|cx| DetailPanel::new(ui.clone(), cx)),
             download: cx.new(|cx| DownloadBar::new(ui.clone(), cx)),
             sync: cx.new(|cx| SyncIndicator::new(ui.clone(), cx)),
+            lamp: cx.new(|cx| ConnectionLamp::new(ui.clone(), cx)),
             settings: cx.new(|cx| SettingsView::new(ui.clone(), cx)),
             activity_log: cx.new(|cx| ActivityLogView::new(ui.clone(), cx)),
             toasts: cx.new(|cx| ToastHost::new(ui.clone(), cx)),
@@ -82,6 +91,7 @@ impl Shell {
             dialog: None,
             queued: Vec::new(),
             tray,
+            tray_vm: TrayVm::new(),
             ui,
         };
         let detail = shell.detail.clone();
@@ -151,6 +161,7 @@ impl Shell {
         self.detail.update(cx, |v, cx| v.on_event(ev, cx));
         self.download.update(cx, |v, cx| v.on_event(ev, cx));
         self.sync.update(cx, |v, cx| v.on_event(ev, cx));
+        self.lamp.update(cx, |v, cx| v.on_event(ev, cx));
         self.settings.update(cx, |v, cx| v.on_event(ev, cx));
         self.activity_log.update(cx, |v, cx| v.on_event(ev, cx));
         self.toasts.update(cx, |v, cx| v.on_event(ev, cx));
@@ -160,7 +171,14 @@ impl Shell {
             Some(ActiveDialog::Upload(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Scan(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Conflict(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
+            Some(ActiveDialog::Remove(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             None => {}
+        }
+        if self.tray_vm.on_event(ev)
+            && let Some(tray) = &self.tray
+        {
+            tray.set_tooltip(&self.tray_vm.tooltip());
+            tray.set_menu(&self.tray_vm.entries(), self.tray_vm.sync_running());
         }
         if matches!(event, AppEvent::Quit) {
             cx.quit();
@@ -179,6 +197,7 @@ impl Shell {
             DialogRequest::Upload => ActiveDialog::Upload(cx.new(|cx| UploadDialog::new(ui, cx))),
             DialogRequest::ScanResult(summary) => ActiveDialog::Scan(cx.new(|cx| ScanDialog::new(ui, summary, cx))),
             DialogRequest::Conflict(req) => ActiveDialog::Conflict(cx.new(|cx| ConflictDialog::new(ui, req, cx))),
+            DialogRequest::Remove(roms) => ActiveDialog::Remove(cx.new(|cx| RemoveDialog::new(ui, roms, cx))),
         });
         cx.notify();
     }
@@ -243,6 +262,7 @@ impl Render for Shell {
             .border_t_1()
             .border_color(t.border)
             .child(div().flex_1().child(self.download.clone()))
+            .child(self.lamp.clone())
             .child(self.sync.clone());
         let dialog = self.dialog.as_ref().map(|d| {
             div()

@@ -37,6 +37,11 @@ pub type PlatformResult<T> = Result<T, PlatformError>;
 /// Tray icon handle; menu "Show window" / "Quit" arrive as `AppEvent::ShowWindow` / `AppEvent::Quit`.
 pub trait Tray: Send + Sync {
     fn set_status(&self, status: StatusClass);
+    /// Hover text (`TrayVm::tooltip`). Default no-op; the Linux tray overrides it.
+    fn set_tooltip(&self, _text: &str) {}
+    /// Menu entries (`TrayVm::entries`) and whether sync runs (picks the Start/Stop label and the
+    /// `action_events` argument). Default no-op; the Linux tray overrides it.
+    fn set_menu(&self, _entries: &[romhop_ui_model::vm::tray::TrayEntry], _sync_running: bool) {}
 }
 
 pub trait Platform: Send + Sync {

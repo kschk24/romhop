@@ -300,7 +300,8 @@ fn scan_summarises_matches_and_unmatched() {
     std::fs::write(root.join("gb/Homebrew.gb"), b"x").unwrap();
     let s = e.svc.scan.scan().unwrap();
     assert_eq!(s.matched, 1);
-    assert_eq!(s.unmatched, ["Homebrew.gb"]);
+    assert_eq!(s.unmatched.len(), 1);
+    assert_eq!(s.unmatched[0].game_name, "Homebrew.gb");
     assert!(e.paths.mapping_cache_path.exists());
 }
 

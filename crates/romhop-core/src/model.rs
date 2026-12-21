@@ -22,6 +22,21 @@ pub struct Rom {
     pub tags: Vec<String>,
     pub revision: Option<String>,
     pub screenshots: Vec<String>,
+    /// RomM `created_at` (ISO 8601): "Recently added" sort key.
+    pub created_at: Option<String>,
+    /// RomM `fs_size_bytes`: "File size" sort key.
+    pub fs_size_bytes: Option<u64>,
+    /// Year of `metadatum.first_release_date` (ms epoch): "Release year" sort key.
+    pub release_year: Option<i32>,
+    /// RomM `missing_from_fs`: the record exists but the file is gone server-side, so a re-download fails.
+    pub missing_from_fs: bool,
+}
+
+impl Rom {
+    /// A re-download is possible. Removing the local copy of a rom that is not on the server loses it for good.
+    pub fn on_server(&self) -> bool {
+        !self.missing_from_fs
+    }
 }
 
 /// Streaming body of a rom download. Pure transport: caller owns progress/cancel/throttle.

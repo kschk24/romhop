@@ -1,4 +1,5 @@
 //! Shared widgets. Hand-built (spec §7); `text_input` is its own unit.
+pub mod busy;
 pub mod text_input;
 
 use gpui::{AnyElement, App, Div, ElementId, SharedString, Stateful, div, prelude::*, px};

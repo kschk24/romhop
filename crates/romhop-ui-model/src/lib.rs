@@ -14,15 +14,19 @@ pub mod services;
 
 pub mod vm {
     pub mod activity;
+    pub mod busy;
     pub mod conflict;
+    pub mod connection;
     pub mod detail;
     pub mod download;
     pub mod gallery;
     pub mod notify;
+    pub mod remove;
     pub mod scan;
     pub mod selection;
     pub mod settings;
     pub mod sync;
+    pub mod tray;
     pub mod update;
     pub mod upload;
     pub mod wizard;

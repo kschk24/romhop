@@ -45,7 +45,20 @@ pub struct RomDetail {
     pub local_dir: Option<PathBuf>,
 }
 
+/// Outcome of removing games from the local library.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RemoveSummary {
+    pub games_removed: usize,
+    pub files_removed: usize,
+    pub saves_removed: usize,
+    /// One user-facing line per failure; the rest of the batch still ran.
+    pub errors: Vec<String>,
+}
+
 pub trait LibraryService: Send + Sync {
+    /// Delete local files + mapping-cache entry of each rom; saves/states only if `delete_saves`.
+    /// Emits nothing; the caller emits `AppEvent::LocalRemoved`.
+    fn remove_local(&self, roms: &[Rom], delete_saves: bool) -> ServiceResult<RemoveSummary>;
     /// All roms of the server (paginated by the impl).
     fn list_roms(&self) -> ServiceResult<Vec<Rom>>;
     /// Ids of `roms` already present under `roms_root`.
@@ -67,7 +80,25 @@ pub struct DownloadSummary {
     pub cancelled: bool,
 }
 
+/// Persistent download queue state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct QueueSnapshot {
+    pub pending: usize,
+    pub update_queued: bool,
+}
+
 pub trait DownloadService: Send + Sync {
+    /// Add roms to the persisted queue (emits `QueueEvent::Changed`). Does not start running.
+    fn enqueue(&self, roms: Vec<Rom>, events: &EventSink);
+    /// Add an update barrier behind everything queued (no-op if one exists). Emits `QueueEvent::Changed`.
+    fn enqueue_update(&self, events: &EventSink);
+    /// Drain the persisted queue (blocks). At startup the download bar calls it when `queue_snapshot().pending > 0`
+    /// (emits `QueueEvent::Restored` first). Stops at an update barrier with `QueueEvent::UpdateBarrierReached`
+    /// (the barrier is removed from the queue before the event). `cancel` stops the whole run.
+    fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
+    fn queue_snapshot(&self) -> QueueSnapshot;
+    /// Drop every queued item (Cancel all); emits `QueueEvent::Changed`.
+    fn clear_queue(&self, events: &EventSink);
     /// Download `roms` one after the other, emitting `AppEvent::Download(..)` for every step
     /// (`BatchStarted` first, `BatchFinished` last, also on cancel) plus `ActivityKind::DownloadDone`
     /// per finished game (an already-local game counts as skipped: `ItemFinished` + an activity line). Rate limit is read live from settings by the impl. `cancel` stops the whole batch.
@@ -92,6 +123,9 @@ pub trait SettingsService: Send + Sync {
     /// Ping RomM with these credentials (wizard "Test"; `""` token = use the stored one).
     fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()>;
     fn detect_retroarch(&self) -> Option<RetroarchDetect>;
+    /// ROMs folder from ES-DE (`romhop_core::esde_cfg`), `None` when ES-DE is not installed. Wizard/Settings
+    /// pre-fill `roms_root` with it only while that is unset.
+    fn detect_roms_root(&self) -> Option<PathBuf>;
 }
 
 pub trait SyncService: Send + Sync {
@@ -140,12 +174,34 @@ pub trait UploadService: Send + Sync {
     fn interrupted_session(&self) -> Option<String>;
 }
 
+/// A local game the scan could not match to a RomM rom.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnmatchedGame {
+    pub game_name: String,
+    /// ES-DE system dir the game lives in.
+    pub system: String,
+    /// RomM platform slug when known, else `system`.
+    pub platform_slug: String,
+}
+
+impl From<&UnmatchedGame> for UploadCandidate {
+    /// Feeds the upload path (`UploadService::upload`).
+    fn from(g: &UnmatchedGame) -> Self {
+        UploadCandidate {
+            game_name: g.game_name.clone(),
+            platform_slug: g.platform_slug.clone(),
+            platform_name: g.system.clone(),
+            already_uploaded: false,
+        }
+    }
+}
+
 /// Result of a local-library scan (seeds the mapping cache).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScanSummary {
     pub matched: usize,
-    /// Display names of local games without a RomM match.
-    pub unmatched: Vec<String>,
+    /// Local games without a RomM match.
+    pub unmatched: Vec<UnmatchedGame>,
     pub collisions: usize,
 }
 

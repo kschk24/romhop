@@ -69,7 +69,15 @@ impl ScanService for RealScan {
         self.0.reload_names();
         Ok(ScanSummary {
             matched: result.matched.len(),
-            unmatched: result.unmatched.iter().map(|g| g.game_name.clone()).collect(),
+            unmatched: result
+                .unmatched
+                .iter()
+                .map(|g| UnmatchedGame {
+                    game_name: g.game_name.clone(),
+                    system: g.system.clone(),
+                    platform_slug: g.system.clone(),
+                })
+                .collect(),
             collisions: result.collisions.len(),
         })
     }

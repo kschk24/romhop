@@ -2,7 +2,9 @@
 pub mod cancel;
 pub mod config;
 pub mod download;
+pub mod download_queue;
 pub mod error;
+pub mod esde_cfg;
 pub(crate) mod fsutil;
 pub mod http_error;
 pub mod library;
@@ -14,6 +16,7 @@ pub mod platform_map;
 pub mod platform_names;
 pub mod platform_resolve;
 pub mod pull;
+pub mod remove_local;
 pub mod retroarch_cfg;
 pub mod romm_client;
 mod romm_content;

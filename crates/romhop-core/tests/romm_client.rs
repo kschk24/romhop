@@ -137,6 +137,7 @@ fn list_roms_parses_all_fields() {
             tags: vec!["Official".into()],
             revision: Some("1".into()),
             screenshots: vec!["/s/18.png".into()],
+            ..Default::default()
         }]
     );
 }

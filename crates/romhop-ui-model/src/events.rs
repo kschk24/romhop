@@ -47,6 +47,50 @@ pub enum AppEvent {
     ShowWindow,
     /// Tray "Quit": real exit (the window close button only hides to tray).
     Quit,
+    /// RomM reachability changed (connection lamp). Emitted by the lamp view after each check.
+    Connection(ConnectionState),
+    /// Ask the lamp to re-check now (after settings save / wizard finish / library load failure / Retry).
+    ConnectionCheckRequested,
+    /// A long operation started (`active`) or ended. Emitted by whoever runs it: the gallery around
+    /// `list_roms` (`LoadingLibrary`), the Settings scan button and the wizard scan (`Scanning`).
+    Busy { kind: BusyKind, active: bool },
+    /// Download queue changed (see [`QueueEvent`]).
+    Queue(QueueEvent),
+    /// `list_roms` failed (message already user-facing). The lamp re-checks, the gallery shows it.
+    LibraryFailed(String),
+    /// Tray or bottom bar asks sync to start (`true`) or stop (`false`); `SyncIndicator` handles it
+    /// through the same path as its toggle (logs activity).
+    SyncToggleRequested(bool),
+    /// These rom ids were removed from the local library: gallery clears the ribbon, detail refreshes.
+    LocalRemoved(Vec<i64>),
+}
+
+/// RomM reachability for the connection lamp.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectionState {
+    Unknown,
+    Checking,
+    Ok,
+    /// User-facing reason.
+    Error(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BusyKind {
+    LoadingLibrary,
+    Scanning,
+}
+
+/// Persistent download queue (TASK-072.26). The queue lives in core; the real `DownloadService` emits these.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueueEvent {
+    /// Queue length changed. `pending` counts roms, `update_queued` = an update barrier is in it.
+    Changed { pending: usize, update_queued: bool },
+    /// Items restored from disk after a restart and auto-resumed (toast "Resumed N queued downloads").
+    Restored { count: usize },
+    /// The runner reached the update barrier and stopped: the update banner starts the install now
+    /// (`UpdateService::install` then `restart`). Items behind the barrier stay persisted and run after restart.
+    UpdateBarrierReached,
 }
 
 /// Main-area screens.
@@ -65,6 +109,8 @@ pub enum DialogRequest {
     ScanResult(ScanSummary),
     /// Pull hit a differing local file; answer through the request's reply channel.
     Conflict(ConflictRequest),
+    /// Remove these downloaded roms from the local library (TASK-074).
+    Remove(Vec<Rom>),
 }
 
 /// Download batch progress. One batch at a time, items run sequentially.

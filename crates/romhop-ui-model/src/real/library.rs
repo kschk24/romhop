@@ -6,11 +6,15 @@ use romhop_core::library::local_game_dir;
 use romhop_core::local_index::downloaded_rom_ids;
 
 use super::{Shared, svc_err};
-use crate::services::{LibraryService, RomDetail, ServiceResult};
+use crate::services::{LibraryService, RemoveSummary, RomDetail, ServiceResult};
 
 pub struct RealLibrary(pub(super) Arc<Shared>);
 
 impl LibraryService for RealLibrary {
+    fn remove_local(&self, _roms: &[Rom], _delete_saves: bool) -> ServiceResult<RemoveSummary> {
+        todo!("remove-service")
+    }
+
     fn list_roms(&self) -> ServiceResult<Vec<Rom>> {
         let (_, client) = self.0.connect()?;
         let roms = client.list_roms(None).map_err(svc_err)?;

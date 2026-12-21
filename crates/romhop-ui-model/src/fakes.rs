@@ -11,7 +11,9 @@ use std::time::Duration;
 use romhop_core::config::{Settings, default_settings};
 use romhop_core::{CancelToken, Rom};
 
-use crate::events::{ActivityKind, AppEvent, DownloadEvent, EventSink, SyncEvent, SyncState, UpdateEvent, UploadEvent};
+use crate::events::{
+    ActivityKind, AppEvent, DownloadEvent, EventSink, QueueEvent, SyncEvent, SyncState, UpdateEvent, UploadEvent,
+};
 use crate::services::*;
 use crate::vm::conflict::{ConflictChoice, PullConflict};
 
@@ -64,6 +66,8 @@ pub struct FakeLibrary {
     pub covers: Mutex<HashMap<i64, Vec<u8>>>,
     /// When set, `list_roms`/`rom_detail` fail with it.
     pub fail: Mutex<Option<String>>,
+    /// `(rom id, delete_saves)` of every `remove_local` call.
+    pub removed: Mutex<Vec<(i64, bool)>>,
 }
 
 impl FakeLibrary {
@@ -82,6 +86,18 @@ impl FakeLibrary {
 }
 
 impl LibraryService for FakeLibrary {
+    fn remove_local(&self, roms: &[Rom], delete_saves: bool) -> ServiceResult<RemoveSummary> {
+        let mut d = lock(&self.downloaded);
+        for r in roms {
+            d.remove(&r.id);
+            lock(&self.removed).push((r.id, delete_saves));
+        }
+        Ok(RemoveSummary {
+            games_removed: roms.len(),
+            files_removed: roms.len(),
+            ..RemoveSummary::default()
+        })
+    }
     fn list_roms(&self) -> ServiceResult<Vec<Rom>> {
         self.check_fail()?;
         Ok(lock(&self.roms).clone())
@@ -123,6 +139,9 @@ pub struct FakeDownloads {
     pub fail_ids: Mutex<BTreeSet<i64>>,
     /// Rom ids of every `download` call.
     pub calls: Mutex<Vec<Vec<i64>>>,
+    /// Persisted-queue stand-in: queued rom ids and whether an update barrier is queued.
+    pub queued: Mutex<Vec<i64>>,
+    pub barrier: Mutex<bool>,
 }
 
 impl Default for FakeDownloads {
@@ -131,11 +150,46 @@ impl Default for FakeDownloads {
             item_bytes: 2 * 1024 * 1024,
             fail_ids: Mutex::default(),
             calls: Mutex::default(),
+            queued: Mutex::default(),
+            barrier: Mutex::default(),
         }
     }
 }
 
+impl FakeDownloads {
+    fn emit_changed(&self, events: &EventSink) {
+        let s = self.queue_snapshot();
+        events.emit(AppEvent::Queue(QueueEvent::Changed { pending: s.pending, update_queued: s.update_queued }));
+    }
+}
+
 impl DownloadService for FakeDownloads {
+    fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
+        lock(&self.queued).extend(roms.iter().map(|r| r.id));
+        self.emit_changed(events);
+    }
+    fn enqueue_update(&self, events: &EventSink) {
+        *lock(&self.barrier) = true;
+        self.emit_changed(events);
+    }
+    /// Reports every queued id as completed, then `UpdateBarrierReached` if a barrier was queued.
+    fn run_queue(&self, events: &EventSink, _cancel: &CancelToken) -> DownloadSummary {
+        let ids: Vec<i64> = std::mem::take(&mut *lock(&self.queued));
+        let barrier = std::mem::take(&mut *lock(&self.barrier));
+        events.emit(AppEvent::Queue(QueueEvent::Changed { pending: 0, update_queued: false }));
+        if barrier {
+            events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached));
+        }
+        DownloadSummary { completed: ids.len(), ..DownloadSummary::default() }
+    }
+    fn queue_snapshot(&self) -> QueueSnapshot {
+        QueueSnapshot { pending: lock(&self.queued).len(), update_queued: *lock(&self.barrier) }
+    }
+    fn clear_queue(&self, events: &EventSink) {
+        lock(&self.queued).clear();
+        *lock(&self.barrier) = false;
+        self.emit_changed(events);
+    }
     /// Checks `cancel` before each item; once set, emits `BatchFinished { cancelled: true }`.
     fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
         lock(&self.calls).push(roms.iter().map(|r| r.id).collect());
@@ -197,6 +251,8 @@ pub struct FakeSettings {
     /// Number of `save` calls.
     pub saves: AtomicUsize,
     pub retroarch: Option<RetroarchDetect>,
+    /// What `detect_roms_root` returns.
+    pub esde_roms_root: Option<PathBuf>,
 }
 
 impl FakeSettings {
@@ -207,6 +263,7 @@ impl FakeSettings {
             ping_ok: Mutex::new(true),
             saves: AtomicUsize::new(0),
             retroarch: None,
+            esde_roms_root: None,
         }
     }
 }
@@ -237,6 +294,9 @@ impl SettingsService for FakeSettings {
     }
     fn detect_retroarch(&self) -> Option<RetroarchDetect> {
         self.retroarch.clone()
+    }
+    fn detect_roms_root(&self) -> Option<PathBuf> {
+        self.esde_roms_root.clone()
     }
 }
 
@@ -429,7 +489,11 @@ impl Fakes {
             scan: Arc::new(FakeScan {
                 summary: ScanSummary {
                     matched: 4,
-                    unmatched: vec!["Unknown Game".into()],
+                    unmatched: vec![UnmatchedGame {
+                        game_name: "Unknown Game".into(),
+                        system: "snes".into(),
+                        platform_slug: "snes".into(),
+                    }],
                     collisions: 0,
                 },
                 calls: AtomicUsize::new(0),

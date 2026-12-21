@@ -7,6 +7,37 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Added
 
+- sync-restart: TODO changelog entry written by its unit
+- notify-focus: TODO changelog entry written by its unit
+- autostart: TODO changelog entry written by its unit
+- update-queue-ui: TODO changelog entry written by its unit
+- upload-progress: TODO changelog entry written by its unit
+- scan-vm: TODO changelog entry written by its unit
+- scan-dialog: TODO changelog entry written by its unit
+- gallery-vm: TODO changelog entry written by its unit
+- gallery-view: TODO changelog entry written by its unit
+- pull-bg: TODO changelog entry written by its unit
+- dedup-settings: TODO changelog entry written by its unit
+- detail-panel: TODO changelog entry written by its unit
+- lamp-vm: TODO changelog entry written by its unit
+- lamp-view: TODO changelog entry written by its unit
+- esde-core: TODO changelog entry written by its unit
+- wizard-detect: TODO changelog entry written by its unit
+- busy-vm: TODO changelog entry written by its unit
+- busy-view: TODO changelog entry written by its unit
+- tray-vm: TODO changelog entry written by its unit
+- tray-platform: TODO changelog entry written by its unit
+- thumb-cache: TODO changelog entry written by its unit
+- frog: TODO changelog entry written by its unit
+- remove-core: TODO changelog entry written by its unit
+- remove-service: TODO changelog entry written by its unit
+- remove-vm: TODO changelog entry written by its unit
+- remove-dialog: TODO changelog entry written by its unit
+- queue-core: TODO changelog entry written by its unit
+- range-resume: TODO changelog entry written by its unit
+- queue-service: TODO changelog entry written by its unit
+- queue-ui: TODO changelog entry written by its unit
+
 - **Rust GUI, phase 2 (TASK-072): GPUI screens.** New crates `romhop-ui-model` (gpui-free service traits per domain, typed events, in-memory fakes, per-screen view-models) and `romhop-gui` (GPUI shell with Library / Settings / Activity routes, dialog host, light/dark theme tokens following the system scheme, tray with close-to-tray, single-instance lock, `Platform` trait with a Linux implementation and a Windows stub). Screens: virtualized cover gallery with filters, platform pill, downloaded ribbon and cross-platform selection; off-thread cover downscaling with a bounded cache; download bar with speed and cancel; detail panel; schema-generated settings with masked token field and live apply; sync indicator and toggle; pull conflict, upload and scan result dialogs; 3-page setup wizard; toasts, activity log and opt-in desktop notifications; update banner and autostart. `romhop gui` starts it (Linux only). CI runs a window smoke test under Xvfb.
 
 - **Rust GUI: core-backed services (TASK-072.14).** `romhop gui` now runs on real services instead of fakes: settings read/written at the real config path (token only in the keyring), live connection test, paginated library with on-disk cover cache and detail metadata, streamed downloads with live rate limit, progress and cancel, save sync watcher, pull with conflict prompts, upload, scan, and RetroArch detection for the wizard (new `romhop_core::retroarch_cfg`). Settings are re-read on every operation, so saves and token changes apply without a restart. `romhop gui --fake` keeps the in-memory fakes. The update check reports "up to date"; installing is not implemented yet.

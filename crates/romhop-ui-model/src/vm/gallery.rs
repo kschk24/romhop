@@ -19,6 +19,40 @@ pub struct GalleryFilter {
     pub tags: Vec<String>,
 }
 
+/// Gallery order. `NameAsc` is the default (case-insensitive name).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SortOrder {
+    #[default]
+    NameAsc,
+    NameDesc,
+    /// Newest `Rom::created_at` first; roms without it last.
+    RecentlyAdded,
+    /// Largest `Rom::fs_size_bytes` first; unknown last.
+    FileSize,
+    /// Newest `Rom::release_year` first; unknown last.
+    ReleaseYear,
+}
+
+impl SortOrder {
+    pub const ALL: [SortOrder; 5] = [
+        SortOrder::NameAsc,
+        SortOrder::NameDesc,
+        SortOrder::RecentlyAdded,
+        SortOrder::FileSize,
+        SortOrder::ReleaseYear,
+    ];
+    /// Label of the sort control: "Name A-Z", "Name Z-A", "Recently added", "File size", "Release year".
+    pub fn label(self) -> &'static str {
+        match self {
+            SortOrder::NameAsc => "Name A-Z",
+            SortOrder::NameDesc => "Name Z-A",
+            SortOrder::RecentlyAdded => "Recently added",
+            SortOrder::FileSize => "File size",
+            SortOrder::ReleaseYear => "Release year",
+        }
+    }
+}
+
 /// One tile as rendered: the rom plus its badges.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tile {
@@ -36,6 +70,7 @@ pub struct GalleryVm {
     downloaded: BTreeSet<i64>,
     selected: RangeSelection<i64>,
     filter: GalleryFilter,
+    sort: SortOrder,
 }
 
 /// `wanted` empty = no filter; else the rom must carry at least one of the wanted values.
@@ -52,6 +87,23 @@ impl GalleryVm {
         self.roms = roms;
         self.downloaded = downloaded.into_iter().collect();
         self.selected.reset();
+    }
+    pub fn sort(&self) -> SortOrder {
+        self.sort
+    }
+    /// Changes the order of `visible()` and of shift-click ranges.
+    pub fn set_sort(&mut self, sort: SortOrder) {
+        self.sort = sort;
+    }
+    /// Distinct region names of the loaded library, sorted (filter chips). Same for languages and tags.
+    pub fn available_regions(&self) -> Vec<String> {
+        todo!("gallery-vm")
+    }
+    pub fn available_languages(&self) -> Vec<String> {
+        todo!("gallery-vm")
+    }
+    pub fn available_tags(&self) -> Vec<String> {
+        todo!("gallery-vm")
     }
     pub fn filter(&self) -> &GalleryFilter {
         &self.filter

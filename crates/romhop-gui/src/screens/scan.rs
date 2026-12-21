@@ -29,8 +29,8 @@ impl ScanDialog {
 impl Render for ScanDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut body = div().flex().flex_col().child(self.vm.headline());
-        for name in self.vm.unmatched() {
-            body = body.child(div().child(name));
+        for game in self.vm.unmatched() {
+            body = body.child(div().child(game.game_name));
         }
         let ok = button("scan-ok", "OK", true, cx).on_click(cx.listener(|this, _, _, _| {
             this.ui.events.emit(AppEvent::CloseDialog);

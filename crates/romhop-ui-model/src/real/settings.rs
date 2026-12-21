@@ -10,6 +10,9 @@ use crate::services::{RetroarchDetect, ServiceError, ServiceResult, SettingsServ
 pub struct RealSettings(pub(super) Arc<Shared>);
 
 impl SettingsService for RealSettings {
+    fn detect_roms_root(&self) -> Option<std::path::PathBuf> {
+        romhop_core::esde_cfg::detect_rom_dir()
+    }
     fn load(&self) -> Settings {
         self.0.settings()
     }

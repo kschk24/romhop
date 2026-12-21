@@ -6,7 +6,7 @@ use gpui::{
 use romhop_ui_model::vm::settings::{
     FieldRow, SettingsVm, TOKEN_CATEGORY, TOKEN_LABEL, category_label, roms_root_warning,
 };
-use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Settings};
+use romhop_ui_model::{ActivityKind, AppEvent, BusyKind, DialogRequest, Settings};
 
 use crate::theme::{Theme, theme};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
@@ -197,12 +197,14 @@ impl SettingsView {
             return;
         }
         self.vm.set_scanning(true);
+        self.ui.events.emit(AppEvent::Busy { kind: BusyKind::Scanning, active: true });
         let svc = self.ui.services.scan.clone();
         run_bg(
             cx,
             move || svc.scan(),
             |this, result, _cx| {
                 this.vm.set_scanning(false);
+                this.ui.events.emit(AppEvent::Busy { kind: BusyKind::Scanning, active: false });
                 match result {
                     Ok(summary) => this
                         .ui

@@ -232,6 +232,28 @@ struct RawRom {
     tags: Option<Vec<String>>,
     revision: Option<String>,
     merged_screenshots: Option<Vec<String>>,
+    created_at: Option<String>,
+    fs_size_bytes: Option<u64>,
+    missing_from_fs: Option<bool>,
+    metadatum: Option<RawMetadatum>,
+}
+
+#[derive(Deserialize)]
+struct RawMetadatum {
+    /// Milliseconds since the Unix epoch.
+    first_release_date: Option<i64>,
+}
+
+/// Calendar year (UTC) of a millisecond Unix timestamp (days-to-civil, Howard Hinnant).
+pub fn year_from_epoch_ms(ms: i64) -> i32 {
+    let z = ms.div_euclid(86_400_000) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let year = yoe + era * 400 + i64::from(mp >= 10);
+    year as i32
 }
 
 impl From<RawRom> for Rom {
@@ -252,6 +274,13 @@ impl From<RawRom> for Rom {
             tags: raw.tags.unwrap_or_default(),
             revision: raw.revision,
             screenshots: raw.merged_screenshots.unwrap_or_default(),
+            created_at: raw.created_at,
+            fs_size_bytes: raw.fs_size_bytes,
+            release_year: raw
+                .metadatum
+                .and_then(|m| m.first_release_date)
+                .map(year_from_epoch_ms),
+            missing_from_fs: raw.missing_from_fs.unwrap_or(false),
         }
     }
 }
