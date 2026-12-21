@@ -133,9 +133,7 @@ impl DetailVm {
     /// Detail summary; `LOADING_TEXT` while fetching, `FAILED_TEXT` after an error, `None` when
     /// the rom has no summary (or no game is focused).
     pub fn summary(&self) -> Option<String> {
-        if self.rom.is_none() {
-            return None;
-        }
+        self.rom.as_ref()?;
         if self.failed {
             return Some(FAILED_TEXT.to_string());
         }

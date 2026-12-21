@@ -127,7 +127,7 @@ impl GalleryVm {
         match (shift && !self.shift_rearmed, anchor_pos, target_pos) {
             (true, Some(a), Some(t)) => {
                 let (lo, hi) = if a <= t { (a, t) } else { (t, a) };
-                for id in order[lo..=hi].to_vec() {
+                for &id in &order[lo..=hi] {
                     self.set_selected(id, on);
                 }
             }

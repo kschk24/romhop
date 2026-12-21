@@ -20,7 +20,7 @@ const MAX_QUEUE: usize = 256;
 pub fn thumbnail(bytes: &[u8], w: u32, h: u32) -> anyhow::Result<Arc<RenderImage>> {
     let img = image::load_from_memory(bytes)?;
     let mut rgba = img.resize_to_fill(w, h, FilterType::Triangle).into_rgba8();
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     Ok(Arc::new(RenderImage::new([Frame::new(rgba)])))

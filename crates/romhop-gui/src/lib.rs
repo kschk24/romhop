@@ -5,6 +5,7 @@
 //! - `pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>)`: the shell calls it for
 //!   every drained event; ignore what you do not use, call `cx.notify()` when state changed.
 //! - `impl Render`, styled from `theme::theme(cx)`, buttons from `widgets::button`.
+//!
 //! Blocking service calls go through [`run_bg`]. Screens talk to each other only via `ui.events`.
 pub mod covers;
 pub mod notify;

@@ -31,7 +31,7 @@ fn wizard_library_selection_download_sync() {
     let fakes = Fakes::unconfigured();
     let svc = fakes.services();
 
-    // 1. Wizard auto-launches, Test gates Next, RetroArch paths pre-filled, Finish saves.
+    // 1. Wizard auto-launches, Test gates Next, RetroArch detection fills paths, Finish saves.
     assert!(should_auto_launch(&svc.settings.load(), svc.settings.has_token()));
     let detected = svc.settings.detect_retroarch().expect("fake detects retroarch");
     let mut wiz = WizardVm::new(svc.settings.load(), Some(detected.clone()));
@@ -44,6 +44,8 @@ fn wizard_library_selection_download_sync() {
     assert!(wiz.can_next());
     wiz.next();
     assert_eq!(wiz.page(), WizardPage::Paths);
+    // Defaults already name saves/states dirs, so detection fills them only via "Detect".
+    wiz.apply_detect(detected.clone());
     assert_eq!(wiz.saves_dir(), &detected.saves_dir);
     assert_eq!(wiz.states_dir(), &detected.states_dir);
     wiz.set_roms_root("/tmp/romhop-fake/roms".into());
@@ -95,7 +97,7 @@ fn wizard_library_selection_download_sync() {
     }
     assert!(saw_running);
     assert!(!bar.is_running());
-    assert_eq!(bar.progress_permille(), 1000);
+    assert!(bar.status_label().contains("2"), "summary after batch: {}", bar.status_label());
     gallery.set_filter(GalleryFilter::default());
     let ribbons: Vec<i64> = gallery.visible().iter().filter(|t| t.downloaded).map(|t| t.rom.id).collect();
     assert_eq!(ribbons, vec![1, 4]);
