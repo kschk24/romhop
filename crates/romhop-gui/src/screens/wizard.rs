@@ -6,7 +6,7 @@ use gpui::{
     prelude::*,
 };
 use romhop_ui_model::vm::activity::connected_line;
-use romhop_ui_model::vm::wizard::{self, TestState, WizardPage, WizardVm};
+use romhop_ui_model::vm::wizard::{self, NextAction, TestState, WizardPage, WizardVm};
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, ServiceResult};
 
 use crate::widgets::text_input::{TextInput, TextInputEvent};
@@ -130,6 +130,11 @@ impl WizardDialog {
             return;
         }
         self.vm.test_started();
+        self.run_test(cx);
+    }
+
+    /// Off-thread `test_connection`; the VM is already `Testing`.
+    fn run_test(&mut self, cx: &mut Context<Self>) {
         let svc = self.ui.services.settings.clone();
         let url = self.vm.url().trim().to_string();
         let token = self.vm.token().trim().to_string();
@@ -321,13 +326,15 @@ impl WizardDialog {
                 .on_click(cx.listener(|this, _, _, cx| this.finish(cx)))
                 .into_any_element(),
             WizardPage::Finish => button_disabled("wiz-finish", "Saving\u{2026}", cx).into_any_element(),
-            _ if self.vm.can_next() => button("wiz-next", "Next", true, cx)
+            _ if self.vm.next_enabled() => button("wiz-next", self.vm.next_label(), true, cx)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.vm.next();
+                    if this.vm.next_clicked() == NextAction::StartTest {
+                        this.run_test(cx);
+                    }
                     cx.notify();
                 }))
                 .into_any_element(),
-            _ => button_disabled("wiz-next", "Next", cx).into_any_element(),
+            _ => button_disabled("wiz-next", self.vm.next_label(), cx).into_any_element(),
         });
         out
     }

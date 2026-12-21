@@ -175,3 +175,59 @@ fn persist_saves_and_stores_token_only_when_typed() {
     assert_eq!(fake.saves.load(Ordering::SeqCst), 2);
     assert_eq!(fake.token.lock().unwrap().as_deref(), Some("rmm_existing"));
 }
+
+#[test]
+fn next_untested_starts_test_then_advances() {
+    use romhop_ui_model::vm::wizard::NextAction;
+    let mut vm = WizardVm::new(default_settings(), None);
+    vm.set_url("https://romm.lan/");
+    vm.set_token("tok");
+    assert!(vm.next_enabled());
+    assert_eq!(vm.next_clicked(), NextAction::StartTest);
+    assert_eq!(vm.test(), &TestState::Testing);
+    assert_eq!(vm.next_label(), "Testing\u{2026}");
+    assert!(!vm.next_enabled());
+    assert_eq!(vm.next_clicked(), NextAction::Ignored, "double click ignored");
+    vm.test_finished(Ok(()));
+    assert_eq!(vm.page(), WizardPage::Paths);
+    assert_eq!(vm.test(), &TestState::Ok);
+    assert_eq!(vm.test_status(), "Connected to romm.lan");
+    assert!(!vm.test_status().contains("tok"));
+}
+
+#[test]
+fn next_failure_stays_and_retry_works() {
+    use romhop_ui_model::vm::wizard::NextAction;
+    let mut vm = WizardVm::new(default_settings(), None);
+    vm.set_url("http://romm.test");
+    assert_eq!(vm.next_clicked(), NextAction::StartTest);
+    vm.test_finished(Err("401 unauthorized".into()));
+    assert_eq!(vm.page(), WizardPage::Connection);
+    assert_eq!(vm.test_status(), "401 unauthorized");
+    assert!(vm.next_enabled());
+    assert_eq!(vm.next_clicked(), NextAction::StartTest);
+}
+
+#[test]
+fn test_button_does_not_advance_and_ok_next_advances() {
+    use romhop_ui_model::vm::wizard::NextAction;
+    let mut vm = WizardVm::new(default_settings(), None);
+    vm.set_url("http://romm.test");
+    vm.test_started();
+    vm.test_finished(Ok(()));
+    assert_eq!(vm.page(), WizardPage::Connection);
+    assert_eq!(vm.next_clicked(), NextAction::Advanced);
+    assert_eq!(vm.page(), WizardPage::Paths);
+}
+
+#[test]
+fn edit_during_next_test_cancels_advance() {
+    use romhop_ui_model::vm::wizard::NextAction;
+    let mut vm = WizardVm::new(default_settings(), None);
+    vm.set_url("http://romm.test");
+    assert_eq!(vm.next_clicked(), NextAction::StartTest);
+    vm.set_token("changed");
+    assert_eq!(vm.test(), &TestState::Untested);
+    vm.test_finished(Ok(()));
+    assert_eq!(vm.page(), WizardPage::Connection);
+}

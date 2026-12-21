@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use romhop_core::config::Settings;
 
+use super::activity::connected_line;
 use crate::services::{RetroarchDetect, ServiceResult, SettingsService};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +42,19 @@ pub struct WizardVm {
     saves_dir: PathBuf,
     states_dir: PathBuf,
     scan: bool,
+    /// The running test was started by Next: a pass advances to the Paths page.
+    advance_on_ok: bool,
+}
+
+/// What a Next click did; the view starts the off-thread test on `StartTest`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NextAction {
+    /// Page moved on.
+    Advanced,
+    /// Connection untested/failed: `Testing` was entered, run `test_connection` now.
+    StartTest,
+    /// Nothing to do (test already running, or Next not allowed).
+    Ignored,
 }
 
 /// Auto-launch at startup when the connection is incomplete: `!config::is_configured(settings) || !has_token`.
@@ -99,6 +113,7 @@ impl WizardVm {
             saves_dir,
             states_dir,
             scan: true,
+            advance_on_ok: false,
         }
     }
     pub fn page(&self) -> WizardPage {
@@ -115,6 +130,7 @@ impl WizardVm {
         if self.url != url {
             self.url = url.to_string();
             self.test = TestState::Untested;
+            self.advance_on_ok = false;
         }
     }
     /// Editing the token re-locks Next.
@@ -122,6 +138,7 @@ impl WizardVm {
         if self.token != token {
             self.token = token.to_string();
             self.test = TestState::Untested;
+            self.advance_on_ok = false;
         }
     }
     pub fn test(&self) -> &TestState {
@@ -134,23 +151,66 @@ impl WizardVm {
     /// Test pressed: `Testing`. The view then calls `SettingsService::test_connection` off-thread.
     pub fn test_started(&mut self) {
         self.test = TestState::Testing;
+        self.advance_on_ok = false;
+    }
+    /// Next pressed. Connection page: a passed test advances; untested/failed starts the test
+    /// (and advances when it passes); a running test ignores the click. Other pages: `next()`.
+    pub fn next_clicked(&mut self) -> NextAction {
+        if self.page != WizardPage::Connection {
+            if self.can_next() {
+                self.next();
+                return NextAction::Advanced;
+            }
+            return NextAction::Ignored;
+        }
+        match self.test {
+            TestState::Ok => {
+                self.next();
+                NextAction::Advanced
+            }
+            TestState::Testing => NextAction::Ignored,
+            TestState::Untested | TestState::Failed(_) => {
+                self.test_started();
+                self.advance_on_ok = true;
+                NextAction::StartTest
+            }
+        }
+    }
+    /// Next is clickable (it may start the test); false only while testing or on Finish.
+    pub fn next_enabled(&self) -> bool {
+        match self.page {
+            WizardPage::Connection => self.test != TestState::Testing,
+            _ => self.can_next(),
+        }
+    }
+    /// Label of the Next button.
+    pub fn next_label(&self) -> &'static str {
+        if self.page == WizardPage::Connection && self.test == TestState::Testing {
+            "Testing\u{2026}"
+        } else {
+            "Next"
+        }
     }
     /// Result of the test. Ignored when url/token were edited meanwhile (state no longer `Testing`).
     pub fn test_finished(&mut self, result: Result<(), String>) {
         if self.test != TestState::Testing {
             return;
         }
+        let advance = std::mem::take(&mut self.advance_on_ok);
         self.test = match result {
             Ok(()) => TestState::Ok,
             Err(msg) => TestState::Failed(msg),
         };
+        if advance && self.test == TestState::Ok {
+            self.next();
+        }
     }
     /// Status line under the Test button.
     pub fn test_status(&self) -> String {
         match &self.test {
             TestState::Untested => String::new(),
             TestState::Testing => "Testing\u{2026}".into(),
-            TestState::Ok => "Connection OK".into(),
+            TestState::Ok => connected_line(&self.url),
             TestState::Failed(msg) => msg.clone(),
         }
     }

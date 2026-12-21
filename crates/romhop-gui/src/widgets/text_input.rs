@@ -31,7 +31,9 @@ actions!(
         Paste,
         Cut,
         Copy,
-        Submit
+        Submit,
+        TabNext,
+        TabPrev
     ]
 );
 
@@ -69,6 +71,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-x", Cut, c),
         KeyBinding::new("shift-insert", Paste, c),
         KeyBinding::new("enter", Submit, c),
+        // Tab moves focus along gpui tab stops (every input is one); never typed as a character.
+        KeyBinding::new("tab", TabNext, c),
+        KeyBinding::new("shift-tab", TabPrev, c),
     ]);
 }
 
@@ -315,7 +320,7 @@ impl TextInput {
             buffer: TextBuffer::default(),
             placeholder: placeholder.to_string(),
             masked,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             marked_range: None,
             last_layout: None,
             last_bounds: None,
@@ -424,6 +429,14 @@ impl TextInput {
         }
         cx.write_to_clipboard(ClipboardItem::new_string(sel));
         self.edited(w, cx, |b| b.insert(""));
+    }
+
+    fn tab_next(&mut self, _: &TabNext, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus_next(cx);
+    }
+
+    fn tab_prev(&mut self, _: &TabPrev, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus_prev(cx);
     }
 
     fn submit(&mut self, _: &Submit, _: &mut Window, cx: &mut Context<Self>) {
@@ -631,6 +644,8 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::submit))
+            .on_action(cx.listener(Self::tab_next))
+            .on_action(cx.listener(Self::tab_prev))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
