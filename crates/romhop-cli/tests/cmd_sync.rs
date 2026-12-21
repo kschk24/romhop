@@ -91,3 +91,34 @@ fn failed_event_prints_file_and_message_to_stderr() {
         "Failed Game.srm: HTTP 500\n"
     );
 }
+
+fn offline_client() -> romhop_core::romm_client::RommClient {
+    romhop_core::romm_client::RommClient::new("http://127.0.0.1:1", "tok")
+}
+
+#[test]
+fn cancelled_watch_aborts_with_exit_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_in(dir.path());
+    let mut settings = default_settings();
+    settings.saves_dir = dir.path().to_path_buf();
+    settings.states_dir = dir.path().to_path_buf();
+    let cancel = romhop_core::CancelToken::new();
+    cancel.cancel();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = romhop_cli::cmd_sync::watch_saves_with(
+        &settings,
+        &offline_client(),
+        &ctx,
+        &cancel,
+        &mut out,
+        &mut err,
+    )
+    .unwrap();
+    assert_eq!(code, 1);
+    assert_eq!(String::from_utf8(err).unwrap(), "Aborted!\n");
+    assert!(
+        !ctx.mapping_cache_path.exists(),
+        "no cache write on interrupt"
+    );
+}

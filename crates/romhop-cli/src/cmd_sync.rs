@@ -1,6 +1,7 @@
 //! `romhop sync` (port of cli.py `sync`): watch the saves/states dirs and push changes to RomM. Blocks until Ctrl-C.
 use std::io::Write;
 use std::path::Path;
+use std::sync::{Mutex, Once};
 use std::time::Duration;
 
 use clap::Args;
@@ -50,6 +51,38 @@ pub fn watch_saves(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> anyhow::Result<i32> {
+    let cancel = CancelToken::new();
+    install_ctrlc(&cancel);
+    watch_saves_with(settings, client, ctx, &cancel, out, err)
+}
+
+static ACTIVE: Mutex<Option<CancelToken>> = Mutex::new(None);
+static INSTALL: Once = Once::new();
+
+/// Route Ctrl-C to `cancel`. `ctrlc::set_handler` works once per process, so the handler forwards to a swappable slot.
+fn install_ctrlc(cancel: &CancelToken) {
+    *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(cancel.clone());
+    INSTALL.call_once(|| {
+        // Failure (e.g. handler already set by the host) leaves default SIGINT behavior.
+        let _ = ctrlc::set_handler(|| {
+            if let Some(t) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                t.cancel();
+            }
+        });
+    });
+}
+
+/// Like `watch_saves` with a caller-owned stop token. A cancelled watch mirrors Python (click on
+/// KeyboardInterrupt): `Aborted!` on stderr, exit 1. The loop only checks the token between uploads,
+/// and the mapping cache is only read here (its `save` is atomic), so an interrupt cannot leave a partial write.
+pub fn watch_saves_with(
+    settings: &Settings,
+    client: &RommClient,
+    ctx: &Ctx,
+    cancel: &CancelToken,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
     let cache = MappingCache::load(&ctx.mapping_cache_path)?;
     writeln!(out, "Watching for save changes (Ctrl-C to stop)...")?;
     let dirs = [settings.saves_dir.clone(), settings.states_dir.clone()];
@@ -58,10 +91,12 @@ pub fn watch_saves(
         core_overrides: settings.core_overrides.clone(),
         state_path: Some(ctx.mapping_cache_path.with_file_name("sync_seen.json")),
     };
-    // Nothing cancels this token: Ctrl-C ends the process through the default SIGINT handler.
-    let cancel = CancelToken::new();
     let mut on_event = |event: SyncEvent| report_event(&event, &mut *out, &mut *err);
-    match sync_watch::watch_and_push(&dirs, &cache, client, &opts, &cancel, &mut on_event) {
+    match sync_watch::watch_and_push(&dirs, &cache, client, &opts, cancel, &mut on_event) {
+        Ok(()) if cancel.is_cancelled() => {
+            writeln!(err, "Aborted!")?;
+            Ok(1)
+        }
         Ok(()) => Ok(0),
         Err(e) => {
             writeln!(
