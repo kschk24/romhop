@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 
 use romhop_core::Rom;
 
+use super::selection::RangeSelection;
+
 /// Filter bar state. Empty `search` = no text filter (case-insensitive substring of the name);
 /// `platform` = RomM slug; `regions`/`languages`/`tags` match any of the rom's values (empty = no filter).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -32,12 +34,8 @@ pub struct Tile {
 pub struct GalleryVm {
     roms: Vec<Rom>,
     downloaded: BTreeSet<i64>,
-    selected: BTreeSet<i64>,
+    selected: RangeSelection<i64>,
     filter: GalleryFilter,
-    /// Shift-range anchor (Python `_anchor`): last plain click.
-    anchor: Option<i64>,
-    /// Shift was released since the last click: the next shift-click re-anchors (Python `_shift_rearmed`).
-    shift_rearmed: bool,
 }
 
 /// `wanted` empty = no filter; else the rom must carry at least one of the wanted values.
@@ -53,9 +51,7 @@ impl GalleryVm {
     pub fn set_roms(&mut self, roms: Vec<Rom>, downloaded: impl IntoIterator<Item = i64>) {
         self.roms = roms;
         self.downloaded = downloaded.into_iter().collect();
-        self.selected.clear();
-        self.anchor = None;
-        self.shift_rearmed = false;
+        self.selected.reset();
     }
     pub fn filter(&self) -> &GalleryFilter {
         &self.filter
@@ -100,48 +96,22 @@ impl GalleryVm {
     fn knows(&self, rom_id: i64) -> bool {
         self.roms.iter().any(|r| r.id == rom_id)
     }
-    fn set_selected(&mut self, rom_id: i64, on: bool) {
-        if on {
-            self.selected.insert(rom_id);
-        } else {
-            self.selected.remove(&rom_id);
-        }
-    }
     /// Toggle one rom's selection. Returns the new selected state. Unknown ids stay unselected.
     pub fn toggle(&mut self, rom_id: i64) -> bool {
         self.click(rom_id, false)
     }
-    /// Checkbox click (Python `_on_toggle`). Plain click toggles `rom_id` and anchors there.
-    /// Shift-click applies the clicked tile's new state to every *visible* tile between the anchor
-    /// and `rom_id`; the anchor stays fixed for the whole Shift hold. After [`Self::shift_released`]
-    /// the first shift-click re-anchors (single toggle), so a new range can leave a gap.
-    /// Returns the new state of `rom_id`.
+    /// Checkbox click (Python `_on_toggle`), see [`RangeSelection::click`]. Ranges span the
+    /// *visible* tiles only. Returns the new state of `rom_id`; unknown ids stay unselected.
     pub fn click(&mut self, rom_id: i64, shift: bool) -> bool {
         if !self.knows(rom_id) {
             return false;
         }
-        let on = !self.selected.contains(&rom_id);
         let order: Vec<i64> = self.roms.iter().filter(|r| self.passes(r)).map(|r| r.id).collect();
-        let anchor_pos = self.anchor.filter(|a| *a != rom_id).and_then(|a| order.iter().position(|id| *id == a));
-        let target_pos = order.iter().position(|id| *id == rom_id);
-        match (shift && !self.shift_rearmed, anchor_pos, target_pos) {
-            (true, Some(a), Some(t)) => {
-                let (lo, hi) = if a <= t { (a, t) } else { (t, a) };
-                for &id in &order[lo..=hi] {
-                    self.set_selected(id, on);
-                }
-            }
-            _ => {
-                self.set_selected(rom_id, on);
-                self.anchor = Some(rom_id);
-            }
-        }
-        self.shift_rearmed = false;
-        on
+        self.selected.click(rom_id, shift, &order, |_| false)
     }
     /// Shift key went up: the next shift-click starts a new range.
     pub fn shift_released(&mut self) {
-        self.shift_rearmed = true;
+        self.selected.shift_released();
     }
     pub fn is_selected(&self, rom_id: i64) -> bool {
         self.selected.contains(&rom_id)
@@ -155,7 +125,6 @@ impl GalleryVm {
     }
     pub fn clear_selection(&mut self) {
         self.selected.clear();
-        self.anchor = None;
     }
     pub fn is_downloaded(&self, rom_id: i64) -> bool {
         self.downloaded.contains(&rom_id)
@@ -180,7 +149,40 @@ pub fn columns_for_width(width: f32) -> usize {
     (((usable + GAP) / (TILE_W + GAP)).floor() as usize).max(1)
 }
 
+/// Columns for a gallery in a window `window_w` px wide. While the detail panel is shown it takes
+/// `PANEL_W` off the right, so the grid must fit in what is left.
+pub fn gallery_columns(window_w: f32, panel_open: bool) -> usize {
+    columns_for_width(if panel_open { window_w - super::detail::PANEL_W } else { window_w })
+}
+
 /// Rows needed for `count` tiles at `cols` columns.
 pub fn rows_for(count: usize, cols: usize) -> usize {
     count.div_ceil(cols.max(1))
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+
+    #[test]
+    fn panel_takes_space_from_the_grid() {
+        let w = 1200.;
+        assert!(gallery_columns(w, true) < gallery_columns(w, false));
+        assert_eq!(gallery_columns(w, false), columns_for_width(w));
+        assert_eq!(gallery_columns(w, true), columns_for_width(w - 320.));
+    }
+
+    #[test]
+    fn grid_never_wider_than_space_left() {
+        for w in [300., 700., 1024., 1200., 1920.] {
+            let cols = gallery_columns(w, true);
+            let used = 2. * PAD + cols as f32 * TILE_W + (cols - 1) as f32 * GAP;
+            assert!(cols == 1 || used <= w - 320., "w={w} cols={cols}");
+        }
+    }
+
+    #[test]
+    fn tiny_window_still_one_column() {
+        assert_eq!(gallery_columns(100., true), 1);
+    }
 }

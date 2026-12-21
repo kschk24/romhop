@@ -84,6 +84,10 @@ impl Shell {
             tray,
             ui,
         };
+        let detail = shell.detail.clone();
+        shell.gallery.update(cx, |g, cx| g.watch_detail(&detail, cx));
+        // Panel shows/hides: the main row re-lays out.
+        cx.observe(&detail, |_, _, cx| cx.notify()).detach();
         let settings = shell.ui.services.settings.load();
         if should_auto_launch(&settings, shell.ui.services.settings.has_token()) {
             shell.open_dialog(DialogRequest::Wizard, cx);
@@ -190,8 +194,8 @@ impl Render for Shell {
                 .flex()
                 .flex_1()
                 .min_h_0()
-                .child(div().flex_1().min_w_0().child(self.gallery.clone()))
-                .child(self.detail.clone()),
+                .child(div().flex_1().min_w_0().overflow_hidden().child(self.gallery.clone()))
+                .children(self.detail.read(cx).is_open().then(|| self.detail.clone())),
             Route::Settings => div().flex_1().min_h_0().child(self.settings.clone()),
             Route::ActivityLog => div().flex_1().min_h_0().child(self.activity_log.clone()),
         };

@@ -7,13 +7,14 @@ use gpui::{
     AnyElement, Context, Entity, IntoElement, ModifiersChangedEvent, ObjectFit, Render, SharedString, Subscription,
     Window, div, img, prelude::*, px, uniform_list,
 };
-use romhop_ui_model::vm::gallery::{COVER_H, GAP, GalleryFilter, GalleryVm, PAD, ROW_H, TILE_W, Tile, columns_for_width, rows_for};
+use romhop_ui_model::vm::gallery::{COVER_H, GAP, GalleryFilter, GalleryVm, PAD, ROW_H, TILE_W, Tile, gallery_columns, rows_for};
 use romhop_ui_model::{ActivityKind, AppEvent, DownloadEvent, Rom};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::theme::theme;
-use crate::widgets::button;
+use crate::screens::detail::DetailPanel;
+use crate::widgets::{button, checkbox};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
 
 /// Cover worker threads and thumbnail cache size (bounded memory, spec §7/§11).
@@ -33,6 +34,8 @@ pub struct GalleryView {
     loading: bool,
     error: Option<String>,
     shift_down: bool,
+    /// Detail panel is showing: it takes `PANEL_W` off the right of the window.
+    panel_open: bool,
     /// `(romm_url, roms_root)` the library was loaded with; a `SettingsSaved` that changes it reloads.
     library_key: (String, std::path::PathBuf),
     _subs: Vec<Subscription>,
@@ -58,6 +61,7 @@ impl GalleryView {
             loading: true,
             error: None,
             shift_down: false,
+            panel_open: false,
             library_key: ui_settings_key(&settings_at_start),
             _subs: vec![sub],
         };
@@ -108,6 +112,19 @@ impl GalleryView {
             }
         })
         .detach();
+    }
+
+    /// Follow the detail panel's visibility so the column count excludes the space it takes.
+    pub fn watch_detail(&mut self, detail: &Entity<DetailPanel>, cx: &mut Context<Self>) {
+        self.panel_open = detail.read(cx).is_open();
+        let sub = cx.observe(detail, |this, detail, cx| {
+            let open = detail.read(cx).is_open();
+            if open != this.panel_open {
+                this.panel_open = open;
+                cx.notify();
+            }
+        });
+        self._subs.push(sub);
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -295,8 +312,10 @@ impl GalleryView {
         if tile.downloaded {
             cover_box = cover_box.child(
                 div()
+                    // Bottom of the cover: the pill owns the top edge, a long platform name
+                    // ("Game Boy Advance") can never run under the ribbon.
                     .absolute()
-                    .top_1()
+                    .bottom_1()
                     .right_1()
                     .px_1()
                     .rounded(px(t.radius))
@@ -307,26 +326,10 @@ impl GalleryView {
             );
         }
         let selected = tile.selected;
-        let check = div()
-            .id(("check", id as u64))
-            .flex_none()
-            .w(px(16.))
-            .h(px(16.))
-            .rounded(px(3.))
-            .border_1()
-            .border_color(if selected { t.accent } else { t.border })
-            .bg(if selected { t.accent } else { t.bg })
-            .text_xs()
-            .text_color(t.bg)
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .child(if selected { "✓" } else { "" })
-            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
-                cx.stop_propagation();
-                this.on_check(id, ev.modifiers().shift, cx);
-            }));
+        let check = checkbox(("check", id as u64), selected, cx).on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+            cx.stop_propagation();
+            this.on_check(id, ev.modifiers().shift, cx);
+        }));
         let name: SharedString = rom.name.clone().into();
         div()
             .id(("tile", id as u64))
@@ -359,7 +362,7 @@ impl GalleryView {
 impl Render for GalleryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
-        let cols = columns_for_width(f32::from(window.viewport_size().width));
+        let cols = gallery_columns(f32::from(window.viewport_size().width), self.panel_open);
         let rows = rows_for(self.tiles.len(), cols);
         let bar = self.filter_bar(cx);
         let body = if let Some(err) = &self.error {

@@ -2,11 +2,12 @@
 //! The platform filter must filter the list fully (TASK-063); "select all" acts on visible rows only.
 use crate::events::UploadEvent;
 use crate::services::UploadCandidate;
+use crate::vm::selection::RangeSelection;
 
 #[derive(Debug, Default)]
 pub struct UploadVm {
     candidates: Vec<UploadCandidate>,
-    checked: Vec<bool>,
+    checked: RangeSelection<usize>,
     platform: Option<String>,
     running: bool,
     status: String,
@@ -14,8 +15,7 @@ pub struct UploadVm {
 
 impl UploadVm {
     pub fn new(candidates: Vec<UploadCandidate>) -> Self {
-        let checked = vec![false; candidates.len()];
-        Self { candidates, checked, platform: None, running: false, status: String::new() }
+        Self { candidates, checked: RangeSelection::new(), platform: None, running: false, status: String::new() }
     }
 
     /// `(slug, display name)` distinct, sorted by name.
@@ -54,22 +54,35 @@ impl UploadVm {
     }
 
     pub fn is_checked(&self, index: usize) -> bool {
-        self.checked[index]
+        self.checked.contains(&index)
     }
 
     /// Already-uploaded candidates cannot be checked.
     pub fn toggle(&mut self, index: usize) {
+        self.click(index, false);
+    }
+
+    /// Checkbox click; with `shift` checks/unchecks the visible range from the last plain click.
+    /// Already-uploaded rows never change.
+    pub fn click(&mut self, index: usize, shift: bool) {
         if self.candidates[index].already_uploaded {
             return;
         }
-        self.checked[index] = !self.checked[index];
+        let order = self.visible();
+        let candidates = &self.candidates;
+        self.checked.click(index, shift, &order, |i| candidates[*i].already_uploaded);
+    }
+
+    /// Shift key went up: the next shift-click starts a new range.
+    pub fn shift_released(&mut self) {
+        self.checked.shift_released();
     }
 
     /// Only visible rows change; already-uploaded rows never get checked.
     pub fn set_all_visible(&mut self, checked: bool) {
         for i in self.visible() {
             if !self.candidates[i].already_uploaded {
-                self.checked[i] = checked;
+                self.checked.set(i, checked);
             }
         }
     }
@@ -78,9 +91,9 @@ impl UploadVm {
     pub fn checked(&self) -> Vec<UploadCandidate> {
         self.candidates
             .iter()
-            .zip(&self.checked)
-            .filter(|(c, on)| **on && !c.already_uploaded)
-            .map(|(c, _)| c.clone())
+            .enumerate()
+            .filter(|(i, c)| self.checked.contains(i) && !c.already_uploaded)
+            .map(|(_, c)| c.clone())
             .collect()
     }
 
@@ -118,5 +131,38 @@ impl UploadVm {
         } else {
             format!("{} selected", self.checked().len())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cand(name: &str, slug: &str, uploaded: bool) -> UploadCandidate {
+        UploadCandidate {
+            game_name: name.into(),
+            platform_slug: slug.into(),
+            platform_name: slug.to_uppercase(),
+            already_uploaded: uploaded,
+        }
+    }
+
+    #[test]
+    fn shift_click_checks_visible_range_skipping_uploaded() {
+        let mut vm = UploadVm::new(vec![cand("a", "gb", false), cand("b", "gb", true), cand("c", "gb", false), cand("d", "gb", false)]);
+        vm.click(0, false);
+        vm.click(3, true);
+        assert!(vm.is_checked(0) && vm.is_checked(2) && vm.is_checked(3));
+        assert!(!vm.is_checked(1));
+    }
+
+    #[test]
+    fn range_respects_platform_filter() {
+        let mut vm = UploadVm::new(vec![cand("a", "gb", false), cand("b", "nes", false), cand("c", "gb", false)]);
+        vm.set_platform(Some("gb".into()));
+        vm.click(0, false);
+        vm.click(2, true);
+        assert!(vm.is_checked(0) && vm.is_checked(2));
+        assert!(!vm.is_checked(1));
     }
 }

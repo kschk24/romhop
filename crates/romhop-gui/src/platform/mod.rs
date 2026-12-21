@@ -180,8 +180,13 @@ mod linux {
     }
 
     pub fn xdg_open(target: &OsStr) -> PlatformResult<()> {
-        std::process::Command::new("xdg-open").arg(target).spawn()?;
-        Ok(())
+        // Blocking: callers run this off the UI thread (`DetailPanel::platform_call`).
+        let status = std::process::Command::new("xdg-open").arg(target).status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(PlatformError::Other(format!("xdg-open failed ({status}) for {}", target.to_string_lossy())))
+        }
     }
 
     fn icon(status: StatusClass) -> tray_icon::Icon {

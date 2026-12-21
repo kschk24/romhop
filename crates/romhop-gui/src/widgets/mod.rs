@@ -23,6 +23,27 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, primary:
         .child(label.into())
 }
 
+/// Themed 16px checkbox. Attach `.on_click(cx.listener(..))` (use `ClickEvent::modifiers()` for shift-range).
+pub fn checkbox(id: impl Into<ElementId>, checked: bool, cx: &App) -> Stateful<Div> {
+    let t = theme(cx);
+    div()
+        .id(id.into())
+        .flex_none()
+        .w(px(16.))
+        .h(px(16.))
+        .rounded(px(3.))
+        .border_1()
+        .border_color(if checked { t.accent } else { t.border })
+        .bg(if checked { t.accent } else { t.bg })
+        .text_xs()
+        .text_color(t.bg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .child(if checked { "\u{2713}" } else { "" })
+}
+
 /// Disabled look, no click handling.
 pub fn button_disabled(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     let t = theme(cx);

@@ -1,12 +1,12 @@
 //! Screen `upload`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::upload`.
-use gpui::{ClickEvent, Context, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, ModifiersChangedEvent, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*, px};
 use romhop_ui_model::vm::upload::UploadVm;
 use romhop_ui_model::{ActivityKind, AppEvent, CancelToken};
 
 use crate::Ui;
 use crate::run_bg;
 use crate::theme::theme;
-use crate::widgets::{button, button_disabled, dialog_frame};
+use crate::widgets::{button, button_disabled, checkbox, dialog_frame};
 
 /// Platform filter, checkbox list, select all, Upload/Cancel, progress from `Upload(..)`, crash-safe notice from `interrupted_session`. Close = `CloseDialog`.
 pub struct UploadDialog {
@@ -16,6 +16,7 @@ pub struct UploadDialog {
     load_error: Option<String>,
     notice: Option<String>,
     cancel: Option<CancelToken>,
+    shift_down: bool,
 }
 
 impl UploadDialog {
@@ -41,6 +42,7 @@ impl UploadDialog {
             load_error: None,
             notice: None,
             cancel: None,
+            shift_down: false,
         }
     }
 
@@ -52,6 +54,14 @@ impl UploadDialog {
             }
             cx.notify();
         }
+    }
+
+    fn on_modifiers(&mut self, ev: &ModifiersChangedEvent) {
+        let shift = ev.modifiers.shift;
+        if self.shift_down && !shift {
+            self.vm.shift_released();
+        }
+        self.shift_down = shift;
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
@@ -137,22 +147,27 @@ impl Render for UploadDialog {
         let mut list = div().id("upl-list").flex().flex_col().gap_1().max_h(px(360.)).overflow_y_scroll();
         for i in self.vm.visible() {
             let c = self.vm.candidate(i);
-            let mark = if self.vm.is_checked(i) { "[x]" } else { "[ ]" };
             let suffix = if c.already_uploaded { "  (already in RomM)" } else { "" };
-            let label = format!("{mark} {}  ({}){suffix}", c.game_name, c.platform_name);
-            let row = div()
-                .id(format!("upl-row-{i}"))
-                .text_color(if c.already_uploaded { t.text_dim } else { t.text })
-                .child(label);
-            let row = if c.already_uploaded {
-                row
+            let label = format!("{}  ({}){suffix}", c.game_name, c.platform_name);
+            let boxed = checkbox(format!("upl-check-{i}"), self.vm.is_checked(i), cx);
+            let boxed = if c.already_uploaded {
+                boxed.opacity(0.4)
             } else {
-                row.on_click(cx.listener(move |this: &mut Self, _: &ClickEvent, _window, cx| {
-                    this.vm.toggle(i);
+                boxed.on_click(cx.listener(move |this: &mut Self, ev: &ClickEvent, _window, cx| {
+                    this.vm.click(i, ev.modifiers().shift);
                     cx.notify();
                 }))
             };
-            list = list.child(row);
+            list = list.child(
+                div()
+                    .id(format!("upl-row-{i}"))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_color(if c.already_uploaded { t.text_dim } else { t.text })
+                    .child(boxed)
+                    .child(label),
+            );
         }
         body = body.child(list);
 
@@ -189,5 +204,6 @@ impl Render for UploadDialog {
         );
 
         dialog_frame("Upload local games to RomM", body.into_any_element(), footer, cx)
+            .on_modifiers_changed(cx.listener(|this: &mut Self, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)))
     }
 }

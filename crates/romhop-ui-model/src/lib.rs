@@ -19,6 +19,7 @@ pub mod vm {
     pub mod gallery;
     pub mod notify;
     pub mod scan;
+    pub mod selection;
     pub mod settings;
     pub mod sync;
     pub mod update;

@@ -9,7 +9,7 @@ use romhop_ui_model::vm::detail::{DetailAction, DetailVm, PANEL_W};
 use romhop_ui_model::{ActivityKind, AppEvent, DownloadEvent, Rom};
 
 use crate::Ui;
-use crate::platform::{Platform, PlatformResult};
+use crate::platform::{Platform, PlatformError, PlatformResult};
 use crate::run_bg;
 use crate::theme::theme;
 use crate::widgets::button;
@@ -26,6 +26,11 @@ impl DetailPanel {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
         let _ = cx;
         Self { ui, vm: DetailVm::new(), downloaded: BTreeSet::new() }
+    }
+
+    /// A game is focused: the panel takes `PANEL_W` and draws. Otherwise it takes no space.
+    pub fn is_open(&self) -> bool {
+        self.vm.rom().is_some()
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
@@ -82,9 +87,16 @@ impl DetailPanel {
                 }
             }
             DetailAction::OpenFolder => {
-                if let Some(dir) = self.vm.detail().and_then(|d| d.local_dir.clone()) {
-                    let dir: PathBuf = dir;
-                    self.platform_call(cx, move |p| p.open_folder(&dir));
+                let dir: Option<PathBuf> = self.vm.detail().and_then(|d| d.local_dir.clone());
+                match dir {
+                    None => self.ui.events.activity(ActivityKind::Error, "No local folder known for this game"),
+                    // `is_dir` stats the disk: do it off the UI thread with the open call.
+                    Some(dir) => self.platform_call(cx, move |p| {
+                        if !dir.is_dir() {
+                            return Err(PlatformError::Other(format!("Folder does not exist: {}", dir.display())));
+                        }
+                        p.open_folder(&dir)
+                    }),
                 }
             }
         }
@@ -125,18 +137,20 @@ impl DetailPanel {
 impl Render for DetailPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
+        if self.vm.rom().is_none() {
+            // No game focused: no width, no background.
+            return div();
+        }
         let mut panel = div()
             .flex()
             .flex_col()
+            .flex_none()
             .gap_2()
             .w(px(PANEL_W))
             .h_full()
             .p_3()
             .bg(t.panel)
             .text_color(t.text);
-        if self.vm.rom().is_none() {
-            return panel;
-        }
 
         let close = button("detail-close", "Close", false, cx).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| {
