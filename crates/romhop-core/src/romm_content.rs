@@ -70,16 +70,17 @@ impl RommClient {
                 let (start, size) = header("content-range")
                     .as_deref()
                     .and_then(parse_content_range)
-                    .ok_or_else(|| Error::Network("206 without a usable Content-Range".into()))?;
+                    .ok_or_else(|| Error::Config("206 without a usable Content-Range".into()))?;
+                // Protocol mismatch, not a dropped connection: `download_rom` must not keep the stale `.part`.
                 if start != r.offset {
-                    return Err(Error::Network(format!(
+                    return Err(Error::Config(format!(
                         "server resumed at byte {start}, asked for {}",
                         r.offset
                     )));
                 }
                 (true, size.or(total.map(|t| t + r.offset)))
             }
-            (true, None) => return Err(Error::Network("206 answer to a request without Range".into())),
+            (true, None) => return Err(Error::Config("206 answer to a request without Range".into())),
             (false, _) => (false, total),
         };
         let reader = resp.into_body().into_with_config().limit(u64::MAX).reader();

@@ -451,3 +451,32 @@ fn dropped_connection_keeps_part_then_next_attempt_resumes() {
     assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
     assert_eq!(rx.recv().unwrap().0.as_deref(), Some("bytes=40-"));
 }
+
+#[test]
+fn resume_answered_at_wrong_offset_discards_part_and_next_attempt_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    // Server claims a 206 starting at byte 0 although byte 40 was asked for.
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    let b = body.clone();
+    std::thread::spawn(move || {
+        let req = server.recv().unwrap();
+        let resp = tiny_http::Response::from_data(b.clone())
+            .with_status_code(206)
+            .with_header(tiny_http::Header::from_bytes("Content-Range", "bytes 0-99/100").unwrap())
+            .with_header(tiny_http::Header::from_bytes("ETag", "\"e1\"").unwrap());
+        let _ = req.respond(resp);
+    });
+    put_part(dir.path(), "gba", "Big.gba", &body[..40], "\"e1\"", 100);
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let (res, _) = download_from(&base, &r, dir.path());
+    assert!(res.is_err(), "wrong-offset 206 must fail");
+    assert!(no_part_files(dir.path()), "stale .part must go");
+    assert!(!dir.path().join("gba/Big.gba.part.json").exists(), "sidecar must go");
+
+    let (base, rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    let (res, _) = download_from(&base, &r, dir.path());
+    assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
+    assert_eq!(rx.recv().unwrap().0, None, "retry starts from zero");
+}
