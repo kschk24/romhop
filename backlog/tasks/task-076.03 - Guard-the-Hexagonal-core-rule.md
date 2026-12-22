@@ -1,10 +1,10 @@
 ---
 id: TASK-076.03
 title: Guard the Hexagonal core rule
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-21 12:52'
-updated_date: '2026-12-22 08:29'
+updated_date: '2026-12-22 10:57'
 labels:
   - rust-rewrite
   - core-dedup
@@ -30,7 +30,13 @@ Keep the Service Layer rule from eroding after the dedup.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Project CLAUDE.md + CONTEXT.md document Hexagonal Architecture, Service Layer, driving/driven adapters and the adapter rule
-- [ ] #2 Review checklist line: loop/decision logic in cmd_*.rs or real/*.rs = bug
-- [ ] #3 Decide on CI grep that fails when core building blocks (download_rom(, run_upload_batch() are called outside romhop-core; implement or document won't-do
+- [x] #1 Project CLAUDE.md + CONTEXT.md document Hexagonal Architecture, Service Layer, driving/driven adapters and the adapter rule
+- [x] #2 Review checklist line: loop/decision logic in cmd_*.rs or real/*.rs = bug
+- [x] #3 Decide on CI grep that fails when core building blocks (download_rom(, run_upload_batch() are called outside romhop-core; implement or document won't-do
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Rule + review line in CONTEXT.md and CLAUDE.md (CLAUDE.md is gitignored, local only). CI grep implemented: scripts/check_core_rule.sh, step in rust.yml linux job; covers download_rom, run_upload_batch, upload_game, download_cover (remove_local excluded: same name as a GUI service method).
+<!-- SECTION:FINAL_SUMMARY:END -->
