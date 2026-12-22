@@ -44,7 +44,6 @@ fn filter_rules_combine() {
     let mut vm = GalleryVm::new();
     let mut sonic = rom(1, "Sonic", "genesis");
     sonic.regions = vec!["USA".into()];
-    sonic.tags = vec!["Hack".into()];
     let mut rage = rom(2, "Streets of Rage", "genesis");
     rage.languages = vec!["Japanese".into()];
     vm.set_roms(vec![sonic, rage, rom(3, "Mario", "nes")], [1]);
@@ -84,11 +83,6 @@ fn filter_rules_combine() {
         ..Default::default()
     });
     assert_eq!(names(&vm), ["Streets of Rage"]);
-    vm.set_filter(GalleryFilter {
-        tags: vec!["Hack".into()],
-        ..Default::default()
-    });
-    assert_eq!(names(&vm), ["Sonic"]);
     assert_eq!(vm.visible_count(), 1);
 }
 
@@ -302,12 +296,10 @@ fn available_filter_values_are_distinct_and_sorted() {
     let mut vm = GalleryVm::new();
     let mut a = rom(1, "A", "nes");
     a.regions = vec!["USA".into(), "Europe".into()];
-    a.tags = vec!["Hack".into()];
     let mut b = rom(2, "B", "nes");
     b.regions = vec!["USA".into()];
     b.languages = vec!["English".into()];
     vm.set_roms(vec![a, b], []);
     assert_eq!(vm.available_regions(), ["Europe", "USA"]);
     assert_eq!(vm.available_languages(), ["English"]);
-    assert_eq!(vm.available_tags(), ["Hack"]);
 }

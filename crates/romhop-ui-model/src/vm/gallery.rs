@@ -8,7 +8,7 @@ use romhop_core::Rom;
 use super::selection::RangeSelection;
 
 /// Filter bar state. Empty `search` = no text filter (case-insensitive substring of the name);
-/// `platform` = RomM slug; `regions`/`languages`/`tags` match any of the rom's values (empty = no filter).
+/// `platform` = RomM slug; `regions`/`languages` match any of the rom's values (empty = no filter).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GalleryFilter {
     pub search: String,
@@ -16,7 +16,6 @@ pub struct GalleryFilter {
     pub downloaded_only: bool,
     pub regions: Vec<String>,
     pub languages: Vec<String>,
-    pub tags: Vec<String>,
 }
 
 /// Gallery order. `NameAsc` is the default (case-insensitive name).
@@ -105,15 +104,12 @@ impl GalleryVm {
     pub fn set_sort(&mut self, sort: SortOrder) {
         self.sort = sort;
     }
-    /// Distinct region names of the loaded library, sorted (filter chips). Same for languages and tags.
+    /// Distinct region names of the loaded library, sorted (filter chips). Same for languages.
     pub fn available_regions(&self) -> Vec<String> {
         self.distinct(|r| &r.regions)
     }
     pub fn available_languages(&self) -> Vec<String> {
         self.distinct(|r| &r.languages)
-    }
-    pub fn available_tags(&self) -> Vec<String> {
-        self.distinct(|r| &r.tags)
     }
     fn distinct(&self, field: impl Fn(&Rom) -> &Vec<String>) -> Vec<String> {
         let set: BTreeSet<&String> = self.roms.iter().flat_map(|r| field(r).iter()).collect();
@@ -150,7 +146,6 @@ impl GalleryVm {
             && (!f.downloaded_only || self.downloaded.contains(&rom.id))
             && any_match(&rom.regions, &f.regions)
             && any_match(&rom.languages, &f.languages)
-            && any_match(&rom.tags, &f.tags)
     }
     fn tile(&self, rom: &Rom) -> Tile {
         Tile {

@@ -273,7 +273,6 @@ impl GalleryView {
         let pruned = GalleryFilter {
             regions: keep(&f.regions, self.vm.available_regions()),
             languages: keep(&f.languages, self.vm.available_languages()),
-            tags: keep(&f.tags, self.vm.available_tags()),
             ..f.clone()
         };
         if pruned != f {
@@ -436,7 +435,6 @@ impl GalleryView {
                 |f| &mut f.languages,
                 cx,
             ),
-            self.value_row("Tag", self.vm.available_tags(), f.tags, |f| &mut f.tags, cx),
         ]
         .into_iter()
         .flatten()
