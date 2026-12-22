@@ -2,7 +2,9 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::{DownloadManager, EntryId, Inner, Outcome, Phase, QueueEntry, QueuedGame, RunCounts, lock};
+use super::{
+    DownloadManager, EntryId, Inner, Outcome, Phase, Problem, QueueEntry, QueuedGame, RunCounts, lock, same_server,
+};
 use crate::model::Rom;
 
 impl DownloadManager {
@@ -167,6 +169,71 @@ impl DownloadManager {
 
     pub fn resume(&self) {
         self.command(|inner| std::mem::take(&mut inner.paused));
+    }
+
+    /// "Try again" on a stopped queue. Games of another address need an answer instead.
+    pub fn retry_problem(&self) {
+        self.command(|inner| inner.problem != Some(Problem::OtherServer) && inner.problem.take().is_some());
+    }
+
+    /// RomM answered somebody.
+    pub fn connection_restored(&self) {
+        self.command(|inner| {
+            inner.restored_connections += 1;
+            inner.problem.take_if(|p| *p == Problem::Unreachable).is_some()
+        });
+    }
+
+    pub fn settings_changed(&self) {
+        self.command(|inner| {
+            inner.saved_settings += 1;
+            // The ROMs folder may be another one now.
+            let measured = inner.partial.take().is_some();
+            // `run` stops again if the address still differs.
+            let cleared = inner
+                .problem
+                .take_if(|p| matches!(p, Problem::TokenRejected | Problem::RomsRoot(_) | Problem::OtherServer));
+            measured || cleared.is_some()
+        });
+    }
+
+    /// "Continue": the games of another address are taken to be on the current one.
+    pub fn accept_server(&self) {
+        let server = (self.deps.server)();
+        self.command(|inner| {
+            let mut changed = inner.problem.take_if(|p| *p == Problem::OtherServer).is_some();
+            for entry in &mut inner.entries {
+                if let QueueEntry::Game(game) = entry
+                    && game.server != server
+                {
+                    game.server.clone_from(&server);
+                    changed = true;
+                }
+            }
+            if let Some(running) = inner.running.as_mut() {
+                Arc::make_mut(&mut running.game).server.clone_from(&server);
+            }
+            inner.queue_changed();
+            changed
+        });
+    }
+
+    /// "Remove all": drops the games of another address.
+    pub fn remove_other_server(&self) {
+        let server = (self.deps.server)();
+        self.drop_games(|inner| {
+            let fixed = inner.fixed();
+            let other = |e: &QueueEntry| matches!(e, QueueEntry::Game(g) if !same_server(&g.server, &server));
+            if !inner.entries.iter().skip(fixed).any(other) {
+                return None;
+            }
+            let kept = inner.entries.split_off(fixed);
+            let (removed, kept): (Vec<_>, Vec<_>) = kept.into_iter().partition(other);
+            inner.entries.extend(kept);
+            inner.problem.take_if(|p| *p == Problem::OtherServer);
+            inner.queue_changed();
+            Some(games(removed))
+        });
     }
 
     /// "Try again" on a failed row: the game goes to the end of the queue.

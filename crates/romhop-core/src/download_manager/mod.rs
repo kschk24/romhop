@@ -76,6 +76,15 @@ struct Inner {
     entries: Vec<QueueEntry>,
     running: Option<Running>,
     paused: bool,
+    /// Why the queue stopped by itself. Not saved: after a restart it tries again.
+    problem: Option<Problem>,
+    /// The RomM address that made [`Problem::OtherServer`].
+    address: String,
+    /// When to ping next while RomM is not reachable.
+    next_ping: Duration,
+    /// Count the reports, so one that arrives while a game is failing still counts for it.
+    saved_settings: u64,
+    restored_connections: u64,
     /// Progress of a stopped game, by rom id; `None` inside = it has no partial file.
     partial: Option<(i64, Option<(u64, Option<u64>)>)>,
     /// Newest first.
@@ -113,6 +122,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+fn same_server(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/') == b.trim_end_matches('/')
+}
+
 /// The queue of the last start, without doubles.
 fn load_queue(deps: &ManagerDeps) -> QueueFile {
     let server = (deps.server)();
@@ -144,6 +157,11 @@ impl DownloadManager {
                 running: None,
                 // An empty queue has nothing to hold back.
                 paused: queue.paused && !empty,
+                problem: None,
+                address: String::new(),
+                next_ping: Duration::ZERO,
+                saved_settings: 0,
+                restored_connections: 0,
                 partial: None,
                 finished: Vec::new(),
                 counts: RunCounts::default(),
@@ -235,16 +253,25 @@ impl Inner {
         // Nothing left that a stop could apply to.
         if self.entries.is_empty() {
             self.paused = false;
+            self.problem = None;
+        }
+        let other = |e: &QueueEntry| matches!(e, QueueEntry::Game(g) if !same_server(&g.server, &self.address));
+        if self.problem == Some(Problem::OtherServer) && !self.entries.iter().any(other) {
+            self.problem = None;
         }
     }
 
     /// Nothing new starts, and the front game is the card's.
     fn halted(&self) -> bool {
-        self.paused
+        self.paused || self.problem.is_some()
     }
 
     fn halt(&self) -> Halt {
-        if self.paused { Halt::Paused } else { Halt::None }
+        match &self.problem {
+            _ if self.paused => Halt::Paused,
+            Some(problem) => Halt::Problem(problem.clone()),
+            None => Halt::None,
+        }
     }
 
     /// The front game if the queue is halted on it.

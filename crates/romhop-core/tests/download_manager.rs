@@ -7,7 +7,7 @@ use manager_support::*;
 use notify::event::{ModifyKind, RenameMode};
 use notify::{EventKind, RecursiveMode, Watcher};
 use romhop_core::Error;
-use romhop_core::download_manager::{EntryId, Halt, ManagerEvent, Outcome, Phase};
+use romhop_core::download_manager::{DownloadsState, EntryId, Halt, ManagerEvent, Outcome, Phase, Problem};
 use romhop_core::mapping_cache::MappingCache;
 
 #[test]
@@ -513,4 +513,256 @@ fn resume_before_the_download_stopped_goes_on_with_it() {
     let state = env.until_done();
     assert_eq!((finished(&state), state.halt.clone()), (vec![1], Halt::None));
     assert_eq!(env.server.requested(), [1, 1]);
+}
+
+fn stopped_by(problem: Problem) -> impl Fn(&DownloadsState) -> bool {
+    move |s| s.current.is_none() && s.halt == Halt::Problem(problem.clone())
+}
+
+#[test]
+fn server_gone_keeps_every_game_and_goes_on_after_the_60_second_ping() {
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    let state = env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    assert_eq!(waiting(&state), [game(1), game(2)]);
+    assert!(state.finished.is_empty());
+    assert!(!env.saved().paused);
+    assert_eq!(env.server.set(|b| b.pings), 1);
+
+    env.advance(59);
+    env.manager.add(roms(&[3])); // wakes `run`
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(env.server.set(|b| b.pings), 1);
+    env.advance(1);
+    env.until("second ping", |e| e.server.set(|b| b.pings) == 2);
+
+    env.server.set(|b| b.down = false);
+    env.advance(60);
+    let state = env.until_done();
+    assert_eq!(
+        (state.halt.clone(), state.run.downloaded, state.run.failed),
+        (Halt::None, 3, 0)
+    );
+}
+
+#[test]
+fn a_connection_that_drops_keeps_the_partial_file_until_the_server_is_back() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.stall.insert(1);
+        b.cut.insert(1);
+    });
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    env.server.set(|b| b.down = true);
+    env.server.release(1);
+    let state = env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    let kept = std::fs::metadata(env.part(1)).unwrap().len();
+    assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
+    env.server.set(|b| {
+        b.down = false;
+        b.cut.clear();
+    });
+    env.manager.connection_restored();
+    env.until_done();
+    assert_eq!(
+        env.server.set(|b| b.requests[1].1.clone()),
+        Some(format!("bytes={kept}-"))
+    );
+}
+
+#[test]
+fn a_502_with_a_failing_ping_stops_a_500_with_a_working_ping_fails_one_game() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.status.insert(1, 502);
+        b.ping_status = Some(503);
+    });
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.server.set(|b| {
+        b.status.insert(1, 500);
+        b.ping_status = None;
+    });
+    env.manager.retry_problem();
+    let state = env.until_done();
+    assert_eq!((state.run.failed, state.run.downloaded), (1, 1));
+}
+
+#[test]
+fn a_404_fails_one_game() {
+    let mut env = Env::new();
+    env.server.set(|b| b.status.insert(1, 404));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    let state = env.until_done();
+    assert_eq!((state.halt.clone(), finished(&state)), (Halt::None, vec![2, 1]));
+    assert!(matches!(&state.finished[1].outcome, Outcome::Failed(e) if matches!(**e, Error::Http { status: 404, .. })));
+    assert_eq!(env.server.set(|b| b.pings), 0);
+}
+
+#[test]
+fn token_folder_and_disk_problems_stop_the_queue() {
+    for status in [401, 403] {
+        let mut env = Env::new();
+        env.server.set(|b| b.status.insert(1, status));
+        env.manager.add(roms(&[1, 2]));
+        env.start();
+        let state = env.until_state("token", stopped_by(Problem::TokenRejected));
+        assert_eq!((waiting(&state), state.finished.len()), (vec![game(1), game(2)], 0));
+        env.manager.connection_restored();
+        assert_eq!(env.manager.state().halt, Halt::Problem(Problem::TokenRejected));
+        env.server.set(|b| b.status.clear());
+        env.manager.settings_changed();
+        env.until_done();
+    }
+
+    // Folder: known before the game starts.
+    let mut env = Env::new();
+    let good = env.settings.lock().unwrap().roms_root.clone();
+    let file = env.dir.path().join("a-file");
+    std::fs::write(&file, "x").unwrap();
+    env.settings.lock().unwrap().roms_root = file.join("roms");
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("folder", |s| {
+        matches!(s.halt, Halt::Problem(Problem::RomsRoot(_))) && s.current.is_none()
+    });
+    assert!(env.server.requested().is_empty());
+    env.settings.lock().unwrap().roms_root = good;
+    env.manager.settings_changed();
+    env.until_done();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_full_disk_stops_the_queue_until_try_again() {
+    let mut env = Env::new();
+    std::fs::create_dir_all(env.dir.path().join("roms/gb")).unwrap();
+    std::os::unix::fs::symlink("/dev/full", env.part(1)).unwrap();
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("disk", stopped_by(Problem::DiskFull));
+    env.manager.settings_changed();
+    env.manager.connection_restored();
+    assert_eq!(env.manager.state().halt, Halt::Problem(Problem::DiskFull));
+    std::fs::remove_file(env.part(1)).unwrap();
+    env.manager.retry_problem();
+    assert_eq!(finished(&env.until_done()), [1]);
+}
+
+#[test]
+fn connection_restored_and_settings_changed_never_undo_a_pause() {
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.manager.pause();
+    env.server.set(|b| b.down = false);
+    env.advance(60);
+    env.manager.add(roms(&[2]));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(env.server.set(|b| b.pings), 1, "no ping while paused");
+    env.manager.connection_restored();
+    env.manager.settings_changed();
+    env.manager.retry_problem();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(env.manager.state().halt, Halt::Paused);
+    assert!(env.server.requested().is_empty());
+    env.manager.resume();
+    env.until_done();
+}
+
+#[test]
+fn settings_saved_while_a_request_fails_are_not_lost() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.status.insert(1, 401);
+        b.hold.insert(1);
+    });
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_requested(1);
+    env.manager.settings_changed();
+    env.server.release(1);
+    env.until_state("token", stopped_by(Problem::TokenRejected));
+    assert_eq!(env.server.requested(), [1, 1], "tried again with the new settings");
+}
+
+#[test]
+fn another_server_address_fetches_nothing_until_accepted() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1, 2]));
+    *env.address.lock().unwrap() = "http://romm.example.com".into();
+    env.start();
+    env.until_state("other server", stopped_by(Problem::OtherServer));
+    env.manager.retry_problem();
+    env.manager.settings_changed(); // still another address
+    env.until_state("still other", stopped_by(Problem::OtherServer));
+    assert!(env.server.requested().is_empty());
+    assert_eq!(env.server.set(|b| b.pings + b.lists), 0);
+    env.manager.accept_server();
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 2]);
+}
+
+#[test]
+fn games_of_another_address_can_be_removed_or_the_address_put_back() {
+    let mut env = Env::new();
+    env.put_partial(1, 10);
+    env.manager.add(roms(&[1]));
+    *env.address.lock().unwrap() = "http://romm.example.com".into();
+    env.manager.add(roms(&[2]));
+    env.start();
+    env.until_state("other server", stopped_by(Problem::OtherServer));
+    env.manager.remove_other_server();
+    assert!(!env.part(1).exists());
+    assert_eq!(finished(&env.until_done()), [2]);
+
+    *env.address.lock().unwrap() = env.server.url.clone();
+    env.manager.add(roms(&[3]));
+    env.until_done();
+    // Queued here, then the address changed and changed back.
+    env.stop();
+    *env.address.lock().unwrap() = "http://romm.example.com".into();
+    env.manager.add(roms(&[5]));
+    *env.address.lock().unwrap() = env.server.url.clone();
+    env.start();
+    env.until_state("other server", stopped_by(Problem::OtherServer));
+    *env.address.lock().unwrap() = "http://romm.example.com/".into();
+    env.manager.settings_changed();
+    env.until_done();
+}
+
+#[test]
+fn an_unwritable_queue_file_does_not_block_commands() {
+    let mut env = Env::with(|dir| std::fs::create_dir(dir.join("download_queue.json")).unwrap());
+    env.manager.add(roms(&[1, 2]));
+    env.manager.move_to_top(game(2));
+    env.start();
+    assert_eq!(finished(&env.until_done()), [1, 2]);
+}
+
+#[test]
+fn a_problem_found_while_pausing_fails_no_game() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.status.insert(1, 401);
+        b.hold.insert(1);
+    });
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_requested(1);
+    env.manager.pause();
+    env.server.release(1);
+    let state = env.until_state("paused", |s| s.current.is_none());
+    assert_eq!(
+        (state.halt.clone(), waiting(&state), state.finished.len()),
+        (Halt::Paused, vec![game(1)], 0)
+    );
 }

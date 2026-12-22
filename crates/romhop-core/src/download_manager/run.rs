@@ -1,10 +1,14 @@
 //! The run loop: takes the front of the queue, downloads it, settles it.
+use std::io::ErrorKind;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use super::{DownloadManager, Finished, Inner, ManagerEvent, Outcome, Phase, QueueEntry, QueuedGame, Running, lock};
+use super::{
+    DownloadManager, Finished, Inner, ManagerEvent, Outcome, Phase, Problem, QueueEntry, QueuedGame, Running, lock,
+    same_server,
+};
 use crate::cancel::CancelToken;
-use crate::config::Settings;
+use crate::config::{Settings, roms_root_problem};
 use crate::download::{GameOptions, GameOutcome, download_game, partial_size};
 use crate::error::{Error, Result};
 use crate::mapping_cache::MappingCache;
@@ -16,11 +20,17 @@ const TICK: Duration = Duration::from_secs(1);
 /// Progress events are at least this far apart.
 const EMIT_EVERY: Duration = Duration::from_millis(100);
 
+/// How often a server that was not reachable is asked again.
+const PING_EVERY: Duration = Duration::from_secs(60);
+
 /// The claimed game and the tokens that stop it.
 struct Job {
     game: Arc<QueuedGame>,
     cancel: CancelToken,
     pause: CancelToken,
+    /// The report counts when the game was claimed.
+    saved_settings: u64,
+    restored_connections: u64,
 }
 
 enum Step {
@@ -28,6 +38,7 @@ enum Step {
     Game(Job),
     /// Find out how far the stopped front game got.
     Measure(Box<Rom>),
+    Ping,
 }
 
 impl DownloadManager {
@@ -44,6 +55,7 @@ impl DownloadManager {
                 Step::Wait => {}
                 Step::Game(job) => self.run_game(job, quit),
                 Step::Measure(rom) => self.measure(&rom),
+                Step::Ping => self.ping(),
             }
         }
     }
@@ -51,34 +63,36 @@ impl DownloadManager {
     /// Claim what comes next, or sleep until a command or the next tick. Checking and going to sleep happen
     /// under one lock, so no wake-up gets lost.
     fn next_step(&self) -> Step {
+        // Reading the settings is not for under the lock, and only needed when a game is up.
+        let up = {
+            let inner = lock(&self.inner);
+            !inner.halted() && matches!(inner.entries.first(), Some(QueueEntry::Game(_)))
+        };
+        let server = up.then(|| (self.deps.server)());
         let step = {
             let mut inner = lock(&self.inner);
             let unmeasured = inner
                 .stopped_game()
                 .filter(|g| inner.partial.is_none_or(|p| p.0 != g.rom.id))
                 .map(|g| Box::new(g.rom.clone()));
+            let ping_due =
+                !inner.paused && inner.problem == Some(Problem::Unreachable) && (self.deps.clock)() >= inner.next_ping;
             match inner.entries.first() {
                 _ if unmeasured.is_some() => unmeasured.map_or(Step::Wait, Step::Measure),
+                _ if ping_due => Step::Ping,
                 Some(QueueEntry::Game(game)) if !inner.halted() => {
                     let game = Arc::new(game.clone());
-                    let job = Job {
-                        game: game.clone(),
-                        cancel: CancelToken::new(),
-                        pause: CancelToken::new(),
-                    };
-                    inner.partial = None;
-                    inner.running = Some(Running {
-                        done: 0,
-                        total: game.rom.fs_size_bytes,
-                        game,
-                        phase: Phase::Connecting,
-                        cancel: job.cancel.clone(),
-                        pause: job.pause.clone(),
-                        again: false,
-                    });
-                    inner.queue_changed();
-                    self.post_changed(&mut inner);
-                    Step::Game(job)
+                    match server {
+                        // The queue changed since the look above: look again.
+                        None => Step::Wait,
+                        Some(server) if !same_server(&game.server, &server) => {
+                            inner.problem = Some(Problem::OtherServer);
+                            inner.address = server;
+                            self.post_changed(&mut inner);
+                            Step::Wait
+                        }
+                        Some(_) => Step::Game(self.claim(&mut inner, game)),
+                    }
                 }
                 _ => {
                     drop(self.wake.wait_timeout(inner, TICK));
@@ -88,6 +102,46 @@ impl DownloadManager {
         };
         self.deliver();
         step
+    }
+
+    fn claim(&self, inner: &mut Inner, game: Arc<QueuedGame>) -> Job {
+        let job = Job {
+            game: game.clone(),
+            cancel: CancelToken::new(),
+            pause: CancelToken::new(),
+            saved_settings: inner.saved_settings,
+            restored_connections: inner.restored_connections,
+        };
+        inner.partial = None;
+        inner.running = Some(Running {
+            done: 0,
+            total: game.rom.fs_size_bytes,
+            game,
+            phase: Phase::Connecting,
+            cancel: job.cancel.clone(),
+            pause: job.pause.clone(),
+            again: false,
+        });
+        inner.queue_changed();
+        self.post_changed(inner);
+        job
+    }
+
+    fn ping(&self) {
+        let reachable = (self.deps.connect)().is_ok_and(|(_, client)| client.ping().is_ok());
+        {
+            let mut inner = lock(&self.inner);
+            if inner.problem != Some(Problem::Unreachable) {
+                return;
+            }
+            if reachable {
+                inner.problem = None;
+                self.post_changed(&mut inner);
+            } else {
+                inner.next_ping = (self.deps.clock)() + PING_EVERY;
+            }
+        }
+        self.deliver();
     }
 
     fn measure(&self, rom: &Rom) {
@@ -105,15 +159,19 @@ impl DownloadManager {
     fn run_game(&self, job: Job, quit: &CancelToken) {
         // Partial files being deleted right now may be this game's.
         drop(lock(&self.files));
-        let connection = (self.deps.connect)();
-        let result = match &connection {
-            Ok((settings, client)) => self.download(&job, settings, client, quit),
-            Err(e) => Err(Error::Config(e.to_string())),
-        };
-        self.settle(&job, result, connection.ok().map(|c| c.0), quit);
+        match (self.deps.connect)() {
+            Ok((settings, client)) => {
+                let result = self.download(&job, &settings, &client, quit);
+                self.settle(&job, result, Some((&settings, &client)), quit);
+            }
+            Err(error) => self.settle(&job, Err(error), None, quit),
+        }
     }
 
     fn download(&self, job: &Job, settings: &Settings, client: &RommClient, quit: &CancelToken) -> Result<GameOutcome> {
+        if let Some(problem) = roms_root_problem(&settings.roms_root) {
+            return Err(Error::RomsRoot(problem));
+        }
         let game = if job.game.needs_lookup {
             self.look_up(&job.game, client)?
         } else {
@@ -215,28 +273,45 @@ impl DownloadManager {
         found.ok_or(Error::NotOnServer)
     }
 
-    fn settle(&self, job: &Job, result: Result<GameOutcome>, settings: Option<Settings>, quit: &CancelToken) {
-        let cancelled = job.cancel.is_cancelled() && result.is_err();
-        // Still the game being settled, so nothing else can download to this file.
-        if cancelled && let Some(settings) = &settings {
-            self.discard(settings, std::slice::from_ref(&job.game.rom));
-        }
-        // Stopped, not failed: the game stays first in the queue.
-        let stopped = (job.pause.is_cancelled() || quit.is_cancelled())
-            && matches!(
-                result,
-                Err(Error::Paused | Error::Network(_) | Error::Http { status: 500..600, .. })
-            );
-        let partial = match &settings {
-            Some(settings) if !cancelled && result.is_err() => partial_size(&job.game.rom, settings),
+    fn settle(
+        &self,
+        job: &Job,
+        result: Result<GameOutcome>,
+        connection: Option<(&Settings, &RommClient)>,
+        quit: &CancelToken,
+    ) {
+        // A pause or quit can break the request: that is no trouble with the server.
+        let stopping = || job.pause.is_cancelled() || quit.is_cancelled();
+        let broken = |error: &Error| {
+            matches!(
+                error,
+                Error::Paused | Error::Network(_) | Error::Http { status: 500..600, .. }
+            )
+        };
+        // This may ping, so the tokens are read again after it: a command can arrive meanwhile.
+        let problem = match &result {
+            Err(error) if !job.cancel.is_cancelled() && !(stopping() && broken(error)) => {
+                problem_of(error, connection.map(|c| c.1))
+            }
+            _ => None,
+        };
+        let settings = connection.map(|c| c.0);
+        let partial = match settings {
+            Some(settings) if result.is_err() => partial_size(&job.game.rom, settings),
             _ => None,
         };
         {
             let mut inner = lock(&self.inner);
             let now = (self.deps.clock)();
             inner.speed.set_downloading(now, false);
+            let cancelled = job.cancel.is_cancelled() && result.is_err();
+            let stopped = stopping() && result.as_ref().is_err_and(broken);
             let Some(running) = inner.running.take() else { return };
-            inner.queue_changed();
+            // The partial file of a game that stays.
+            let measured = settings.map(|_| {
+                let total = running.total;
+                (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size))))
+            });
             match result {
                 Ok(outcome) => {
                     let outcome = match outcome {
@@ -254,23 +329,36 @@ impl DownloadManager {
                     self.finish(&mut inner, running.game, outcome);
                 }
                 Err(_) if cancelled => {
+                    // Under the lock: the game must be gone from the disk when it is gone from the queue.
+                    if let Some(settings) = settings {
+                        self.discard(settings, std::slice::from_ref(&running.game.rom));
+                    }
                     inner.remove_front(&running.game);
                     inner.counts.cancelled += 1;
                     if running.again {
                         inner.entries.push(QueueEntry::Game(Arc::unwrap_or_clone(running.game)));
                     }
                 }
-                Err(_) if stopped => {
-                    let total = running.total;
-                    let partial = partial.map(|(done, size)| (done, total.or(size)));
-                    inner.partial = Some((running.game.rom.id, partial));
-                }
-                Err(error) => {
-                    log::warn!("rom {} failed: {error}", running.game.rom.id);
-                    inner.counts.failed += 1;
-                    self.finish(&mut inner, running.game, Outcome::Failed(Arc::new(error)));
-                }
+                Err(_) if stopped => inner.partial = measured,
+                Err(error) => match problem {
+                    // Something was saved or answered meanwhile: just try again.
+                    Some(Problem::TokenRejected | Problem::RomsRoot(_))
+                        if job.saved_settings != inner.saved_settings => {}
+                    Some(Problem::Unreachable) if job.restored_connections != inner.restored_connections => {}
+                    Some(problem) => {
+                        log::warn!("download queue stopped at rom {}: {error}", running.game.rom.id);
+                        inner.next_ping = now + PING_EVERY;
+                        inner.problem = Some(problem);
+                        inner.partial = measured;
+                    }
+                    None => {
+                        log::warn!("rom {} failed: {error}", running.game.rom.id);
+                        inner.counts.failed += 1;
+                        self.finish(&mut inner, running.game, Outcome::Failed(Arc::new(error)));
+                    }
+                },
             }
+            inner.queue_changed();
             self.post_changed(&mut inner);
         }
         self.save();
@@ -290,6 +378,23 @@ impl DownloadManager {
             at: SystemTime::now(),
         });
     }
+}
+
+/// The problem that would hit every game, or `None` if `error` is this game's own. A network error or HTTP 5xx
+/// only counts if a ping fails too.
+fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
+    Some(match error {
+        Error::Http { status: 401 | 403, .. } | Error::InsufficientScope { .. } => Problem::TokenRejected,
+        Error::Io { source, .. } if source.kind() == ErrorKind::StorageFull => Problem::DiskFull,
+        Error::RomsRoot(issue) => Problem::RomsRoot(issue.clone()),
+        Error::Network(_) | Error::Http { status: 500..600, .. } => {
+            if client.is_some_and(|c| c.ping().is_ok()) {
+                return None;
+            }
+            Problem::Unreachable
+        }
+        _ => return None,
+    })
 }
 
 impl Inner {
