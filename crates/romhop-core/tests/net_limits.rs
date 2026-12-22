@@ -83,6 +83,7 @@ fn download(client: &RommClient, dir: &std::path::Path) -> romhop_core::error::R
             overrides: &Default::default(),
             is_multi_file: Some(false),
             on_progress: None,
+            on_received: None,
             cancel: None,
             pause: None,
             rate_limit_kbps: fixed_limit(0),

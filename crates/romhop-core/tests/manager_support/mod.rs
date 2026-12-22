@@ -177,7 +177,10 @@ impl Server {
 
 fn send_head(stream: &mut TcpStream, status: u16, len: Option<usize>, extra: &str) {
     let length = len.map(|len| format!("Content-Length: {len}\r\n")).unwrap_or_default();
-    let _ = write!(stream, "HTTP/1.1 {status} X\r\n{length}Connection: close\r\n{extra}\r\n");
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status} X\r\n{length}Connection: close\r\n{extra}\r\n"
+    );
 }
 
 pub fn rom(id: i64) -> Rom {

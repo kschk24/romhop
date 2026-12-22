@@ -78,6 +78,9 @@ pub struct DownloadOptions<'a> {
     pub is_multi_file: Option<bool>,
     /// (downloaded, total)
     pub on_progress: Option<&'a mut dyn FnMut(u64, Option<u64>)>,
+    /// All bytes are there and the game gets unpacked, whether or not its size was known. A `cancel` set while
+    /// this runs still counts; from then on `cancel` and `pause` are ignored.
+    pub on_received: Option<&'a mut dyn FnMut()>,
     pub cancel: Option<&'a CancelToken>,
     /// Like `cancel`, but keeps the partial file. If both are set, `cancel` wins.
     pub pause: Option<&'a CancelToken>,
@@ -267,6 +270,7 @@ fn download_and_finalize(
         cache,
         is_multi_file,
         mut on_progress,
+        on_received,
         cancel,
         pause,
         rate_limit_kbps,
@@ -340,6 +344,13 @@ fn download_and_finalize(
     }
     out.flush().map_err(|e| Error::io(part, e))?;
     drop(out);
+    if let Some(received) = on_received {
+        received();
+    }
+    // Set after the last chunk: the loop above looks only while there is more.
+    if cancel.is_some_and(|c| c.is_cancelled()) {
+        return Err(Error::Cancelled);
+    }
 
     let multi = match is_multi_file {
         Some(v) => v,
@@ -377,6 +388,8 @@ pub struct GameOptions<'a> {
     pub pause: Option<&'a CancelToken>,
     /// (downloaded, total)
     pub on_progress: &'a mut dyn FnMut(u64, Option<u64>),
+    /// See [`DownloadOptions::on_received`].
+    pub on_received: Option<&'a mut dyn FnMut()>,
 }
 
 /// One game: an already-local one (same file name in the ES-DE layout) is only mapped for save sync, any other is
@@ -408,6 +421,7 @@ pub fn download_game(
             overrides: &settings.platform_overrides,
             is_multi_file: None,
             on_progress: Some(opts.on_progress),
+            on_received: opts.on_received.map(|received| received as _),
             cancel: opts.cancel,
             pause: opts.pause,
             rate_limit_kbps: opts.rate_limit_kbps,
@@ -512,6 +526,7 @@ pub fn download_batch(
                 cancel: item.as_ref().or(opts.cancel),
                 pause: None,
                 on_progress: &mut progress,
+                on_received: None,
             },
         );
         match result {

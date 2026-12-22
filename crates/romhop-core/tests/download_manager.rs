@@ -1060,3 +1060,28 @@ fn a_game_queued_without_an_address_takes_the_one_it_runs_with() {
     env.server.release(1);
     assert_eq!(env.until_done().run.downloaded, 2);
 }
+
+#[test]
+fn unpacking_is_recognized_without_a_known_size() {
+    let mut env = Env::new();
+    env.server.set(|b| b.no_length.insert(1));
+    let seen: Arc<Mutex<Vec<(Phase, Option<u64>)>>> = Arc::default();
+    let phases = seen.clone();
+    *env.on_event.lock().unwrap() = Some(Box::new(move |manager, event| {
+        let ManagerEvent::Changed(state) = event else { return };
+        let Some(current) = state.current.as_ref() else { return };
+        if current.phase == Phase::Finishing && state.halt == Halt::None {
+            manager.cancel_current();
+            manager.pause();
+            let after = manager.state();
+            let after = after.current.as_ref().unwrap();
+            phases.lock().unwrap().push((after.phase, after.total));
+        }
+    }));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    let state = env.until_state("first done", |s| s.current.is_none() && s.finished.len() == 1);
+    assert_eq!(seen.lock().unwrap().first(), Some(&(Phase::Finishing, None)));
+    assert_eq!((state.halt.clone(), state.run.cancelled), (Halt::Paused, 0));
+    assert!(env.file(1).exists());
+}

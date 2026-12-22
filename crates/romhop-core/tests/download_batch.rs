@@ -227,6 +227,7 @@ fn one_game_is_downloaded_or_found_and_the_caller_saves_the_seed() {
                 cancel: None,
                 pause: None,
                 on_progress: &mut on_progress,
+                on_received: None,
             },
         )
         .unwrap()

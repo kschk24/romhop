@@ -244,6 +244,21 @@ impl DownloadManager {
         let mut before = partial_size(&game.rom, settings).map_or(0, |p| p.0);
         let mut first = true;
         let mut emitted: Option<Duration> = None;
+        let mut received = || {
+            let now = (self.deps.clock)();
+            {
+                let mut inner = lock(&self.inner);
+                // Unpacking is not download time.
+                inner.speed.set_downloading(now, false);
+                // Checked under the lock `cancel_current` takes: it came before this, or it finds `Finishing`.
+                let Some(running) = inner.running.as_mut().filter(|_| !job.cancel.is_cancelled()) else {
+                    return;
+                };
+                running.phase = Phase::Finishing;
+                self.post_changed(&mut inner);
+            }
+            self.deliver();
+        };
         let mut progress = |done: u64, total: Option<u64>| {
             // `run` cannot return in the middle of a game, so quitting stops it like a pause.
             if quit.is_cancelled() {
@@ -260,13 +275,10 @@ impl DownloadManager {
                 let Some(running) = inner.running.as_mut() else { return };
                 running.done = done;
                 running.total = total;
-                let phase = match running.phase {
-                    _ if total == Some(done) => Phase::Finishing,
-                    Phase::Connecting => Phase::Downloading,
-                    other => other,
-                };
-                let changed = phase != running.phase;
-                running.phase = phase;
+                let changed = running.phase == Phase::Connecting;
+                if changed {
+                    running.phase = Phase::Downloading;
+                }
                 if changed || emitted.is_none_or(|at| now.saturating_sub(at) >= EMIT_EVERY) {
                     emitted = Some(now);
                     self.post_changed(&mut inner);
@@ -286,6 +298,7 @@ impl DownloadManager {
                 cancel: Some(&job.cancel),
                 pause: Some(&job.pause),
                 on_progress: &mut progress,
+                on_received: Some(&mut received),
             },
         )?;
         cache.save()?;
