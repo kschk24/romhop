@@ -102,7 +102,7 @@ fn already_local_game_is_mapped_and_not_downloaded() {
     );
     assert!(log.contains(&format!(
         "local 1 {}",
-        e.settings.roms_root.join("gb/Local.gb").display()
+        e.settings.roms_root.join("gb").join("Local.gb").display()
     )));
     assert_eq!(
         std::fs::read(e.settings.roms_root.join("gb/Local.gb")).unwrap(),
