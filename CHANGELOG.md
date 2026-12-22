@@ -8,7 +8,7 @@ All notable changes to romhop are documented here. Format loosely follows
 ### Added
 
 - You can add more games while a download runs: select them and press "Download" at the bottom of the window.
-- A Downloads screen, opened with "Show downloads" at the bottom of the window: see the queue with progress and time left, pause and resume, move a game to the top or remove it, and try failed games again. It replaces "Cancel all" and "Details".
+- A Downloads screen, opened with "Show downloads" at the bottom of the window: see the queue with progress and time left, pause and resume, drag games into the order you want (or use Alt and the arrow keys), move a game to the top or remove it, and try failed games again. It replaces "Cancel all" and "Details".
 
 ### Changed
 

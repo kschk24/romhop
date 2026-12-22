@@ -1,28 +1,36 @@
 //! Screen `downloads`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::downloads`.
 //! Look: docs/design/screens/downloads.svg. The title and the top card stay; "Up next" and "Finished" are
 //! one virtualized list of equally high rows below them.
+//!
+//! Each section of the list is one tab stop. Rows of "Up next" are reordered by dragging or with keys;
+//! everything that is remembered about a row (focus, drag, hover, slide) goes by its key, never its place.
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{Instant, UNIX_EPOCH};
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, IntoElement, Render, SharedString, UniformListScrollHandle, Window,
-    div, prelude::*, px, relative, uniform_list,
+    AnyElement, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent, MouseButton,
+    Pixels, Point, Render, Role, SharedString, Stateful, UniformListScrollHandle, Window, div, point, prelude::*, px,
+    relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
     Art, CLEAR, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow, GO_TO_LIBRARY,
-    MOVE_TO_TOP, REMOVE, REMOVE_ALL, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow,
+    MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest, pointed_row,
+    reveal,
 };
-use romhop_ui_model::{AppEvent, DownloadsState, EntryId, Rom, Route};
+use romhop_ui_model::vm::gallery::{GridMove, grid_move};
+use romhop_ui_model::vm::motion::{self, Placed, QueueCause, Shift, Transition};
+use romhop_ui_model::{AppEvent, DownloadService, DownloadsState, EntryId, Rom, Route};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::screens::gallery::GalleryView;
-use crate::theme::theme;
+use crate::theme::{text_root, theme};
 use crate::widgets::cover::cover_box;
+use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::progress::progress_bar;
 use crate::widgets::tooltip::{tooltip, truncated};
-use crate::widgets::{Button, Scrollbar};
+use crate::widgets::{Button, Scrollable, Scrollbar};
 
 /// Below this window width the card is the narrow one.
 const NARROW_BELOW: f32 = 1000.;
@@ -33,6 +41,10 @@ const CARD_H: f32 = 124.;
 /// Left and right of everything, inside the content panel.
 const SIDE: f32 = 16.;
 const GRIP_STROKE: f32 = 2.6;
+/// How far the focus ring reaches around a row.
+const RING: f32 = 4.;
+/// The drop line, in the gap between two rows.
+const LINE_H: f32 = 2.;
 
 /// What a click on this screen does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +63,58 @@ fn card_key(action: CardAction, game: Option<i64>) -> SharedString {
     format!("card-{action:?}-{game:?}").into()
 }
 
+/// What a dragged row carries.
+struct Dragged(EntryId);
+
+/// The running drag of a row.
+struct Drag {
+    entry: EntryId,
+    /// Where on the row it was taken.
+    grab: Point<Pixels>,
+    /// The pointer, while it is over the list.
+    pointer: Option<Point<Pixels>>,
+    /// When the list was last scrolled because the pointer is near its edge.
+    ticked: Option<Instant>,
+}
+
+/// The copy of a row that follows the pointer. It keeps what the row showed when the drag began, so it
+/// stays right when the queue changes. It draws the drop line too: the line would be hidden under it.
+struct Ghost {
+    view: Entity<DownloadsView>,
+    row: WaitingRow,
+    cover: Option<Rom>,
+    width: Pixels,
+}
+
+impl Render for Ghost {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let accent = theme(cx).accent;
+        let mouse = window.mouse_position();
+        let (row, line) = self.view.update(cx, |view, cx| {
+            let row = view.ghost_row(&self.row, self.cover.as_ref(), cx);
+            (row, view.drop_line(mouse))
+        });
+        let line = line.map(|at| {
+            div()
+                .debug_selector(|| "drop-line".into())
+                .absolute()
+                .left(at.x)
+                .top(at.y)
+                .w(self.width)
+                .h(px(LINE_H))
+                .bg(accent)
+        });
+        text_root(div(), cx).relative().w(self.width).child(row).children(line)
+    }
+}
+
+/// The focused row of a section, and its place for when the row is gone.
+#[derive(Debug, Clone, Copy)]
+struct Cursor<K> {
+    key: K,
+    at: usize,
+}
+
 /// The Downloads screen (Route::Downloads). Handles `Downloads`; every click is one command of
 /// `services.downloads`.
 pub struct DownloadsView {
@@ -61,9 +125,24 @@ pub struct DownloadsView {
     scroll: UniformListScrollHandle,
     /// Rows built for the last frame.
     drawn: usize,
-    /// List item under the pointer: its dim texts take the normal color. (A text color set by GPUI's
+    /// Row under the pointer: its dim texts take the normal color. (A text color set by GPUI's
     /// hover styles does not reach text.)
-    hovered: Option<usize>,
+    hovered: Option<RowKey>,
+    drag: Option<Drag>,
+    /// Rows sliding to new places, and since when.
+    moving: Option<(Transition<RowKey>, Instant)>,
+    /// Progress of the slide in this frame.
+    slid: f32,
+    /// The two tab stops of the list, and the card's first button.
+    up_focus: FocusHandle,
+    done_focus: FocusHandle,
+    card_focus: FocusHandle,
+    up_cursor: Option<Cursor<EntryId>>,
+    done_cursor: Option<Cursor<RowKey>>,
+    /// The stops that had the focus in the last frame.
+    had_focus: (bool, bool),
+    /// The focused row is to be scrolled into view.
+    reveal: bool,
 }
 
 impl DownloadsView {
@@ -75,6 +154,16 @@ impl DownloadsView {
             scroll: UniformListScrollHandle::new(),
             drawn: 0,
             hovered: None,
+            drag: None,
+            moving: None,
+            slid: 1.,
+            up_focus: cx.focus_handle().tab_stop(true).tab_index(2),
+            done_focus: cx.focus_handle().tab_stop(true).tab_index(4),
+            card_focus: cx.focus_handle().tab_stop(true),
+            up_cursor: None,
+            done_cursor: None,
+            had_focus: (false, false),
+            reveal: false,
         };
         view.refresh(cx);
         view
@@ -94,6 +183,11 @@ impl DownloadsView {
         self.drawn
     }
 
+    /// How far the list is scrolled, in px (tests).
+    pub fn scrolled(&self) -> f32 {
+        self.scroll.scrolled().into()
+    }
+
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
         if let AppEvent::Downloads(state) = event {
             self.apply(state, cx);
@@ -101,9 +195,15 @@ impl DownloadsView {
     }
 
     fn apply(&mut self, state: &Arc<DownloadsState>, cx: &mut Context<Self>) {
-        // Other rows may stand where the pointer is.
+        let before: Vec<_> = self.vm.slots().collect();
         if self.vm.apply(state) {
-            self.hovered = None;
+            let after: Vec<_> = self.vm.slots().collect();
+            // The queue moved on: at once. (A click starts its slide after this.)
+            if after != before {
+                self.moving = None;
+            }
+            // A row that stays keeps its hover; GPUI reports the ones that move under the pointer.
+            self.hovered = self.hovered.filter(|h| after.iter().any(|(key, _)| key == h));
         }
         self.load_names(cx);
         cx.notify();
@@ -112,6 +212,8 @@ impl DownloadsView {
     /// Another screen takes its place.
     pub fn leave(&mut self) {
         self.hovered = None;
+        self.drag = None;
+        self.moving = None;
         self.covers.cancel_passing();
     }
 
@@ -152,8 +254,12 @@ impl DownloadsView {
             Action::Card(CardAction::OpenSettings) => self.ui.events.emit(AppEvent::Navigate(Route::Settings)),
             Action::Card(CardAction::Continue) => downloads.accept_server(),
             Action::Card(CardAction::RemoveOtherServer) => downloads.remove_other_server(),
-            Action::MoveToTop(entry) => downloads.move_to_top(entry),
-            Action::Remove(entry) => downloads.remove(entry),
+            Action::MoveToTop(entry) => {
+                return self.change(QueueCause::MoveToTop, entry, None, |d| d.move_to_top(entry), cx);
+            }
+            Action::Remove(entry) => {
+                return self.change(QueueCause::Remove, entry, None, |d| d.remove(entry), cx);
+            }
             Action::RemoveAll => downloads.remove_waiting(),
             Action::Retry(id) => downloads.retry(id),
             Action::Clear => downloads.clear_finished(),
@@ -162,10 +268,282 @@ impl DownloadsView {
         self.refresh(cx);
     }
 
-    fn hover(&mut self, ix: usize, over: bool, cx: &mut Context<Self>) {
+    /// One command which moves or removes `entry`, with the slide its cause asks for. `released` is where
+    /// a dropped row was let go, from the top left corner of the rows.
+    fn change(
+        &mut self,
+        cause: QueueCause,
+        entry: EntryId,
+        released: Option<Point<Pixels>>,
+        command: impl FnOnce(&dyn DownloadService),
+        cx: &mut Context<Self>,
+    ) {
+        let was = self.vm.row_of(entry);
+        let mut from = self.positions(cx);
+        if let Some(at) = released {
+            for placed in from.iter_mut().filter(|p| p.id == RowKey::Waiting(entry)) {
+                (placed.x, placed.y) = (at.x.into(), at.y.into());
+            }
+        }
+        command(&*self.ui.services.downloads);
+        self.refresh(cx);
+        if let Some(slide) = Transition::new(self.vm.motion_after(cause, entry, was), from)
+            && !cx.reduce_motion()
+        {
+            self.moving = Some((slide, cx.background_executor().now()));
+        }
+    }
+
+    /// Where the row in list item `item` belongs, from the top of the list's viewport.
+    fn slot(&self, item: usize) -> (f32, f32) {
+        (0., item as f32 * ITEM_H - f32::from(self.scroll.scrolled()))
+    }
+
+    /// How far from its place the row `key` in item `item` is drawn.
+    fn shift(&self, key: RowKey, item: usize, p: f32) -> Shift {
+        self.moving
+            .as_ref()
+            .map_or(Shift::NONE, |(slide, _)| slide.shift(key, self.slot(item), p))
+    }
+
+    /// Where every row is on screen now, sliding ones included.
+    fn positions(&self, cx: &mut Context<Self>) -> Vec<Placed<RowKey>> {
+        let now = cx.background_executor().now();
+        let p = self
+            .moving
+            .as_ref()
+            .map_or(1., |(_, start)| motion::progress(now.duration_since(*start)));
+        self.vm
+            .slots()
+            .map(|(id, item)| {
+                let (x, y) = self.slot(item);
+                let shift = self.shift(id, item, p);
+                Placed {
+                    id,
+                    x: x + shift.dx,
+                    y: y + shift.dy,
+                }
+            })
+            .collect()
+    }
+
+    fn step_motion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        self.slid = self
+            .moving
+            .as_ref()
+            .map_or(1., |(_, start)| motion::progress(now.duration_since(*start)));
+        if self.slid >= 1. {
+            self.moving = None;
+        } else {
+            window.request_animation_frame();
+        }
+    }
+
+    /// Forgets an ended drag, and scrolls while the pointer of a running one is near an edge of the list.
+    fn step_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A drag ends by a drop, a release anywhere or Escape; GPUI redraws after each.
+        if !cx.has_active_drag() {
+            self.drag = None;
+        }
+        let Some(drag) = &mut self.drag else {
+            return;
+        };
+        let bounds = self.scroll.0.borrow().base_handle.bounds();
+        let speed = drag.pointer.map_or(0., |at| {
+            edge_speed(f32::from(bounds.bottom() - at.y)) - edge_speed(f32::from(at.y - bounds.top()))
+        });
+        let (scrolled, max) = (f32::from(self.scroll.scrolled()), f32::from(self.scroll.max_scroll()));
+        if speed == 0. || (speed < 0. && scrolled <= 0.) || (speed > 0. && scrolled >= max) {
+            drag.ticked = None;
+            return;
+        }
+        let now = cx.background_executor().now();
+        let elapsed = drag.ticked.map_or(0., |t| now.duration_since(t).as_secs_f32());
+        drag.ticked = Some(now);
+        self.scroll.scroll_to_y(px((scrolled + speed * elapsed).clamp(0., max)));
+        window.request_animation_frame();
+    }
+
+    /// The row and half of it under `at`, a point of the window.
+    fn pointed(&self, at: Point<Pixels>) -> (usize, bool) {
+        let top = self.scroll.0.borrow().base_handle.bounds().top();
+        pointed_row(f32::from(at.y - top) + f32::from(self.scroll.scrolled()), ITEM_H)
+    }
+
+    /// Where the drop line is, seen from the top left corner of the copy that follows `mouse`.
+    fn drop_line(&self, mouse: Point<Pixels>) -> Option<Point<Pixels>> {
+        let drag = self.drag.as_ref()?;
+        let (row, lower) = self.pointed(drag.pointer?);
+        let gap = self.vm.drop_gap(drag.entry, row, lower)?;
+        // The header comes before the rows.
+        let y = px((gap + 1) as f32 * ITEM_H - LINE_H - f32::from(self.scroll.scrolled()));
+        let bounds = self.scroll.0.borrow().base_handle.bounds();
+        // A gap that is scrolled out of the list has no line.
+        (y >= px(0.) && y < bounds.size.height).then(|| bounds.origin + point(px(SIDE), y) - (mouse - drag.grab))
+    }
+
+    fn drop_at(&mut self, entry: EntryId, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let (row, lower) = self.pointed(at);
+        let grab = self.drag.take().map_or_else(Point::default, |d| d.grab);
+        let Some(before) = self.vm.drop_target(entry, row, lower) else {
+            return cx.notify();
+        };
+        let bounds = self.scroll.0.borrow().base_handle.bounds();
+        let released = at - grab - bounds.origin - point(px(SIDE), px(0.));
+        self.change(
+            QueueCause::Drop,
+            entry,
+            Some(released),
+            |d| d.move_before(entry, before),
+            cx,
+        );
+    }
+
+    /// Keeps each section's cursor on its row. A focused row that is gone hands the focus to the next one,
+    /// else the one before, else the card.
+    fn follow_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let up = self.up_focus.is_focused(window);
+        let done = self.done_focus.is_focused(window);
+        let mut lost = false;
+        let rows = self.vm.waiting_rows();
+        let at_row = |at: usize| rows.get(at).map(|r| Cursor { key: r.id, at });
+        self.up_cursor = match self.up_cursor {
+            Some(c) => match self.vm.row_of(c.key) {
+                Some(at) => at_row(at),
+                None => {
+                    let next = self.vm.focus_after_remove(c.at).and_then(at_row);
+                    lost |= up && next.is_none();
+                    self.reveal |= up;
+                    next
+                }
+            },
+            None if up => at_row(0),
+            None => None,
+        };
+        let rows = self.vm.finished_rows();
+        let at_row = |at: usize| rows.get(at).map(|r| Cursor { key: r.key(), at });
+        self.done_cursor = match self.done_cursor {
+            Some(c) => match rows.iter().position(|r| r.key() == c.key) {
+                Some(at) => at_row(at),
+                None => {
+                    let next = nearest(c.at, rows.len()).and_then(at_row);
+                    lost |= done && next.is_none();
+                    self.reveal |= done;
+                    next
+                }
+            },
+            None if done => at_row(0),
+            None => None,
+        };
+        if lost {
+            window.focus(&self.card_focus, cx);
+        }
+        // Tabbing into a section shows its focused row.
+        self.reveal |= (up && !self.had_focus.0) || (done && !self.had_focus.1);
+        self.had_focus = (up, done);
+        // For the keyboard only: the list never jumps under the pointer.
+        if std::mem::take(&mut self.reveal) && window.last_input_was_keyboard() {
+            self.reveal_cursor(up, done);
+        }
+    }
+
+    fn reveal_cursor(&self, up: bool, done: bool) {
+        let cursor = match (up, done) {
+            (true, _) => self.up_cursor.map(|c| (RowKey::Waiting(c.key), c.at)),
+            (_, true) => self.done_cursor.map(|c| (c.key, c.at)),
+            _ => None,
+        };
+        let Some((key, at)) = cursor else {
+            return;
+        };
+        let height = f32::from(self.scroll.viewport_height());
+        let Some((_, item)) = self.vm.slots().find(|(k, _)| *k == key) else {
+            return;
+        };
+        // The first row of a section brings its header along.
+        let top = if at == 0 {
+            (item - 1) as f32 * ITEM_H
+        } else {
+            item as f32 * ITEM_H - RING
+        };
+        let bottom = item as f32 * ITEM_H + ROW_H + RING;
+        if height > 0. {
+            self.scroll
+                .scroll_to_y(px(reveal(f32::from(self.scroll.scrolled()), height, top, bottom)));
+        }
+    }
+
+    /// The keys of the two sections. `true`: handled.
+    fn key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let m = ev.keystroke.modifiers;
+        if m.control || m.shift || m.platform {
+            return false;
+        }
+        let key = ev.keystroke.key.as_str();
+        let step = match key {
+            "up" => Some(GridMove::Up),
+            "down" => Some(GridMove::Down),
+            "home" => Some(GridMove::Home),
+            "end" => Some(GridMove::End),
+            _ => None,
+        };
+        if self.up_focus.is_focused(window) {
+            let Some(cursor) = self.up_cursor else {
+                return false;
+            };
+            let entry = cursor.key;
+            match (m.alt, key, step) {
+                (true, "up" | "down", _) => {
+                    if let Some(before) = self.vm.step_target(entry, key == "up") {
+                        self.change(QueueCause::Key, entry, None, |d| d.move_before(entry, before), cx);
+                    }
+                }
+                (true, "home", _) => {
+                    // As the button, which some rows do not have.
+                    if self.vm.waiting_rows().get(cursor.at).is_some_and(|r| r.to_top) {
+                        self.change(QueueCause::Key, entry, None, |d| d.move_to_top(entry), cx);
+                    }
+                }
+                (false, "delete", _) => {
+                    self.change(QueueCause::Key, entry, None, |d| d.remove(entry), cx);
+                }
+                (false, _, Some(step)) => {
+                    let rows = self.vm.waiting_rows();
+                    let at = grid_move(cursor.at, rows.len(), 1, 0, step);
+                    self.up_cursor = rows.get(at).map(|r| Cursor { key: r.id, at });
+                }
+                _ => return false,
+            }
+        } else if self.done_focus.is_focused(window) && !m.alt {
+            let Some(cursor) = self.done_cursor else {
+                return false;
+            };
+            let rows = self.vm.finished_rows();
+            match (key, step) {
+                ("enter", _) => {
+                    if let Some(row) = rows.get(cursor.at).filter(|r| r.failed()) {
+                        self.act(Action::Retry(row.rom_id), cx);
+                    }
+                }
+                (_, Some(step)) => {
+                    let at = grid_move(cursor.at, rows.len(), 1, 0, step);
+                    self.done_cursor = rows.get(at).map(|r| Cursor { key: r.key(), at });
+                }
+                _ => return false,
+            }
+        } else {
+            return false;
+        }
+        self.reveal = true;
+        cx.notify();
+        true
+    }
+
+    fn hover(&mut self, key: RowKey, over: bool, cx: &mut Context<Self>) {
         if over {
-            self.hovered = Some(ix);
-        } else if self.hovered == Some(ix) {
+            self.hovered = Some(key);
+        } else if self.hovered == Some(key) {
             self.hovered = None;
         }
         cx.notify();
@@ -283,11 +661,18 @@ impl DownloadsView {
         let buttons: Vec<Button> = card
             .buttons
             .iter()
-            .map(|b| {
+            .enumerate()
+            .map(|(i, b)| {
                 let button = self
                     .button(card_key(b.action, card.game), b.label, Action::Card(b.action), cx)
                     .on_surface(t.raised)
                     .disabled(!b.enabled);
+                // Where the focus goes when the last row is gone.
+                let button = if i == 0 {
+                    button.focus_handle(&self.card_focus)
+                } else {
+                    button
+                };
                 match b.action {
                     CardAction::Resume => button.primary(),
                     _ => button,
@@ -344,7 +729,15 @@ impl DownloadsView {
             )
     }
 
-    fn section(&self, title: &'static str, note: Option<String>, action: Button, cx: &mut Context<Self>) -> AnyElement {
+    /// `order` is the header button's place in the tab order, between the two lists.
+    fn section(
+        &self,
+        title: &'static str,
+        note: Option<String>,
+        action: Button,
+        order: isize,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = theme(cx);
         div()
             .h(px(36.))
@@ -355,32 +748,79 @@ impl DownloadsView {
             .children(note.map(|n| div().text_size(px(t.font_size_sm)).text_color(t.text_dim).child(n)))
             .child(div().flex_1())
             // The label, not the button's padding, ends at the edge.
-            .child(div().mr(px(-12.)).text_size(px(t.font_size_sm)).child(action.ghost()))
-            .into_any_element()
+            .child(
+                div()
+                    .tab_group()
+                    .tab_index(order)
+                    .mr(px(-12.))
+                    .text_size(px(t.font_size_sm))
+                    .child(action.ghost()),
+            )
     }
 
-    fn waiting_row(&self, row: &WaitingRow, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// The box of a row in the list: hover, focus ring, slide, and a click that moves the cursor here.
+    fn row_box(&self, id: SharedString, key: RowKey, item: usize, at: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = theme(cx);
-        // The header comes before the rows.
-        let item = ix + 1;
-        let hovered = self.hovered == Some(item);
-        let entry = row.id;
-        // Named after the entry, not the place: a press must not end on whatever moved there.
-        let key = |part: &str| SharedString::from(format!("{part}-{entry:?}"));
-        let base = div()
-            .id(key("queue-row"))
-            .on_hover(cx.listener(move |this, over: &bool, _, cx| this.hover(item, *over, cx)))
+        let shift = self.shift(key, item, self.slid);
+        div()
+            .id(id)
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| this.hover(key, *over, cx)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, window, cx| {
+                    let stop = if let RowKey::Waiting(entry) = key {
+                        this.up_cursor = Some(Cursor { key: entry, at });
+                        &this.up_focus
+                    } else {
+                        this.done_cursor = Some(Cursor { key, at });
+                        &this.done_focus
+                    };
+                    window.focus(stop, cx);
+                    cx.notify();
+                }),
+            )
             .relative()
+            .left(px(shift.dx))
+            .top(px(shift.dy))
             .h(px(ROW_H))
             .flex()
             .items_center()
             .rounded(px(t.radius_sm))
-            .hover(move |s| s.bg(t.control));
-        // On the hover fill the dim color gets the normal one.
+            // Rows pass over each other while they slide.
+            .when(self.moving.is_some(), |s| s.bg(t.panel))
+            .hover(move |s| s.bg(t.control))
+    }
+
+    /// The ring of the focused row. It needs an opaque fill under it.
+    fn ringed(&self, row: Stateful<Div>, on: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme(cx);
+        row.when(on, |s| s.bg(t.panel).shadow(ring(&t, t.panel)))
+    }
+
+    /// A button inside a row: a press on it is neither a drag of the row nor a move of the cursor.
+    fn row_button(button: Button) -> Div {
+        div()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(button.skip_tab())
+    }
+
+    /// What a row of "Up next" shows. `lit`: on the hover fill, where the dim color gets the normal one.
+    fn waiting_content(
+        &self,
+        base: Stateful<Div>,
+        row: &WaitingRow,
+        cover: Option<&Rom>,
+        lit: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t = theme(cx);
+        let entry = row.id;
+        // Named after the entry, not the place: a press must not end on whatever moved there.
+        let key = |part: &str| SharedString::from(format!("{part}-{entry:?}"));
         let dim = || {
             div()
                 .text_size(px(t.font_size_sm))
-                .text_color(if hovered { t.text } else { t.text_dim })
+                .text_color(if lit { t.text } else { t.text_dim })
         };
         let grip = div()
             .flex_none()
@@ -390,10 +830,15 @@ impl DownloadsView {
             .button(key("queue-remove"), REMOVE, Action::Remove(entry), cx)
             .ghost()
             .icon_only(Icon::Close);
+        let remove = Self::row_button(remove)
+            .mr(px(2.))
+            .debug_selector(move || format!("remove-{entry:?}"));
         let top = div().flex_none().w(px(28.)).children(row.to_top.then(|| {
-            self.button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
+            let top = self
+                .button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
                 .ghost()
-                .icon_only(Icon::ToTop)
+                .icon_only(Icon::ToTop);
+            Self::row_button(top).debug_selector(move || format!("top-{entry:?}"))
         }));
         if entry == EntryId::Update {
             return base
@@ -418,10 +863,9 @@ impl DownloadsView {
                         .ml(px(15.))
                         .child(truncated(key("queue-name"), row.text.clone())),
                 )
-                .child(div().mr(px(2.)).child(remove))
-                .into_any_element();
+                .child(remove);
         }
-        let cover = self.row_cover(self.vm.waiting_cover(row), cx);
+        let cover = self.row_cover(cover, cx);
         base.child(
             div()
                 .flex_none()
@@ -442,20 +886,73 @@ impl DownloadsView {
         .child(dim().flex_1().min_w_0().truncate().child(row.platform.clone()))
         .child(dim().flex_none().mx(px(14.)).child(row.size.clone()))
         .child(top)
-        .child(
-            div()
-                .mr(px(2.))
-                .debug_selector(move || format!("remove-{entry:?}"))
-                .child(remove),
-        )
-        .into_any_element()
+        .child(remove)
     }
 
-    /// `item` is the row's place in the whole list.
-    fn finished_row(&self, row: &FinishedRow, item: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// The copy under the pointer: the row as it looks on the hover fill.
+    fn ghost_row(&self, row: &WaitingRow, cover: Option<&Rom>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme(cx);
+        let base = div()
+            .id("drag-copy")
+            .debug_selector(|| "drag-copy".into())
+            .relative()
+            .h(px(ROW_H))
+            .flex()
+            .items_center()
+            .rounded(px(t.radius_sm))
+            .bg(t.control);
+        self.waiting_content(base, row, cover, true, cx)
+    }
+
+    /// `ix` is the row's place in "Up next".
+    fn waiting_row(&self, row: &WaitingRow, ix: usize, ringed: bool, cx: &mut Context<Self>) -> AnyElement {
+        let t = theme(cx);
+        let entry = row.id;
+        let key = RowKey::Waiting(entry);
+        let dragged = self.drag.as_ref().is_some_and(|d| d.entry == entry);
+        // The header comes before the rows.
+        let base = self.row_box(format!("queue-row-{entry:?}").into(), key, ix + 1, ix, cx);
+        let view = cx.entity();
+        let (copy, cover) = (row.clone(), self.vm.waiting_cover(row).cloned());
+        let base = self
+            .ringed(base, ringed, cx)
+            .when(dragged, |s| s.bg(t.control))
+            .debug_selector(move || format!("row-{entry:?}"))
+            .on_drag(Dragged(entry), move |_, grab, _, cx| {
+                let width = view.update(cx, |this, cx| {
+                    this.drag = Some(Drag {
+                        entry,
+                        grab,
+                        pointer: None,
+                        ticked: None,
+                    });
+                    cx.notify();
+                    this.scroll.0.borrow().base_handle.bounds().size.width - px(2. * SIDE)
+                });
+                cx.new(|_| Ghost {
+                    view: view.clone(),
+                    row: copy.clone(),
+                    cover: cover.clone(),
+                    width,
+                })
+            });
+        let lit = dragged || self.hovered == Some(key);
+        self.waiting_content(base, row, self.vm.waiting_cover(row), lit, cx)
+            .into_any_element()
+    }
+
+    /// `ix` is the row's place in "Finished", `item` in the whole list.
+    fn finished_row(
+        &self,
+        row: &FinishedRow,
+        ix: usize,
+        item: usize,
+        ringed: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let t = theme(cx);
         let failed = row.failed();
-        let hovered = self.hovered == Some(item);
+        let hovered = self.hovered == Some(row.key());
         let since = row.settled.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let key = |part: &str| SharedString::from(format!("{part}-{}-{since}", row.rom_id));
         let cover = self.row_cover(self.vm.finished_cover(row), cx);
@@ -475,21 +972,13 @@ impl DownloadsView {
             dim()
         };
         let end = match &row.time {
-            Some(time) => dim().flex_none().mr_2().child(time.clone()).into_any_element(),
-            None => div()
+            Some(time) => dim().flex_none().mr_2().child(time.clone()),
+            None => Self::row_button(self.button(key("finished-retry"), TRY_AGAIN, Action::Retry(row.rom_id), cx))
                 .flex_none()
-                .mr_1()
-                .child(self.button(key("finished-retry"), TRY_AGAIN, Action::Retry(row.rom_id), cx))
-                .into_any_element(),
+                .mr_1(),
         };
-        div()
-            .id(key("finished-row"))
-            .on_hover(cx.listener(move |this, over: &bool, _, cx| this.hover(item, *over, cx)))
-            .h(px(ROW_H))
-            .flex()
-            .items_center()
-            .rounded(px(t.radius_sm))
-            .hover(move |s| s.bg(t.control))
+        let base = self.row_box(key("finished-row"), row.key(), item, ix, cx);
+        self.ringed(base, ringed, cx)
             .child(div().flex_none().ml_1().child(icon(glyph, color)))
             .child(div().flex_none().ml_2().child(cover))
             .child(
@@ -510,7 +999,7 @@ impl DownloadsView {
     }
 
     /// Item `ix` of the list: the "Up next" header and rows, then those of "Finished".
-    fn item(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn item(&self, ix: usize, ring: Option<RowKey>, cx: &mut Context<Self>) -> AnyElement {
         let waiting = self.vm.waiting_rows();
         let finished = self.vm.finished_rows();
         let upper = if waiting.is_empty() { 0 } else { waiting.len() + 1 };
@@ -518,17 +1007,28 @@ impl DownloadsView {
             match ix.checked_sub(1) {
                 None => {
                     let all = self.button("remove-all", REMOVE_ALL, Action::RemoveAll, cx);
-                    self.section(UP_NEXT, None, all, cx)
+                    let hint = self.vm.drag_hint().map(Into::into);
+                    self.section(UP_NEXT, hint, all, 1, cx).into_any_element()
                 }
-                Some(i) => self.waiting_row(&waiting[i], i, cx),
+                Some(i) => {
+                    let ringed = ring == Some(RowKey::Waiting(waiting[i].id));
+                    self.waiting_row(&waiting[i], i, ringed, cx)
+                }
             }
         } else {
             match (ix - upper).checked_sub(1) {
                 None => {
                     let clear = self.button("clear-finished", CLEAR, Action::Clear, cx);
-                    self.section(FINISHED, Some(self.vm.finished_counts()), clear, cx)
+                    let dy = self.shift(RowKey::FinishedHeader, ix, self.slid).dy;
+                    self.section(FINISHED, Some(self.vm.finished_counts()), clear, 3, cx)
+                        .relative()
+                        .top(px(dy))
+                        .into_any_element()
                 }
-                Some(i) => self.finished_row(&finished[i], ix, cx),
+                Some(i) => {
+                    let ringed = ring == Some(finished[i].key());
+                    self.finished_row(&finished[i], i, ix, ringed, cx)
+                }
             }
         };
         div().h(px(ITEM_H)).w_full().px(px(SIDE)).child(item).into_any_element()
@@ -538,6 +1038,30 @@ impl DownloadsView {
         let section = |rows: usize| if rows == 0 { 0 } else { rows + 1 };
         section(self.vm.waiting_rows().len()) + section(self.vm.finished_rows().len())
     }
+
+    /// The tab stop of a section. It stands beside the list, so it is there whichever rows are drawn.
+    fn stop(id: &'static str, label: &'static str, focus: &FocusHandle) -> Stateful<Div> {
+        div()
+            .id(id)
+            .absolute()
+            .size_0()
+            .track_focus(focus)
+            .role(Role::ListBox)
+            .aria_label(label)
+    }
+
+    /// The row which shows the focus ring: only for the keyboard. (Public for tests.)
+    pub fn ring_on(&self, window: &Window) -> Option<RowKey> {
+        if !window.last_input_was_keyboard() {
+            None
+        } else if self.up_focus.is_focused(window) {
+            self.up_cursor.map(|c| RowKey::Waiting(c.key))
+        } else if self.done_focus.is_focused(window) {
+            self.done_cursor.map(|c| c.key)
+        } else {
+            None
+        }
+    }
 }
 
 impl Render for DownloadsView {
@@ -545,6 +1069,10 @@ impl Render for DownloadsView {
         let t = theme(cx);
         let narrow = f32::from(window.viewport_size().width) < NARROW_BELOW;
         self.drawn = 0;
+        self.follow_rows(window, cx);
+        self.step_drag(window, cx);
+        self.step_motion(window, cx);
+        let ring = self.ring_on(window);
         let title = div()
             .flex_none()
             .h(px(40.))
@@ -591,20 +1119,39 @@ impl Render for DownloadsView {
             let list = uniform_list(
                 "downloads-rows",
                 self.items(),
-                cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
+                cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                     this.drawn += range.len();
-                    range.map(|ix| this.item(ix, cx)).collect::<Vec<_>>()
+                    range.map(|ix| this.item(ix, ring, cx)).collect::<Vec<_>>()
                 }),
             )
             .track_scroll(&self.scroll)
+            // Room for the ring of a focused row at the end.
+            .pb(px(RING))
             .size_full();
+            let up = (!self.vm.waiting_rows().is_empty()).then(|| Self::stop("up-next", UP_NEXT, &self.up_focus));
+            let done =
+                (!self.vm.finished_rows().is_empty()).then(|| Self::stop("finished", FINISHED, &self.done_focus));
             div()
+                .id("downloads-list")
+                .debug_selector(|| "downloads-list".into())
                 .relative()
                 .flex_1()
                 .min_h_0()
+                .overflow_hidden()
                 .mt(px(if card.is_some() { 8. } else { 4. }))
                 .mb_2()
+                .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Dragged>, _, _| {
+                    if let Some(drag) = &mut this.drag {
+                        let at = ev.event.position;
+                        drag.pointer = ev.bounds.contains(&at).then_some(at);
+                    }
+                }))
+                .on_drop(cx.listener(|this, dragged: &Dragged, window, cx| {
+                    this.drop_at(dragged.0, window.mouse_position(), cx);
+                }))
+                .children(up)
                 .child(list)
+                .children(done)
                 .child(Scrollbar::new("downloads-scrollbar", &self.scroll))
                 .into_any_element()
         };
@@ -614,6 +1161,11 @@ impl Render for DownloadsView {
             .size_full()
             .text_size(px(t.font_size))
             .text_color(t.text)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if this.key(ev, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .child(title)
             .children(card)
             .child(body)

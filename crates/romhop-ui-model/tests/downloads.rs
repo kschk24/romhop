@@ -414,8 +414,7 @@ fn only_a_drop_and_clicks_slide() {
         assert_eq!(moved(cause), Motion::Reorder);
     }
     assert_eq!(moved(Key), Motion::Instant);
-    assert_eq!(moved(Other), Motion::Instant);
-    // The action changed nothing.
+    // The action changed nothing: whatever else the queue did comes at once.
     assert_eq!(vm.motion_after(Remove, game_id(3), Some(1)), Motion::Instant);
 }
 

@@ -40,6 +40,7 @@ pub struct Button {
     status: Option<Status>,
     tooltip: Option<SharedString>,
     focus: Option<FocusHandle>,
+    skip_tab: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -57,6 +58,7 @@ impl Button {
             status: None,
             tooltip: None,
             focus: None,
+            skip_tab: false,
             on_click: None,
         }
     }
@@ -124,6 +126,12 @@ impl Button {
         self
     }
 
+    /// For the pointer only: keys reach the action another way, as in a list that is one tab stop.
+    pub fn skip_tab(mut self) -> Self {
+        self.skip_tab = true;
+        self
+    }
+
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(f));
         self
@@ -188,7 +196,7 @@ impl RenderOnce for Button {
         base.when(!bare, |s| s.bg(fill).border_color(fill))
             .when(bare, |s| s.border_color(surface.alpha(0.)))
             .cursor_pointer()
-            .tab_index(0)
+            .when(!self.skip_tab, |s| s.tab_index(0))
             .when_some(self.focus, |s, f| s.track_focus(&f))
             .hover(move |s| s.bg(hover).border_color(hover))
             .active(move |s| s.bg(hover).border_color(hover).shadow(vec![pressed]))

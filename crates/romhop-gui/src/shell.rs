@@ -179,6 +179,16 @@ impl Shell {
         cx.bind_keys([KeyBinding::new("escape", CloseDownloads, None)]);
         let this = cx.weak_entity();
         App::on_action(cx, move |_: &CloseDownloads, cx: &mut App| {
+            // During a drag Escape ends the drag only.
+            if cx.has_active_drag()
+                && let Some(window) = cx.active_window()
+            {
+                // Deferred: the window is already borrowed.
+                cx.defer(move |cx| {
+                    window.update(cx, |_, window, cx| cx.stop_active_drag(window)).ok();
+                });
+                return;
+            }
             let left = this.update(cx, |shell, cx| {
                 let leave = shell.route == Route::Downloads && shell.dialog.is_none();
                 if leave {

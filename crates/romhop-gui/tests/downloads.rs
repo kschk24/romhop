@@ -3,7 +3,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use gpui::{AppContext as _, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    AppContext as _, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point,
+    TestAppContext, VisualTestContext, point, px, size,
+};
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
 use romhop_gui::screens::downloads::{Action, DownloadsView};
@@ -11,6 +14,7 @@ use romhop_gui::shell::Shell;
 use romhop_gui::theme::Theme;
 use romhop_ui_model::fakes::{Fakes, downloads_state, queued_game, sample_roms};
 use romhop_ui_model::vm::download::FooterAction;
+use romhop_ui_model::vm::downloads::RowKey;
 use romhop_ui_model::{
     AppEvent, Current, DownloadsState, EntryId, Error, Finished, Halt, Outcome, Phase, QueueEntry, Route,
 };
@@ -25,10 +29,13 @@ fn shell<'a>(cx: &'a mut TestAppContext, fakes: &Fakes) -> (Entity<Shell>, Ui, &
     cx.update(|cx| {
         cx.set_global(Theme::moss_dark());
         cx.set_global(ui.clone());
+        romhop_gui::widgets::focus::bind_keys(cx);
     });
     let for_shell = ui.clone();
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(for_shell, rx, None, cx));
     cx.update_entity(&shell, |shell, _| shell.join_downloads());
+    // Tab and Escape during a drag act on the active window.
+    cx.update(|window, _| window.activate_window());
     settle(cx);
     (shell, ui, cx)
 }
@@ -230,4 +237,378 @@ fn a_click_across_a_change_does_not_hit_another_game(cx: &mut TestAppContext) {
     click_across_a_change(cx, &fakes, "footer-cancel", downloading(4));
     assert_eq!(calls(), [""; 0]);
     assert_eq!(route(&shell, cx), Route::Downloads);
+}
+
+/// The Downloads screen at 1280x800 with game 1 downloading and 2 to `games` waiting.
+fn open_queue<'a>(
+    cx: &'a mut TestAppContext,
+    fakes: &Fakes,
+    games: i64,
+) -> (Entity<Shell>, Entity<DownloadsView>, &'a mut VisualTestContext) {
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    fakes.downloads.set_state(running(1, games));
+    let (shell, view, cx) = open(cx, fakes);
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    settle(cx);
+    fakes.downloads.calls.lock().unwrap().clear();
+    (shell, view, cx)
+}
+
+/// Games `first` to `last`, the first of them downloading.
+fn running(first: i64, last: i64) -> DownloadsState {
+    let mut state = paused(last);
+    state.halt = Halt::None;
+    let mut waiting = state.waiting.to_vec();
+    waiting.drain(..first as usize - 1);
+    let QueueEntry::Game(game) = waiting.remove(0) else {
+        unreachable!()
+    };
+    state.current = Some(Current {
+        game: Arc::new(game),
+        done: 1,
+        total: Some(2),
+        phase: Phase::Downloading,
+    });
+    state.waiting = waiting.into();
+    state
+}
+
+fn waiting(fakes: &Fakes) -> Vec<i64> {
+    let state = fakes.services().downloads.state();
+    state
+        .waiting
+        .iter()
+        .filter_map(|e| match e.id() {
+            EntryId::Game(id) => Some(id),
+            EntryId::Update => None,
+        })
+        .collect()
+}
+
+fn calls(fakes: &Fakes) -> Vec<&'static str> {
+    fakes.downloads.calls.lock().unwrap().clone()
+}
+
+/// The center of the element with this selector.
+fn center(cx: &mut VisualTestContext, selector: &str) -> Point<Pixels> {
+    let selector: &'static str = selector.to_string().leak();
+    cx.debug_bounds(selector).expect(selector).center()
+}
+
+fn top(cx: &mut VisualTestContext, selector: &'static str) -> f32 {
+    cx.debug_bounds(selector).expect(selector).top().into()
+}
+
+/// The keyboard's row, as the ring shows it.
+fn focused(view: &Entity<DownloadsView>, cx: &mut VisualTestContext) -> Option<RowKey> {
+    cx.update(|window, cx| view.read(cx).ring_on(window))
+}
+
+fn row(id: i64) -> Option<RowKey> {
+    Some(RowKey::Waiting(EntryId::Game(id)))
+}
+
+fn tab_to(view: &Entity<DownloadsView>, cx: &mut VisualTestContext, key: Option<RowKey>) {
+    for _ in 0..30 {
+        cx.simulate_keystrokes("tab");
+        settle(cx);
+        if focused(view, cx) == key {
+            return;
+        }
+    }
+    panic!("Tab never reached {key:?}");
+}
+
+/// Take the row of `id` and move to `to`, without letting go.
+fn drag(cx: &mut VisualTestContext, id: i64, to: Point<Pixels>) {
+    let from = center(cx, &format!("row-Game({id})"));
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(from + point(px(0.), px(8.)), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+}
+
+fn release(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+}
+
+/// Just inside the upper or lower edge of a row.
+fn edge_of(cx: &mut VisualTestContext, id: i64, upper: bool) -> Point<Pixels> {
+    center(cx, &format!("row-Game({id})")) + point(px(0.), px(if upper { -12. } else { 12. }))
+}
+
+#[gpui::test]
+fn alt_up_down_and_home_move_the_focused_row(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 5);
+    tab_to(&view, cx, row(2));
+    // At the ends nothing happens.
+    cx.simulate_keystrokes("alt-up");
+    cx.simulate_keystrokes("alt-home");
+    cx.simulate_keystrokes("end");
+    cx.simulate_keystrokes("alt-down");
+    assert_eq!(calls(&fakes), [""; 0]);
+    assert_eq!(focused(&view, cx), row(5));
+
+    cx.simulate_keystrokes("alt-up");
+    settle(cx);
+    assert_eq!(waiting(&fakes), [2, 3, 5, 4]);
+    assert_eq!(focused(&view, cx), row(5));
+    cx.simulate_keystrokes("alt-down");
+    settle(cx);
+    assert_eq!(waiting(&fakes), [2, 3, 4, 5]);
+    cx.simulate_keystrokes("alt-home");
+    settle(cx);
+    assert_eq!(waiting(&fakes), [5, 2, 3, 4]);
+    assert_eq!(focused(&view, cx), row(5));
+    cx.simulate_keystrokes("down down up home end up");
+    assert_eq!(focused(&view, cx), row(3));
+}
+
+#[gpui::test]
+fn delete_removes_it_and_keeps_the_focus_in_the_list(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    tab_to(&view, cx, row(2));
+    cx.simulate_keystrokes("down delete");
+    settle(cx);
+    assert_eq!(waiting(&fakes), [2, 4]);
+    assert_eq!(focused(&view, cx), row(4));
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(focused(&view, cx), row(2));
+    // The last row: the card's first button, "Pause".
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(focused(&view, cx), None);
+    let keystroke = Keystroke::parse("enter").unwrap();
+    cx.simulate_event(KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(KeyUpEvent { keystroke });
+    settle(cx);
+    assert_eq!(calls(&fakes).last(), Some(&"pause"));
+}
+
+#[gpui::test]
+fn a_row_that_starts_downloading_hands_the_focus_on(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    tab_to(&view, cx, row(2));
+    fakes.downloads.set_state(running(2, 4));
+    settle(cx);
+    assert_eq!(focused(&view, cx), row(3));
+}
+
+#[gpui::test]
+fn each_section_is_one_tab_stop_and_enter_tries_again(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    let mut state = running(1, 3);
+    state.finished = [Finished {
+        game: Arc::new(queued_game(sample_roms().remove(2))),
+        outcome: Outcome::Failed(Arc::new(Error::NotOnServer)),
+        at: std::time::SystemTime::UNIX_EPOCH,
+    }]
+    .into();
+    let failed = RowKey::Finished(sample_roms()[2].id, std::time::SystemTime::UNIX_EPOCH);
+    fakes.downloads.set_state(state);
+    let (_shell, view, cx) = open(cx, &fakes);
+    fakes.downloads.calls.lock().unwrap().clear();
+    tab_to(&view, cx, row(2));
+    // "Clear", then the section: no button of a row in between.
+    cx.simulate_keystrokes("tab tab");
+    settle(cx);
+    assert_eq!(focused(&view, cx), Some(failed));
+    cx.simulate_keystrokes("delete alt-up");
+    assert_eq!(calls(&fakes), [""; 0]);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(calls(&fakes), ["retry"]);
+}
+
+#[gpui::test]
+fn keys_do_nothing_behind_a_dialog(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, view, cx) = open_queue(cx, &fakes, 4);
+    tab_to(&view, cx, row(2));
+    cx.update_entity(&shell, |shell, cx| {
+        shell.open_dialog(romhop_ui_model::DialogRequest::WhatsNew, cx)
+    });
+    settle(cx);
+    cx.simulate_keystrokes("delete alt-down");
+    assert_eq!(calls(&fakes), [""; 0]);
+}
+
+#[gpui::test]
+fn dragging_a_row_moves_it(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 5);
+    let above = edge_of(cx, 3, true);
+    drag(cx, 5, above);
+    // The line lies in the gap above the row of game 3, and the copy follows the pointer.
+    let row_top = top(cx, "row-Game(3)");
+    assert_eq!(top(cx, "drop-line"), row_top - 2.);
+    assert!(cx.debug_bounds("drag-copy").is_some());
+    release(cx, above);
+    settle(cx);
+    assert_eq!(waiting(&fakes), [2, 5, 3, 4]);
+    assert!(cx.debug_bounds("drop-line").is_none());
+    assert!(cx.debug_bounds("drag-copy").is_none());
+
+    // Below the last row is the end, outside the list is nowhere.
+    let below = edge_of(cx, 4, false) + point(px(0.), px(120.));
+    drag(cx, 2, below);
+    release(cx, below);
+    settle(cx);
+    assert_eq!(waiting(&fakes), [5, 3, 4, 2]);
+    fakes.downloads.calls.lock().unwrap().clear();
+    let outside = point(below.x, px(20.));
+    drag(cx, 2, outside);
+    assert!(cx.debug_bounds("drop-line").is_none());
+    release(cx, outside);
+    // A click without a move starts nothing.
+    let at = center(cx, "row-Game(3)");
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(calls(&fakes), [""; 0]);
+}
+
+#[gpui::test]
+fn a_drop_after_the_game_started_does_nothing(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 5);
+    let below = edge_of(cx, 5, false);
+    drag(cx, 2, below);
+    fakes.downloads.set_state(running(2, 5));
+    settle(cx);
+    assert!(cx.debug_bounds("drop-line").is_none());
+    release(cx, below);
+    assert_eq!(calls(&fakes), [""; 0]);
+    // Gone from the queue altogether.
+    let below = edge_of(cx, 5, false);
+    drag(cx, 3, below);
+    fakes.downloads.set_state(running(4, 5));
+    settle(cx);
+    release(cx, below);
+    assert_eq!(calls(&fakes), [""; 0]);
+}
+
+#[gpui::test]
+fn escape_ends_the_drag_without_leaving_the_screen(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let above = edge_of(cx, 2, true);
+    drag(cx, 4, above);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(route(&shell, cx), Route::Downloads);
+    assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    assert!(cx.debug_bounds("drop-line").is_none());
+    release(cx, above);
+    assert_eq!(calls(&fakes), [""; 0]);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(route(&shell, cx), Route::Library);
+}
+
+#[gpui::test]
+fn a_press_on_remove_that_moves_drags_nothing(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let at = center(cx, "remove-Game(3)");
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    let moved = at + point(px(5.), px(3.));
+    cx.simulate_mouse_move(moved, MouseButton::Left, Modifiers::default());
+    assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    release(cx, moved);
+    // Still on the button: a click.
+    assert_eq!(calls(&fakes), ["remove"]);
+
+    // Moved off the button: neither.
+    let at = center(cx, "remove-Game(4)");
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    let off = at + point(px(-60.), px(0.));
+    cx.simulate_mouse_move(off, MouseButton::Left, Modifiers::default());
+    assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    release(cx, off);
+    assert_eq!(calls(&fakes), ["remove"]);
+}
+
+/// One frame, `ms` later.
+fn after(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_click_on_remove_slides_the_rows_below_up(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let start = top(cx, "row-Game(3)");
+    let at = center(cx, "remove-Game(2)");
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(top(cx, "row-Game(3)"), start);
+    after(cx, 150);
+    let midway = top(cx, "row-Game(3)");
+    assert!(midway < start && midway > start - 40., "{midway}");
+    after(cx, 200);
+    assert_eq!(top(cx, "row-Game(3)"), start - 40.);
+}
+
+#[gpui::test]
+fn a_dropped_row_slides_from_where_it_was_released(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let above = edge_of(cx, 2, true);
+    drag(cx, 4, above);
+    let copy = top(cx, "drag-copy");
+    release(cx, above);
+    assert_eq!(top(cx, "row-Game(4)"), copy);
+}
+
+#[gpui::test]
+fn reduced_motion_moves_rows_at_once(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let start = top(cx, "row-Game(3)");
+    let at = center(cx, "remove-Game(2)");
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(top(cx, "row-Game(3)"), start - 40.);
+}
+
+#[gpui::test]
+fn an_action_without_a_change_does_not_slide_the_next_one(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    let start = top(cx, "row-Game(3)");
+    cx.update_entity(&view, |view, cx| view.act(Action::Remove(EntryId::Game(99)), cx));
+    fakes.downloads.set_state(running(2, 4));
+    after(cx, 100);
+    assert_eq!(top(cx, "row-Game(3)"), start - 40.);
+}
+
+#[gpui::test]
+fn a_drag_near_the_edge_scrolls_until_it_ends(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 60);
+    let list = cx.debug_bounds("downloads-list").unwrap();
+    let near = point(center(cx, "row-Game(2)").x, list.bottom() - px(20.));
+    drag(cx, 2, near);
+    let scrolled =
+        |view: &Entity<DownloadsView>, cx: &mut VisualTestContext| cx.read_entity(view, |view, _| view.scrolled());
+    let start = scrolled(&view, cx);
+    after(cx, 500);
+    // 300 px/s, for half a second.
+    let moved = scrolled(&view, cx) - start;
+    assert!((moved - 150.).abs() < 1., "{moved}");
+    release(cx, near);
+    let end = scrolled(&view, cx);
+    after(cx, 500);
+    after(cx, 500);
+    assert_eq!(scrolled(&view, cx), end);
 }

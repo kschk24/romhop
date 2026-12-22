@@ -46,14 +46,14 @@ pub enum QueueCause {
     Remove,
     /// Alt+Up, Alt+Down, Alt+Home or Delete. Held keys would lag behind a slide.
     Key,
-    /// The queue moved on, rows came, "Clear" or "Remove all": the list would never rest.
-    Other,
 }
 
+/// Changes without a cause here never slide (the queue moving on, new rows, "Clear", "Remove all"): the
+/// list would never rest.
 pub fn motion_for_queue(cause: QueueCause) -> Motion {
     match cause {
         QueueCause::Drop | QueueCause::MoveToTop | QueueCause::Remove => Motion::Reorder,
-        QueueCause::Key | QueueCause::Other => Motion::Instant,
+        QueueCause::Key => Motion::Instant,
     }
 }
 
