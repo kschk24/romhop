@@ -1,12 +1,12 @@
 //! Screen `update`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::update`.
-use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, prelude::*};
+use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div};
 use romhop_ui_model::events::UpdateEvent;
 use romhop_ui_model::services::UpdateInfo;
 use romhop_ui_model::vm::update::{BannerState, UpdateAction, UpdateVm, should_check_on_start};
 use romhop_ui_model::{ActivityKind, AppEvent};
 
 use crate::theme::theme;
-use crate::widgets::{button, button_disabled};
+use crate::widgets::Button;
 use crate::{Ui, run_bg};
 
 /// Top banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `SettingsSaved`.
@@ -162,38 +162,41 @@ impl Render for UpdateBanner {
                 }
                 match self.vm.action() {
                     Some(UpdateAction::Blocked) => {
-                        bar = bar.child(button_disabled("update-now", "Update", cx)).child(
-                            button("update-queue", "Queue update", true, cx)
+                        bar = bar.child(Button::new("update-now", "Update").disabled(true)).child(
+                            Button::new("update-queue", "Queue update")
+                                .primary()
                                 .on_click(cx.listener(|this, _event, _window, cx| this.on_queue_clicked(cx))),
                         );
                     }
                     Some(UpdateAction::Queued) => {}
                     _ => {
                         bar = bar.child(
-                            button("update-now", "Update", true, cx)
+                            Button::new("update-now", "Update")
+                                .primary()
                                 .on_click(cx.listener(|this, _event, _window, cx| this.on_update_clicked(cx))),
                         );
                     }
                 }
                 bar = bar.child(
-                    button("update-later", "Later", false, cx)
+                    Button::new("update-later", "Later")
                         .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
                 );
             }
             BannerState::ReadyToRestart => {
                 bar = bar
                     .child(
-                        button("update-restart", "Restart now", true, cx)
+                        Button::new("update-restart", "Restart now")
+                            .primary()
                             .on_click(cx.listener(|this, _event, _window, cx| this.on_restart_clicked(cx))),
                     )
                     .child(
-                        button("update-later", "Later", false, cx)
+                        Button::new("update-later", "Later")
                             .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
                     );
             }
             BannerState::Failed(_) => {
                 bar = bar.child(
-                    button("update-later", "Later", false, cx)
+                    Button::new("update-later", "Later")
                         .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
                 );
             }

@@ -10,7 +10,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, BusyKind, DialogRequest, Settings}
 
 use crate::theme::{Theme, theme};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{button, button_disabled};
+use crate::widgets::{Button, ButtonKind};
 use crate::{Ui, run_bg};
 
 /// Line under the buttons: last save/scan outcome.
@@ -64,7 +64,7 @@ impl SettingsView {
             }
         })
         .detach();
-        let search = cx.new(|cx| TextInput::new(cx, "Search settings", false));
+        let search = cx.new(|cx| TextInput::search(cx, "Search settings"));
         cx.subscribe(&search, |this: &mut Self, _, ev: &TextInputEvent, cx| {
             if let TextInputEvent::Changed(text) = ev {
                 this.query = text.clone();
@@ -244,7 +244,8 @@ impl SettingsView {
             "bool" => {
                 let on = row.value == "true";
                 let label = if on { "On" } else { "Off" };
-                button(SharedString::from(format!("set-{key}")), label, on, cx)
+                Button::new(SharedString::from(format!("set-{key}")), label)
+                    .kind(if on { ButtonKind::Primary } else { ButtonKind::Secondary })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let next = if this.vm.value(key) == "true" { "false" } else { "true" };
                         this.vm.set_edit(key, next);
@@ -258,16 +259,16 @@ impl SettingsView {
                 .gap(px(4.))
                 .children(row.spec.options.iter().map(|opt| {
                     let opt: &'static str = opt;
-                    button(
-                        SharedString::from(format!("set-{key}-{opt}")),
-                        opt,
-                        row.value == opt,
-                        cx,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.vm.set_edit(key, opt);
-                        cx.notify();
-                    }))
+                    Button::new(SharedString::from(format!("set-{key}-{opt}")), opt)
+                        .kind(if row.value == opt {
+                            ButtonKind::Primary
+                        } else {
+                            ButtonKind::Secondary
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.vm.set_edit(key, opt);
+                            cx.notify();
+                        }))
                 }))
                 .into_any_element(),
             _ => match self.input_for(key) {
@@ -335,28 +336,28 @@ impl Render for SettingsView {
         }
 
         let save = if self.vm.is_dirty() && !self.saving {
-            button("settings-save", "Save", true, cx).on_click(cx.listener(|this, _, _, cx| this.save(cx)))
+            Button::new("settings-save", "Save")
+                .primary()
+                .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
         } else {
-            button_disabled("settings-save", if self.saving { "Saving…" } else { "Save" }, cx)
+            Button::new("settings-save", if self.saving { "Saving…" } else { "Save" }).disabled(true)
         };
-        let cancel =
-            button("settings-cancel", "Cancel", false, cx).on_click(cx.listener(|this, _, _, cx| this.cancel(cx)));
+        let cancel = Button::new("settings-cancel", "Cancel").on_click(cx.listener(|this, _, _, cx| this.cancel(cx)));
         let scan = if self.vm.scan_enabled() {
-            button("settings-scan", self.vm.scan_label(), false, cx)
-                .on_click(cx.listener(|this, _, _, cx| this.scan(cx)))
+            Button::new("settings-scan", self.vm.scan_label()).on_click(cx.listener(|this, _, _, cx| this.scan(cx)))
         } else {
-            button_disabled("settings-scan", self.vm.scan_label(), cx)
+            Button::new("settings-scan", self.vm.scan_label()).disabled(true)
         };
         let upload = if self.vm.scan_enabled() {
-            button("settings-upload", "Upload local games to RomM", false, cx)
+            Button::new("settings-upload", "Upload local games to RomM")
                 .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Upload))))
         } else {
-            button_disabled("settings-upload-disabled", "Upload local games to RomM", cx)
+            Button::new("settings-upload-disabled", "Upload local games to RomM").disabled(true)
         };
-        let setup = button("settings-setup", "Run setup wizard", false, cx)
+        let setup = Button::new("settings-setup", "Run setup wizard")
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))));
 
-        let updates = button("settings-update-check", "Check for updates", false, cx)
+        let updates = Button::new("settings-update-check", "Check for updates")
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::UpdateCheckRequested)));
 
         let notice = self.notice.clone().map(|n| match n {

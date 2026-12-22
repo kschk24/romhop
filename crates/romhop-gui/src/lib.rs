@@ -4,7 +4,7 @@
 //! - `pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self`
 //! - `pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>)`: the shell calls it for
 //!   every drained event; ignore what you do not use, call `cx.notify()` when state changed.
-//! - `impl Render`, styled from `theme::theme(cx)`, buttons from `widgets::button`.
+//! - `impl Render`, styled from `theme::theme(cx)`, controls from `widgets` (`Button`, `Checkbox`, `TextInput`).
 //!
 //! Blocking service calls go through [`run_bg`]. Screens talk to each other only via `ui.events`.
 pub mod covers;
@@ -104,6 +104,8 @@ pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Ap
 pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_hidden: bool, cx: &mut App) {
     cx.set_quit_mode(QuitMode::Explicit);
     theme::load_fonts(cx);
+    widgets::focus::bind_keys(cx);
+    cx.set_reduce_motion(ui.platform.reduced_motion());
     let s = ui.services.settings.load();
     cx.set_global(theme::Theme::resolve(&s.theme, &s.theme_mode, cx.window_appearance()));
     cx.set_global(ui.clone());

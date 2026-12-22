@@ -20,7 +20,7 @@ use crate::screens::detail::DetailPanel;
 use crate::theme::theme;
 use crate::widgets::busy::busy_indicator;
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{button, button_disabled, checkbox};
+use crate::widgets::{Button, ButtonKind, Checkbox};
 
 /// Cover worker threads (memory budget: `covers::DEFAULT_MEM_BUDGET`, thumbnails also persist on disk).
 const COVER_THREADS: usize = 8;
@@ -51,7 +51,7 @@ pub struct GalleryView {
 
 impl GalleryView {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new(cx, "Search games", false));
+        let search = cx.new(|cx| TextInput::search(cx, "Search games"));
         let sub = cx.subscribe(&search, |this: &mut Self, _, ev: &TextInputEvent, cx| {
             let (TextInputEvent::Changed(text) | TextInputEvent::Submitted(text)) = ev;
             let filter = GalleryFilter {
@@ -306,7 +306,8 @@ impl GalleryView {
             .map(|(i, v)| {
                 let on = selected.contains(&v);
                 let label = v.clone();
-                button((prefix, i), label, on, cx)
+                Button::new((prefix, i), label)
+                    .kind(if on { ButtonKind::Primary } else { ButtonKind::Secondary })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let mut filter = this.vm.filter().clone();
                         let list = pick(&mut filter);
@@ -359,15 +360,18 @@ impl GalleryView {
         let t = theme(cx);
         let current = self.vm.filter().platform.clone();
         let mut chips: Vec<AnyElement> = Vec::new();
-        let all = button(
+        let all = Button::new(
             "platform-all",
             format!(
                 "All platforms ({})",
                 self.vm.platforms().iter().map(|(_, n)| n).sum::<usize>()
             ),
-            current.is_none(),
-            cx,
         )
+        .kind(if current.is_none() {
+            ButtonKind::Primary
+        } else {
+            ButtonKind::Secondary
+        })
         .on_click(cx.listener(|this, _, _, cx| {
             let filter = GalleryFilter {
                 platform: None,
@@ -380,7 +384,12 @@ impl GalleryView {
             let name = self.platform_names.get(&slug).cloned().unwrap_or_else(|| slug.clone());
             let active = current.as_deref() == Some(slug.as_str());
             chips.push(
-                button(("platform", i), format!("{name} ({count})"), active, cx)
+                Button::new(("platform", i), format!("{name} ({count})"))
+                    .kind(if active {
+                        ButtonKind::Primary
+                    } else {
+                        ButtonKind::Secondary
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let filter = GalleryFilter {
                             platform: Some(slug.clone()),
@@ -392,8 +401,13 @@ impl GalleryView {
             );
         }
         let downloaded_only = self.vm.filter().downloaded_only;
-        let dl = button("downloaded-only", "Downloaded only", downloaded_only, cx).on_click(cx.listener(
-            |this, _, _, cx| {
+        let dl = Button::new("downloaded-only", "Downloaded only")
+            .kind(if downloaded_only {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Secondary
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
                 let f = this.vm.filter().clone();
                 this.set_filter(
                     GalleryFilter {
@@ -402,15 +416,14 @@ impl GalleryView {
                     },
                     cx,
                 );
-            },
-        ));
-        let select_all = button("select-all", "Select all", false, cx).on_click(cx.listener(|this, _, _, cx| {
+            }));
+        let select_all = Button::new("select-all", "Select all").on_click(cx.listener(|this, _, _, cx| {
             this.vm.select_visible();
             this.emit_selection();
             this.refresh(cx);
         }));
         let clear = if self.vm.selection_count() > 0 {
-            button("clear-selection", "Clear selection", false, cx)
+            Button::new("clear-selection", "Clear selection")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.vm.clear_selection();
                     this.emit_selection();
@@ -418,12 +431,14 @@ impl GalleryView {
                 }))
                 .into_any_element()
         } else {
-            button_disabled("clear-selection", "Clear selection", cx).into_any_element()
+            Button::new("clear-selection", "Clear selection")
+                .disabled(true)
+                .into_any_element()
         };
         let sort_now = self.vm.sort();
         let next_sort = SortOrder::ALL
             [(SortOrder::ALL.iter().position(|s| *s == sort_now).unwrap_or(0) + 1) % SortOrder::ALL.len()];
-        let sort_btn = button("sort", format!("Sort: {}", sort_now.label()), false, cx)
+        let sort_btn = Button::new("sort", format!("Sort: {}", sort_now.label()))
             .on_click(cx.listener(move |this, _, _, cx| this.set_sort(next_sort, cx)));
         let f = self.vm.filter().clone();
         let value_rows: Vec<AnyElement> = [
@@ -538,12 +553,12 @@ impl GalleryView {
             );
         }
         let selected = tile.selected;
-        let check = checkbox(("check", id as u64), selected, cx).on_click(cx.listener(
-            move |this, ev: &gpui::ClickEvent, _, cx| {
+        let check = Checkbox::new(("check", id as u64), selected)
+            .aria_label(format!("Select {}", rom.name))
+            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.on_check(id, ev.modifiers().shift, cx);
-            },
-        ));
+            }));
         let name: SharedString = rom.name.clone().into();
         div()
             .id(("tile", id as u64))
@@ -602,11 +617,13 @@ impl Render for GalleryView {
                         .flex()
                         .gap_2()
                         .child(
-                            button("gallery-setup", "Run setup wizard", true, cx).on_click(cx.listener(
-                                |this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard)),
-                            )),
+                            Button::new("gallery-setup", "Run setup wizard")
+                                .primary()
+                                .on_click(cx.listener(|this, _, _, _| {
+                                    this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))
+                                })),
                         )
-                        .child(button("gallery-settings", "Open Settings", false, cx).on_click(
+                        .child(Button::new("gallery-settings", "Open Settings").on_click(
                             cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::Navigate(Route::Settings))),
                         )),
                 )
@@ -624,7 +641,7 @@ impl Render for GalleryView {
                         .child(format!("Could not load library: {err}")),
                 )
                 .child(
-                    button("gallery-retry", "Retry", false, cx).on_click(cx.listener(|this, _, _, cx| {
+                    Button::new("gallery-retry", "Retry").on_click(cx.listener(|this, _, _, cx| {
                         this.error = None;
                         this.loading = true;
                         this.reload(cx);

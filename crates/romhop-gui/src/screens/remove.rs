@@ -4,7 +4,7 @@ use romhop_ui_model::vm::remove::{ConfirmTier, RemoveVm};
 use romhop_ui_model::{ActivityKind, AppEvent, Rom};
 
 use crate::theme::theme;
-use crate::widgets::{button, button_disabled, checkbox, dialog_frame};
+use crate::widgets::{Button, Checkbox, dialog_frame};
 use crate::{Ui, run_bg};
 
 /// Title, local-only games in red, "Also delete save files and savestates" checkbox (default off), the
@@ -87,38 +87,24 @@ impl Render for RemoveDialog {
         }
 
         body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    checkbox("remove-saves", self.vm.delete_saves(), cx).on_click(cx.listener(
-                        |this: &mut Self, _: &ClickEvent, _window, cx| {
-                            let on = !this.vm.delete_saves();
-                            this.vm.set_delete_saves(on);
-                            cx.notify();
-                        },
-                    )),
-                )
-                .child("Also delete save files and savestates"),
+            Checkbox::new("remove-saves", self.vm.delete_saves())
+                .label("Also delete save files and savestates")
+                .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
+                    let on = !this.vm.delete_saves();
+                    this.vm.set_delete_saves(on);
+                    cx.notify();
+                })),
         );
 
         if self.vm.tier() == ConfirmTier::Strong {
             body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        checkbox("remove-understood", self.vm.understood(), cx).on_click(cx.listener(
-                            |this: &mut Self, _: &ClickEvent, _window, cx| {
-                                let on = !this.vm.understood();
-                                this.vm.set_understood(on);
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child("I understand this cannot be undone"),
+                Checkbox::new("remove-understood", self.vm.understood())
+                    .label("I understand this cannot be undone")
+                    .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
+                        let on = !this.vm.understood();
+                        this.vm.set_understood(on);
+                        cx.notify();
+                    })),
             );
         }
 
@@ -127,7 +113,7 @@ impl Render for RemoveDialog {
         }
 
         let footer = vec![
-            button("remove-cancel", "Cancel", false, cx)
+            Button::new("remove-cancel", "Cancel")
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, _cx| {
                     if !this.busy {
                         this.ui.events.emit(AppEvent::CloseDialog);
@@ -135,11 +121,14 @@ impl Render for RemoveDialog {
                 }))
                 .into_any_element(),
             if self.vm.can_confirm() && !self.busy {
-                button("remove-confirm", "Remove", true, cx)
+                Button::new("remove-confirm", "Remove")
+                    .primary()
                     .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| this.confirm(cx)))
                     .into_any_element()
             } else {
-                button_disabled("remove-confirm", if self.busy { "Removing…" } else { "Remove" }, cx).into_any_element()
+                Button::new("remove-confirm", if self.busy { "Removing…" } else { "Remove" })
+                    .disabled(true)
+                    .into_any_element()
             },
         ];
 

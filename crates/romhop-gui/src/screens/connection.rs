@@ -1,11 +1,14 @@
 //! RomM connection lamp in the bottom bar (TASK-072.16). Logic: `romhop_ui_model::vm::connection`.
 use gpui::{Context, IntoElement, Render, Task, Window, div, prelude::*, px};
-use romhop_ui_model::vm::connection::{POLL_INTERVAL, PollGate, activity_line, host_of, lamp_class, tooltip};
+use romhop_ui_model::vm::connection::{
+    POLL_INTERVAL, PollGate, activity_line, host_of, lamp_class, tooltip as lamp_text,
+};
 use romhop_ui_model::{ActivityKind, AppEvent, ConnectionState, Route};
 
 use crate::Ui;
 use crate::screens::sync::class_color;
 use crate::theme::theme;
+use crate::widgets::tooltip::tooltip;
 
 /// Lamp (reusing `screens::sync::lamp` + `class_color`) with host tooltip. Checks via
 /// `SettingsService::test_connection(url, "")` on the background executor at startup, on `SettingsSaved`,
@@ -122,41 +125,19 @@ impl ConnectionLamp {
     }
 }
 
-/// Plain text tooltip body.
-struct TipView(String);
-
-impl Render for TipView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = theme(cx);
-        div()
-            .px_2()
-            .py_1()
-            .text_sm()
-            .bg(t.panel)
-            .text_color(t.text)
-            .border_1()
-            .border_color(t.border)
-            .rounded(px(t.radius))
-            .child(self.0.clone())
-    }
-}
-
 impl Render for ConnectionLamp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
         let color = class_color(lamp_class(&self.state), &t);
-        let text = tooltip(&self.romm_url, &self.state);
-        let tip = text.clone();
+        let text = lamp_text(&self.romm_url, &self.state);
+        let tip = tooltip(text.clone());
         div()
             .id("connection-lamp")
             .flex()
             .items_center()
             .gap_2()
             .cursor_pointer()
-            .tooltip(move |_, cx| {
-                let tip = tip.clone();
-                cx.new(|_| TipView(tip)).into()
-            })
+            .tooltip(tip)
             .on_click(cx.listener(|this, _, _, _cx| this.ui.events.emit(AppEvent::Navigate(Route::Settings))))
             .child(div().flex_none().w(px(10.)).h(px(10.)).rounded_full().bg(color))
             .child(

@@ -6,7 +6,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, UploadEvent};
 use crate::Ui;
 use crate::run_bg;
 use crate::theme::theme;
-use crate::widgets::{button, button_disabled, checkbox, dialog_frame};
+use crate::widgets::{Button, ButtonKind, Checkbox, dialog_frame};
 
 /// Scan summary, collisions, unmatched picker (checkboxes, select all) and Upload selected with
 /// progress and log. The core upload path creates missing platforms itself, so the platform prompt
@@ -94,7 +94,7 @@ impl Render for ScanDialog {
                 div()
                     .flex()
                     .gap_1()
-                    .child(button("scan-all", "Select all", false, cx).on_click(cx.listener(
+                    .child(Button::new("scan-all", "Select all").on_click(cx.listener(
                         |this: &mut Self, _: &ClickEvent, _window, cx| {
                             this.vm.select_all();
                             cx.notify();
@@ -109,12 +109,12 @@ impl Render for ScanDialog {
                 .max_h(px(320.))
                 .overflow_y_scroll();
             for (i, game) in unmatched.iter().enumerate() {
-                let boxed = checkbox(format!("scan-check-{i}"), self.vm.is_selected(i), cx).on_click(cx.listener(
-                    move |this: &mut Self, ev: &ClickEvent, _window, cx| {
+                let boxed = Checkbox::new(format!("scan-check-{i}"), self.vm.is_selected(i))
+                    .label(game.game_name.clone())
+                    .on_click(cx.listener(move |this: &mut Self, ev: &ClickEvent, _window, cx| {
                         this.vm.click(i, ev.modifiers().shift);
                         cx.notify();
-                    },
-                ));
+                    }));
                 list = list.child(
                     div()
                         .id(format!("scan-row-{i}"))
@@ -126,7 +126,6 @@ impl Render for ScanDialog {
                             div()
                                 .flex()
                                 .flex_col()
-                                .child(game.game_name.clone())
                                 .child(div().text_xs().text_color(t.text_dim).child(self.vm.unmatched_line(i))),
                         ),
                 );
@@ -155,20 +154,28 @@ impl Render for ScanDialog {
         let mut footer = Vec::new();
         if let Some(cancel) = self.cancel.clone() {
             footer.push(
-                button("scan-stop", "Stop", false, cx)
+                Button::new("scan-stop", "Stop")
                     .on_click(cx.listener(move |_this: &mut Self, _: &ClickEvent, _window, _cx| cancel.cancel()))
                     .into_any_element(),
             );
         }
         footer.push(if any_selected && !uploading {
-            button("scan-upload", "Upload selected", true, cx)
+            Button::new("scan-upload", "Upload selected")
+                .primary()
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| this.start(cx)))
                 .into_any_element()
         } else {
-            button_disabled("scan-upload", "Upload selected", cx).into_any_element()
+            Button::new("scan-upload", "Upload selected")
+                .disabled(true)
+                .into_any_element()
         });
         footer.push(
-            button("scan-ok", "OK", !any_selected, cx)
+            Button::new("scan-ok", "OK")
+                .kind(if !any_selected {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                })
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, _cx| {
                     this.ui.events.emit(AppEvent::CloseDialog);
                 }))

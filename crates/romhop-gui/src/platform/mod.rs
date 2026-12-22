@@ -55,6 +55,10 @@ pub trait Platform: Send + Sync {
     fn open_url(&self, url: &str) -> PlatformResult<()>;
     fn open_folder(&self, path: &Path) -> PlatformResult<()>;
     fn notify(&self, n: &Notification) -> PlatformResult<()>;
+    /// Whether the desktop asks for less motion. `false` if that cannot be read.
+    fn reduced_motion(&self) -> bool {
+        false
+    }
 }
 
 /// Linux: abstract unix socket lock, tray-icon on a GTK thread, XDG autostart
@@ -91,6 +95,23 @@ impl Platform for LinuxPlatform {
     fn notify(&self, n: &Notification) -> PlatformResult<()> {
         Ok(crate::notify::send(n)?)
     }
+    /// KDE: animation speed "instant" in kdeglobals. Elsewhere: the GNOME `enable-animations` key.
+    fn reduced_motion(&self) -> bool {
+        linux::reduced_motion()
+    }
+}
+
+/// `AnimationDurationFactor=0` in the `[KDE]` group of a kdeglobals file.
+pub fn kde_animations_off(kdeglobals: &str) -> bool {
+    let mut in_kde = false;
+    for line in kdeglobals.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_kde = line == "[KDE]";
+        } else if in_kde && let Some(v) = line.strip_prefix("AnimationDurationFactor=") {
+            return v.trim().parse::<f32>() == Ok(0.);
+        }
+    }
+    false
 }
 
 /// Windows deferred (spec §11): everything Unsupported; single_instance says "primary".
@@ -148,6 +169,23 @@ impl Platform for NullPlatform {
 
 #[cfg(target_os = "linux")]
 mod linux {
+    pub(super) fn reduced_motion() -> bool {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        if desktop.split(':').any(|d| d == "KDE") {
+            let config = std::env::var_os("XDG_CONFIG_HOME")
+                .map(std::path::PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
+            return config
+                .and_then(|c| std::fs::read_to_string(c.join("kdeglobals")).ok())
+                .is_some_and(|s| super::kde_animations_off(&s));
+        }
+        std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .output()
+            .is_ok_and(|o| o.stdout.starts_with(b"false"))
+    }
+
     use std::ffi::OsStr;
     use std::io::Write;
     use std::os::linux::net::SocketAddrExt;
@@ -361,5 +399,18 @@ mod linux {
             Ok(Err(e)) => Err(PlatformError::Other(e)),
             Err(_) => Err(PlatformError::Other("tray did not start".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod motion_tests {
+    use super::kde_animations_off;
+
+    #[test]
+    fn kde_instant_animations_mean_reduced_motion() {
+        assert!(kde_animations_off("[KDE]\nAnimationDurationFactor=0\n"));
+        assert!(!kde_animations_off("[KDE]\nAnimationDurationFactor=0.5\n"));
+        assert!(!kde_animations_off("[General]\nAnimationDurationFactor=0\n"));
+        assert!(!kde_animations_off(""));
     }
 }

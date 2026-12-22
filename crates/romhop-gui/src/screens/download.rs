@@ -4,7 +4,7 @@ use romhop_ui_model::vm::download::{DownloadVm, PROGRESS_SCALE};
 use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, DialogRequest, DownloadEvent, QueueEvent, Rom};
 
 use crate::theme::theme;
-use crate::widgets::{button, button_disabled};
+use crate::widgets::Button;
 use crate::{Ui, run_bg};
 
 /// Bottom bar: Download (N) button, progress bar, status, Cancel. Handles `SelectionChanged`, `DownloadRequested`, `Download(..)`. Runs `services.downloads.download` via `run_bg` with its own `CancelToken`.
@@ -138,12 +138,14 @@ impl Render for DownloadBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
         let download = if self.vm.can_start() {
-            button("download-start", self.vm.button_label(), true, cx).on_click(cx.listener(|this, _, _, cx| {
-                let roms = this.selected.clone();
-                this.start(roms, cx);
-            }))
+            Button::new("download-start", self.vm.button_label())
+                .primary()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let roms = this.selected.clone();
+                    this.start(roms, cx);
+                }))
         } else {
-            button_disabled("download-start", self.vm.button_label(), cx)
+            Button::new("download-start", self.vm.button_label()).disabled(true)
         };
 
         let mut bar = div()
@@ -171,13 +173,11 @@ impl Render for DownloadBar {
 
         if self.vm.remove_visible() {
             bar = bar.child(
-                button("download-remove", self.vm.remove_label(), false, cx).on_click(cx.listener(
-                    |this, _, _, _cx| {
-                        let ids = this.vm.removable_ids();
-                        let roms: Vec<Rom> = this.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect();
-                        this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
-                    },
-                )),
+                Button::new("download-remove", self.vm.remove_label()).on_click(cx.listener(|this, _, _, _cx| {
+                    let ids = this.vm.removable_ids();
+                    let roms: Vec<Rom> = this.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect();
+                    this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
+                })),
             );
         }
 
@@ -198,16 +198,16 @@ impl Render for DownloadBar {
 
         if self.vm.cancel_visible() {
             let cancel = if self.vm.can_cancel() {
-                button("download-cancel", self.vm.cancel_label(), false, cx)
+                Button::new("download-cancel", self.vm.cancel_label())
                     .on_click(cx.listener(|this, _, _, cx| this.cancel_batch(cx)))
             } else {
-                button_disabled("download-cancel", self.vm.cancel_label(), cx)
+                Button::new("download-cancel", self.vm.cancel_label()).disabled(true)
             };
             bar = bar.child(cancel);
         }
         if self.vm.cancel_all_visible() {
             bar = bar.child(
-                button("download-cancel-all", "Cancel all", false, cx)
+                Button::new("download-cancel-all", "Cancel all")
                     .on_click(cx.listener(|this, _, _, cx| this.cancel_all(cx))),
             );
         }

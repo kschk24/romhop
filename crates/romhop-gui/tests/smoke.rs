@@ -24,7 +24,10 @@ fn main() {
             cx.update(|cx| {
                 assert!(cx.global::<AppState>().window.is_some(), "window opened");
                 let fonts = cx.text_system().all_font_names();
-                assert!(fonts.iter().any(|f| f == romhop_gui::theme::FONT_FAMILY), "bundled font registered");
+                assert!(
+                    fonts.iter().any(|f| f == romhop_gui::theme::FONT_FAMILY),
+                    "bundled font registered"
+                );
                 println!("smoke: window rendered with fakes");
                 cx.quit();
             });

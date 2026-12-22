@@ -1,7 +1,7 @@
 //! Screen `conflict`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::conflict`.
 use std::sync::mpsc;
 
-use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*};
+use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
 use romhop_ui_model::AppEvent;
 use romhop_ui_model::events::{ActivityKind, EventSink};
 use romhop_ui_model::vm::conflict::{
@@ -9,7 +9,7 @@ use romhop_ui_model::vm::conflict::{
 };
 
 use crate::Ui;
-use crate::widgets::{button, dialog_frame};
+use crate::widgets::{Button, dialog_frame};
 
 /// Shows both times, Keep local / Use remote; sends the choice on `request.reply` then emits `CloseDialog`.
 pub struct ConflictDialog {
@@ -53,10 +53,11 @@ impl Render for ConflictDialog {
             .child(format!("Remote: {}", self.vm.remote_label()))
             .child("Which version do you want to keep?")
             .into_any_element();
-        let keep = button("conflict-keep-local", "Keep local", false, cx)
+        let keep = Button::new("conflict-keep-local", "Keep local")
             .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::KeepLocal, cx)))
             .into_any_element();
-        let take = button("conflict-take-remote", "Take remote", true, cx)
+        let take = Button::new("conflict-take-remote", "Take remote")
+            .primary()
             .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::UseRemote, cx)))
             .into_any_element();
         dialog_frame("Save conflict", body, vec![keep, take], cx)

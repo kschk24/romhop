@@ -8,7 +8,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, CancelToken};
 use crate::Ui;
 use crate::run_bg;
 use crate::theme::theme;
-use crate::widgets::{button, button_disabled, checkbox, dialog_frame};
+use crate::widgets::{Button, ButtonKind, Checkbox, dialog_frame};
 
 /// Platform filter, checkbox list, select all, Upload/Cancel, progress from `Upload(..)`, crash-safe notice from `interrupted_session`. Close = `CloseDialog`.
 pub struct UploadDialog {
@@ -107,21 +107,31 @@ impl Render for UploadDialog {
 
         // Platform filter: "All" plus one button per platform (TASK-063: filters the whole list).
         let mut filter = div().flex().flex_wrap().gap_1().child(
-            button("upl-plat-all", "All", self.vm.platform().is_none(), cx).on_click(cx.listener(
-                |this: &mut Self, _: &ClickEvent, _window, cx| {
+            Button::new("upl-plat-all", "All")
+                .kind(if self.vm.platform().is_none() {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                })
+                .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
                     this.vm.set_platform(None);
                     cx.notify();
-                },
-            )),
+                })),
         );
         for (i, (slug, name)) in self.vm.platforms().into_iter().enumerate() {
             let active = self.vm.platform() == Some(slug.as_str());
-            filter = filter.child(button(format!("upl-plat-{i}"), name, active, cx).on_click(cx.listener(
-                move |this: &mut Self, _: &ClickEvent, _window, cx| {
-                    this.vm.set_platform(Some(slug.clone()));
-                    cx.notify();
-                },
-            )));
+            filter = filter.child(
+                Button::new(format!("upl-plat-{i}"), name)
+                    .kind(if active {
+                        ButtonKind::Primary
+                    } else {
+                        ButtonKind::Secondary
+                    })
+                    .on_click(cx.listener(move |this: &mut Self, _: &ClickEvent, _window, cx| {
+                        this.vm.set_platform(Some(slug.clone()));
+                        cx.notify();
+                    })),
+            );
         }
         body = body.child(filter);
 
@@ -129,13 +139,13 @@ impl Render for UploadDialog {
         let actions = div()
             .flex()
             .gap_1()
-            .child(button("upl-all", "Select all", false, cx).on_click(cx.listener(
+            .child(Button::new("upl-all", "Select all").on_click(cx.listener(
                 |this: &mut Self, _: &ClickEvent, _window, cx| {
                     this.vm.set_all_visible(true);
                     cx.notify();
                 },
             )))
-            .child(button("upl-none", "Select none", false, cx).on_click(cx.listener(
+            .child(Button::new("upl-none", "Select none").on_click(cx.listener(
                 |this: &mut Self, _: &ClickEvent, _window, cx| {
                     this.vm.set_all_visible(false);
                     cx.notify();
@@ -155,24 +165,20 @@ impl Render for UploadDialog {
             let c = self.vm.candidate(i);
             let suffix = if c.already_uploaded { "  (already in RomM)" } else { "" };
             let label = format!("{}  ({}){suffix}", c.game_name, c.platform_name);
-            let boxed = checkbox(format!("upl-check-{i}"), self.vm.is_checked(i), cx);
-            let boxed = if c.already_uploaded {
-                boxed.opacity(0.4)
-            } else {
-                boxed.on_click(cx.listener(move |this: &mut Self, ev: &ClickEvent, _window, cx| {
+            let boxed = Checkbox::new(format!("upl-check-{i}"), self.vm.is_checked(i))
+                .label(label)
+                .disabled(c.already_uploaded)
+                .on_click(cx.listener(move |this: &mut Self, ev: &ClickEvent, _window, cx| {
                     this.vm.click(i, ev.modifiers().shift);
                     cx.notify();
-                }))
-            };
+                }));
             list = list.child(
                 div()
                     .id(format!("upl-row-{i}"))
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_color(if c.already_uploaded { t.text_dim } else { t.text })
-                    .child(boxed)
-                    .child(label),
+                    .child(boxed),
             );
         }
         body = body.child(list);
@@ -182,7 +188,7 @@ impl Render for UploadDialog {
         let mut footer = Vec::new();
         if self.cancel.is_some() {
             footer.push(
-                button("upl-stop", "Stop", false, cx)
+                Button::new("upl-stop", "Stop")
                     .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, _cx| {
                         if let Some(c) = &this.cancel {
                             c.cancel();
@@ -192,17 +198,18 @@ impl Render for UploadDialog {
             );
         }
         let go = if self.vm.can_start() {
-            button("upl-go", "Upload", true, cx)
+            Button::new("upl-go", "Upload")
+                .primary()
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
                     this.start(cx);
                 }))
                 .into_any_element()
         } else {
-            button_disabled("upl-go", "Upload", cx).into_any_element()
+            Button::new("upl-go", "Upload").disabled(true).into_any_element()
         };
         footer.push(go);
         footer.push(
-            button("upl-close", "Close", false, cx)
+            Button::new("upl-close", "Close")
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, _cx| {
                     this.ui.events.emit(AppEvent::CloseDialog);
                 }))

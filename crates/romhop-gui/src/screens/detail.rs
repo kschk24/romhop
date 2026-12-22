@@ -12,7 +12,7 @@ use crate::Ui;
 use crate::platform::{Platform, PlatformError, PlatformResult};
 use crate::run_bg;
 use crate::theme::theme;
-use crate::widgets::button;
+use crate::widgets::{Button, ButtonKind};
 
 /// Fixed-width side panel. Handles `RomFocused` (fetches `rom_detail` via `run_bg`), `LibraryLoaded`, `Download(ItemFinished)`. Actions: Download -> `DownloadRequested`, Pull -> `PullRequested`, Open in RomM / Open folder -> `ui.platform`.
 pub struct DetailPanel {
@@ -160,9 +160,15 @@ impl DetailPanel {
             DetailAction::OpenFolder => ("detail-folder", "Open containing folder", false),
             DetailAction::Remove => ("detail-remove", "Remove from library", false),
         };
-        button(id, label, primary, cx).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.act(action, cx);
-        }))
+        Button::new(id, label)
+            .kind(if primary {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Secondary
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.act(action, cx);
+            }))
     }
 }
 
@@ -210,7 +216,7 @@ impl Render for DetailPanel {
             body = body.child(text);
             if self.vm.summary_collapsible() {
                 let label = self.vm.summary_toggle_label();
-                body = body.child(button("detail-summary-toggle", label, false, cx).on_click(cx.listener(
+                body = body.child(Button::new("detail-summary-toggle", label).on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
                         this.vm.toggle_summary();
                         cx.notify();
@@ -219,7 +225,7 @@ impl Render for DetailPanel {
             }
         }
 
-        let close = button("detail-close", "Close", false, cx).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+        let close = Button::new("detail-close", "Close").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.vm.clear();
             cx.notify();
         }));

@@ -6,7 +6,7 @@
 //! `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the window quits.
 use std::time::Duration;
 
-use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::*, px};
+use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::*};
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
@@ -30,7 +30,7 @@ use crate::screens::{
     wizard::WizardDialog,
 };
 use crate::theme::{Theme, text_root, theme};
-use crate::widgets::button;
+use crate::widgets::{Button, ButtonKind};
 
 /// The dialog currently shown. Dialogs get events too (upload progress).
 pub enum ActiveDialog {
@@ -213,10 +213,16 @@ impl Shell {
         route: Route,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        button(id, label, self.route == route, cx).on_click(cx.listener(move |this, _, _, cx| {
-            this.route = route;
-            cx.notify();
-        }))
+        Button::new(id, label)
+            .kind(if self.route == route {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Secondary
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.route = route;
+                cx.notify();
+            }))
     }
 }
 
@@ -253,7 +259,7 @@ impl Render for Shell {
             .child(self.nav("nav-activity", "Activity", Route::ActivityLog, cx))
             .child(div().flex_1())
             .child(
-                button("open-upload", "Upload…", false, cx).on_click(cx.listener(|this, _, _, cx| {
+                Button::new("open-upload", "Upload…").on_click(cx.listener(|this, _, _, cx| {
                     this.open_dialog(DialogRequest::Upload, cx);
                 })),
             );

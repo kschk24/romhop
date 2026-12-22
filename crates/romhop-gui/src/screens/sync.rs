@@ -6,7 +6,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, Route};
 
 use crate::Ui;
 use crate::theme::{Theme, theme};
-use crate::widgets::button;
+use crate::widgets::{Button, ButtonKind};
 
 /// Bottom-bar status dot + label + on/off toggle. Owns the running `SyncService::run` (background, own `CancelToken`); starts on construction when `sync_enabled`. Toggle saves `sync_enabled` via `services.settings` and emits `SettingsSaved`. Toggle text is the status; click on the last message = `Navigate(Settings)`. Handles `Sync(..)`, `SettingsSaved`.
 pub struct SyncIndicator {
@@ -156,7 +156,12 @@ impl Render for SyncIndicator {
         let enabled = self.vm.enabled();
         let color = class_color(self.vm.class(), &t);
         // The toggle text is the status ("Sync: off" / "Sync: watching" / ...); the lamp backs it with color.
-        let toggle = button("sync-toggle", self.vm.toggle_label(), enabled, cx)
+        let toggle = Button::new("sync-toggle", self.vm.toggle_label())
+            .kind(if enabled {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Secondary
+            })
             .on_click(cx.listener(move |this, _, _, cx| this.set_enabled(!enabled, cx)));
         let message = self.vm.last_message().map(|m| m.to_string());
         div()

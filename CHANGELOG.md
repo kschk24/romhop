@@ -207,6 +207,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - **Rust GUI redesign (TASK-077)**, in progress:
   - New theme tokens (control, strong border, hover, focus and scrim colors, a small radius, two more type sizes) in all three families; every text and edge pair is contrast-tested.
   - JetBrains Mono (SIL OFL 1.1) ships with the GUI and is used everywhere, with ligatures off; the license text is added to the AppImage and Windows packages.
+  - Buttons and checkboxes are reachable with Tab and work with Enter and Space; keyboard focus shows a ring. A checkbox label is part of the click target, search fields have a clear button, and busy indicators stand still when the desktop asks for reduced motion.
 
 
 ## [v0.1.4] — 2026-06-17

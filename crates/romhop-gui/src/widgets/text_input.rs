@@ -7,11 +7,15 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, Global, GlobalElementId, InteractiveElement as _,
     IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    ParentElement as _, Pixels, Point, Render, ShapedLine, Style, Styled as _, TextRun, UTF16Selection, UnderlineStyle,
-    Window, actions, div, fill, point, px, relative, size,
+    ParentElement as _, Pixels, Point, Render, Role, ShapedLine, SharedString, StatefulInteractiveElement as _, Style,
+    Styled as _, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 
 use crate::theme::Theme;
+use crate::widgets::focus::ring;
+use crate::widgets::glyph::{Icon, icon};
+use crate::widgets::tooltip::tooltip;
 
 actions!(
     text_input,
@@ -30,9 +34,7 @@ actions!(
         Paste,
         Cut,
         Copy,
-        Submit,
-        TabNext,
-        TabPrev
+        Submit
     ]
 );
 
@@ -70,9 +72,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-x", Cut, c),
         KeyBinding::new("shift-insert", Paste, c),
         KeyBinding::new("enter", Submit, c),
-        // Tab moves focus along gpui tab stops (every input is one); never typed as a character.
-        KeyBinding::new("tab", TabNext, c),
-        KeyBinding::new("shift-tab", TabPrev, c),
     ]);
 }
 
@@ -291,13 +290,18 @@ pub enum TextInputEvent {
     Submitted(String),
 }
 
-/// Create with `cx.new(|cx| TextInput::new(cx, "placeholder", false))`. Click focuses; keys,
+/// Create with `cx.new(|cx| TextInput::new(cx, "placeholder", false))` (or [`TextInput::search`]). Click focuses; keys,
 /// selection, clipboard (ctrl-a/c/x/v) and IME work once focused. Enter emits `Submitted`.
 pub struct TextInput {
     pub buffer: TextBuffer,
     pub placeholder: String,
     pub masked: bool,
     pub focus: FocusHandle,
+    /// Shown below the input with an `error` edge; says what to do.
+    error: Option<SharedString>,
+    disabled: bool,
+    /// Search field: magnifier and, once it holds text, a clear button.
+    search: bool,
     /// IME composition range (bytes in `buffer.text`), underlined while composing.
     marked_range: Option<Range<usize>>,
     last_layout: Option<ShapedLine>,
@@ -311,15 +315,41 @@ impl EventEmitter<TextInputEvent> for TextInput {}
 impl TextInput {
     pub fn new(cx: &mut Context<Self>, placeholder: &str, masked: bool) -> Self {
         bind_keys(cx);
+        crate::widgets::focus::bind_keys(cx);
         Self {
             buffer: TextBuffer::default(),
             placeholder: placeholder.to_string(),
             masked,
             focus: cx.focus_handle().tab_stop(true),
+            error: None,
+            disabled: false,
+            search: false,
             marked_range: None,
             last_layout: None,
             last_bounds: None,
             drag_anchor: None,
+        }
+    }
+
+    pub fn search(cx: &mut Context<Self>, placeholder: &str) -> Self {
+        let mut input = Self::new(cx, placeholder, false);
+        input.search = true;
+        input
+    }
+
+    pub fn set_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.error != error {
+            self.error = error;
+            cx.notify();
+        }
+    }
+
+    /// A disabled input takes no focus and no edits.
+    pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
+        if self.disabled != disabled {
+            self.disabled = disabled;
+            self.focus = self.focus.clone().tab_stop(!disabled);
+            cx.notify();
         }
     }
 
@@ -414,14 +444,6 @@ impl TextInput {
         }
         cx.write_to_clipboard(ClipboardItem::new_string(sel));
         self.edited(w, cx, |b| b.insert(""));
-    }
-
-    fn tab_next(&mut self, _: &TabNext, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus_next(cx);
-    }
-
-    fn tab_prev(&mut self, _: &TabPrev, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus_prev(cx);
     }
 
     fn submit(&mut self, _: &Submit, _: &mut Window, cx: &mut Context<Self>) {
@@ -594,43 +616,98 @@ fn active_theme(cx: &App) -> Theme {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = active_theme(cx);
-        let focused = self.focus.is_focused(window);
-        div()
-            .key_context(KEY_CONTEXT)
-            .track_focus(&self.focus)
-            .cursor(CursorStyle::IBeam)
-            .on_action(cx.listener(Self::backspace))
-            .on_action(cx.listener(Self::delete))
-            .on_action(cx.listener(Self::left))
-            .on_action(cx.listener(Self::right))
-            .on_action(cx.listener(Self::select_left))
-            .on_action(cx.listener(Self::select_right))
-            .on_action(cx.listener(Self::home))
-            .on_action(cx.listener(Self::end))
-            .on_action(cx.listener(Self::select_home))
-            .on_action(cx.listener(Self::select_end))
-            .on_action(cx.listener(Self::select_all))
-            .on_action(cx.listener(Self::paste))
-            .on_action(cx.listener(Self::copy))
-            .on_action(cx.listener(Self::cut))
-            .on_action(cx.listener(Self::submit))
-            .on_action(cx.listener(Self::tab_next))
-            .on_action(cx.listener(Self::tab_prev))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .w_full()
-            .px(px(6.))
-            .py(px(3.))
-            .rounded(px(t.radius))
-            .border_1()
-            .border_color(if focused { t.accent } else { t.border })
-            .bg(t.panel)
-            .text_color(t.text)
-            .text_size(px(t.font_size))
+        let disabled = self.disabled;
+        let focused = !disabled && self.focus.is_focused(window);
+        let (edge, width) = match (&self.error, focused) {
+            _ if disabled => (t.border, 1.),
+            (Some(_), _) => (t.error, 2.),
+            (None, true) => (t.focus, 2.),
+            (None, false) => (t.border_strong, 1.),
+        };
+        let name: SharedString = self.placeholder.clone().into();
+        let text = div()
+            .id("text")
+            .flex_1()
+            .min_w_0()
             .overflow_hidden()
-            .child(TextElement { input: cx.entity() })
+            .role(Role::TextInput)
+            .aria_label(name)
+            .child(TextElement { input: cx.entity() });
+        let text = if disabled {
+            text
+        } else {
+            text.key_context(KEY_CONTEXT)
+                .track_focus(&self.focus)
+                .cursor(CursorStyle::IBeam)
+                .on_action(cx.listener(Self::backspace))
+                .on_action(cx.listener(Self::delete))
+                .on_action(cx.listener(Self::left))
+                .on_action(cx.listener(Self::right))
+                .on_action(cx.listener(Self::select_left))
+                .on_action(cx.listener(Self::select_right))
+                .on_action(cx.listener(Self::home))
+                .on_action(cx.listener(Self::end))
+                .on_action(cx.listener(Self::select_home))
+                .on_action(cx.listener(Self::select_end))
+                .on_action(cx.listener(Self::select_all))
+                .on_action(cx.listener(Self::paste))
+                .on_action(cx.listener(Self::copy))
+                .on_action(cx.listener(Self::cut))
+                .on_action(cx.listener(Self::submit))
+                .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                .on_mouse_move(cx.listener(Self::on_mouse_move))
+        };
+        let surface = t.panel;
+        let clear = (self.search && !disabled && !self.buffer.text.is_empty()).then(|| {
+            div()
+                .id("clear-search")
+                .flex_none()
+                .w(px(24.))
+                .h(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(t.radius_sm))
+                .bg(t.bg)
+                .cursor_pointer()
+                .tab_index(0)
+                .hover(move |s| s.bg(t.control))
+                .focus_visible(move |s| s.shadow(ring(&t, surface)))
+                .role(Role::Button)
+                .aria_label("Clear search")
+                .tooltip(tooltip("Clear search"))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.edited(window, cx, |b| *b = TextBuffer::default());
+                    window.focus(&this.focus, cx);
+                }))
+                .child(icon(Icon::Close, t.text_dim))
+        });
+        let field = div()
+            .h(px(28.))
+            .flex()
+            .items_center()
+            .gap_1()
+            // The wider edge must not move the text.
+            .px(px(10. - width))
+            .rounded(px(t.radius_sm))
+            .border(px(width))
+            .border_color(edge)
+            .bg(if disabled { surface } else { t.bg })
+            .text_color(if disabled { t.text_dim } else { t.text })
+            .text_size(px(t.font_size))
+            .when(!disabled && !focused && self.error.is_none(), |s| {
+                s.hover(move |s| s.border_color(t.text_dim))
+            })
+            .children(self.search.then(|| icon(Icon::Search, t.text_dim)))
+            .child(text)
+            .children(clear);
+        div().w_full().flex().flex_col().gap_1().child(field).children(
+            self.error
+                .clone()
+                .map(|message| div().text_size(px(t.font_size_sm)).text_color(t.error).child(message)),
+        )
     }
 }
 
