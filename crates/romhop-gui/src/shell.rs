@@ -480,6 +480,7 @@ impl Render for Shell {
                 .px(px(80.))
                 .py(px(60.))
                 .bg(t.scrim)
+                .rounded(px(corner))
                 .occlude()
                 .key_context("Dialog")
                 .track_focus(&self.dialog_focus)

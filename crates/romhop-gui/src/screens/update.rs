@@ -182,6 +182,8 @@ impl Render for UpdateBanner {
             .justify_end()
             .gap_3()
             .min_w_0()
+            // Sits in the header: a press here must not move the window.
+            .occlude()
             // Room for the focus ring of the last button.
             .pr_1()
             .text_color(t.text)
