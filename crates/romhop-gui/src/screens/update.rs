@@ -1,9 +1,9 @@
 //! Screen `update`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::update`.
 use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, prelude::*};
-use romhop_ui_model::AppEvent;
 use romhop_ui_model::events::UpdateEvent;
 use romhop_ui_model::services::UpdateInfo;
 use romhop_ui_model::vm::update::{BannerState, UpdateAction, UpdateVm, should_check_on_start};
+use romhop_ui_model::{ActivityKind, AppEvent};
 
 use crate::theme::theme;
 use crate::widgets::{button, button_disabled};
@@ -32,9 +32,21 @@ impl UpdateBanner {
         match event {
             AppEvent::Update(ev) => {
                 self.vm.apply(ev);
+                if let Some(out) = self.vm.take_manual_outcome() {
+                    let kind = if out.is_error {
+                        ActivityKind::Error
+                    } else {
+                        ActivityKind::SettingsSaved
+                    };
+                    self.ui.events.activity(kind, out.message);
+                }
                 if let Some(info) = self.vm.take_install_ready() {
                     self.install(info, cx);
                 }
+            }
+            AppEvent::UpdateCheckRequested => {
+                self.vm.begin_manual_check();
+                self.check(cx);
             }
             AppEvent::Download(ev) => self.vm.apply_download(ev),
             AppEvent::Queue(ev) => {

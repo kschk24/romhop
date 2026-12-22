@@ -7,6 +7,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Added
 
+- Rust GUI: Settings has a Check for updates button; an update shows the banner (even after Later), up to date or a failed check shows a toast (TASK-072.30).
 - Sync watcher restarts automatically when the saves/states folder or a sort-by-core setting changes while sync runs, and logs it to the activity feed.
 - Rust GUI desktop notifications now fire while the window is closed to the tray (focus is read when the event arrives), and the first close-to-tray shows a one-time "Still running" hint.
 - Start on login now writes `romhop gui --tray` (same as the Python app) and `romhop gui --tray` starts hidden behind the tray icon (window shown anyway when no tray exists). Saving Settings registers or removes the autostart entry when the checkbox changed; a failure is logged to the activity feed, never blocks saving.

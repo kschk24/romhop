@@ -1,7 +1,7 @@
 //! Update banner rules (TASK-072.12), ported from Python tests/test_gui_update_flow.py.
 use romhop_ui_model::events::{DownloadEvent, QueueEvent, UpdateEvent};
 use romhop_ui_model::services::UpdateInfo;
-use romhop_ui_model::vm::update::{BannerState, UpdateAction, UpdateVm, should_check_on_start};
+use romhop_ui_model::vm::update::{BannerState, ManualOutcome, UpdateAction, UpdateVm, should_check_on_start};
 
 fn info(version: &str) -> UpdateInfo {
     UpdateInfo {
@@ -190,4 +190,38 @@ fn recheck_that_finds_nothing_installs_nothing() {
     vm.apply(&UpdateEvent::UpToDate);
     vm.apply(&UpdateEvent::Available(info("0.5.0")));
     assert!(vm.take_install_ready().is_none());
+}
+
+#[test]
+fn manual_check_reports_up_to_date_and_failure_but_startup_check_stays_silent() {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::UpToDate);
+    assert_eq!(vm.take_manual_outcome(), None, "startup check: no toast");
+
+    vm.begin_manual_check();
+    vm.apply(&UpdateEvent::UpToDate);
+    assert_eq!(
+        vm.take_manual_outcome(),
+        Some(ManualOutcome {
+            is_error: false,
+            message: "romhop is up to date".into()
+        })
+    );
+    assert_eq!(vm.take_manual_outcome(), None, "reported once");
+
+    vm.begin_manual_check();
+    vm.apply(&UpdateEvent::Failed("offline".into()));
+    let out = vm.take_manual_outcome().unwrap();
+    assert!(out.is_error && out.message.contains("offline"));
+}
+
+#[test]
+fn manual_check_shows_banner_again_after_later_and_needs_no_toast() {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    vm.dismiss();
+    vm.begin_manual_check();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    assert!(matches!(vm.state(), BannerState::Available(_)));
+    assert_eq!(vm.take_manual_outcome(), None);
 }

@@ -356,6 +356,9 @@ impl Render for SettingsView {
         let setup = button("settings-setup", "Run setup wizard", false, cx)
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))));
 
+        let updates = button("settings-update-check", "Check for updates", false, cx)
+            .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::UpdateCheckRequested)));
+
         let notice = self.notice.clone().map(|n| match n {
             Notice::Info(m) => div().text_color(t.ok).child(m),
             Notice::Warn(m) => div().text_color(t.warn).child(m),
@@ -391,6 +394,7 @@ impl Render for SettingsView {
             .child(div().flex_1())
             .child(scan)
             .child(upload)
+            .child(updates)
             .child(setup);
 
         div()

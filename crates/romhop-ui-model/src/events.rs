@@ -53,6 +53,8 @@ pub enum AppEvent {
     Connection(ConnectionState),
     /// Ask the lamp to re-check now (after settings save / wizard finish / library load failure / Retry).
     ConnectionCheckRequested,
+    /// Settings "Check for updates": run the update check now and report the outcome (banner or toast).
+    UpdateCheckRequested,
     /// A long operation started (`active`) or ended. Emitted by whoever runs it: the gallery around
     /// `list_roms` (`LoadingLibrary`), the Settings scan button and the wizard scan (`Scanning`).
     Busy {

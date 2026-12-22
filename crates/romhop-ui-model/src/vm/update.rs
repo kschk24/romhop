@@ -25,6 +25,16 @@ pub struct UpdateVm {
     recheck_pending: bool,
     install_when_found: bool,
     install_ready: Option<UpdateInfo>,
+    /// The running check was started from Settings: its outcome is reported, not just shown as a banner.
+    manual: bool,
+    manual_outcome: Option<ManualOutcome>,
+}
+
+/// Toast text for a check the user started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManualOutcome {
+    pub is_error: bool,
+    pub message: String,
 }
 
 /// What the banner offers for an available update.
@@ -50,6 +60,8 @@ impl Default for UpdateVm {
             recheck_pending: false,
             install_when_found: false,
             install_ready: None,
+            manual: false,
+            manual_outcome: None,
         }
     }
 }
@@ -58,7 +70,32 @@ impl UpdateVm {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Settings "Check for updates": a "Later" on the current version no longer hides it, and the outcome is
+    /// reported through [`take_manual_outcome`](Self::take_manual_outcome).
+    pub fn begin_manual_check(&mut self) {
+        self.manual = true;
+        self.dismissed = None;
+    }
+    /// Toast for the finished manual check (up to date / failed); `None` while it runs or when the banner
+    /// itself shows the result (update available).
+    pub fn take_manual_outcome(&mut self) -> Option<ManualOutcome> {
+        self.manual_outcome.take()
+    }
     pub fn apply(&mut self, event: &UpdateEvent) {
+        if self.manual && !matches!(event, UpdateEvent::Checking) {
+            self.manual = false;
+            self.manual_outcome = match event {
+                UpdateEvent::UpToDate => Some(ManualOutcome {
+                    is_error: false,
+                    message: "romhop is up to date".into(),
+                }),
+                UpdateEvent::Failed(msg) => Some(ManualOutcome {
+                    is_error: true,
+                    message: format!("Update check failed: {msg}"),
+                }),
+                _ => None,
+            };
+        }
         match event {
             UpdateEvent::Checking => {}
             UpdateEvent::UpToDate => {
