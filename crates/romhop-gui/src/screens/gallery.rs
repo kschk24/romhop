@@ -1,7 +1,7 @@
 //! Screen `gallery`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::gallery`.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Global, IntoElement,
@@ -16,6 +16,7 @@ use romhop_ui_model::vm::gallery::{
     VALUES_W, classify_load_failure, count_text, cursor_index, filters_label, grid, grid_move, menu_values_label,
     platform_options, rows_for, values_label,
 };
+use romhop_ui_model::vm::motion::{self, LayoutChange, Placed, Shift, Transition};
 use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, DownloadEvent, Rom, Route};
 
 use crate::Ui;
@@ -98,6 +99,12 @@ pub struct GalleryView {
     cursor_id: Option<i64>,
     /// Scroll the cursor's row into view on the next render.
     reveal: bool,
+    /// What changed the layout since the last paint, if anything that may animate did.
+    cause: Option<LayoutChange>,
+    /// The tiles as last painted: where the next transition starts.
+    painted: Vec<Placed>,
+    /// The running transition and its start.
+    moving: Option<(Transition, Instant)>,
     /// Detail panel is showing: it takes `PANEL_W` off the right of the window.
     panel_open: bool,
     /// `(romm_url, roms_root)` the library was loaded with; a `SettingsSaved` that changes it reloads.
@@ -183,6 +190,9 @@ impl GalleryView {
             scroll: UniformListScrollHandle::new(),
             cursor_id: None,
             reveal: false,
+            cause: None,
+            painted: Vec::new(),
+            moving: None,
             panel_open: false,
             library_key: ui_settings_key(&settings_at_start),
             _subs: subs,
@@ -296,6 +306,7 @@ impl GalleryView {
             let open = detail.read(cx).is_open();
             if open != this.panel_open {
                 this.panel_open = open;
+                this.cause = Some(LayoutChange::DetailPanel);
                 cx.notify();
             }
         });
@@ -374,6 +385,7 @@ impl GalleryView {
         self.covers.cancel_pending();
         self.search.update(cx, |s, cx| s.set_text("", cx));
         self.vm.clear_filters();
+        self.cause = Some(LayoutChange::Filter);
         self.refresh(cx);
     }
 
@@ -382,10 +394,15 @@ impl GalleryView {
         if &filter == self.vm.filter() {
             return;
         }
-        if filter.platform != self.vm.filter().platform {
+        self.cause = Some(if filter.platform != self.vm.filter().platform {
             // Tiles of the old platform left the view: their queued loads are wasted work.
             self.covers.cancel_pending();
-        }
+            LayoutChange::Platform
+        } else if filter.search != self.vm.filter().search {
+            LayoutChange::Search
+        } else {
+            LayoutChange::Filter
+        });
         self.vm.set_filter(filter);
         self.refresh(cx);
     }
@@ -485,6 +502,7 @@ impl GalleryView {
         self.reveal = self.cursor_id.is_some();
         if sort != self.vm.sort() {
             self.vm.set_sort(sort);
+            self.cause = Some(LayoutChange::Sort);
             self.refresh(cx);
         }
     }
@@ -952,6 +970,8 @@ impl GalleryView {
                 .scroll_to_item(self.cursor() / g.cols, ScrollStrategy::Nearest);
         }
         let ringed = (self.grid_focus.is_focused(window) && window.last_input_was_keyboard()).then(|| self.cursor());
+        let (moving, p, ghosts) = self.step_motion(g, window, cx);
+        let scrolled = f32::from(self.scroll.scrolled());
         let list = uniform_list(
             "gallery-rows",
             rows_for(self.tiles.len(), g.cols),
@@ -962,7 +982,11 @@ impl GalleryView {
                         let end = (start + g.cols).min(this.tiles.len());
                         let mut tiles = Vec::with_capacity(end.saturating_sub(start));
                         for i in start..end {
-                            tiles.push(this.tile(i, g, ringed == Some(i), cx));
+                            let id = this.tiles[i].rom.id;
+                            let shift = moving
+                                .as_ref()
+                                .map_or(Shift::NONE, |m| m.shift(id, motion::slot(i, g, scrolled), p));
+                            tiles.push(this.tile(i, g, ringed == Some(i), shift, cx));
                         }
                         div()
                             .h(px(g.row_h()))
@@ -992,13 +1016,106 @@ impl GalleryView {
                     cx.stop_propagation();
                 }
             }))
+            // Under the list: a leaving tile never covers one that stays.
+            .overflow_hidden()
+            .children(ghosts)
             .child(list)
             .child(Scrollbar::new("gallery-scrollbar", &self.scroll))
             .into_any_element()
     }
 
+    /// Advances the running transition: what the tiles of this frame follow, the progress, and the
+    /// leaving tiles. Also records where this frame paints, for the next change to start from.
+    fn step_motion(
+        &mut self,
+        g: Grid,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Option<Transition>, f32, Vec<AnyElement>) {
+        let now = cx.background_executor().now();
+        if let Some(cause) = self.cause.take() {
+            let from = std::mem::take(&mut self.painted);
+            self.moving = (!cx.reduce_motion())
+                .then(|| Transition::new(motion::motion_for(cause), from))
+                .flatten()
+                .map(|t| (t, now));
+        }
+        let p = self
+            .moving
+            .as_ref()
+            .map_or(1., |(_, start)| motion::progress(now.duration_since(*start)));
+        if p >= 1. {
+            self.moving = None;
+        } else {
+            window.request_animation_frame();
+        }
+        let moving = self.moving.as_ref().map(|(t, _)| t.clone());
+
+        let scrolled = f32::from(self.scroll.scrolled());
+        // Before the first layout the list has no height yet; the window's is an upper bound.
+        let mut height = f32::from(self.scroll.viewport_height());
+        if height <= 0. {
+            height = f32::from(window.viewport_size().height);
+        }
+        let ids = motion::visible(self.tiles.len(), g, scrolled, height);
+        self.painted = ids
+            .map(|i| {
+                let id = self.tiles[i].rom.id;
+                let (x, y) = motion::slot(i, g, scrolled);
+                let s = moving.as_ref().map_or(Shift::NONE, |m| m.shift(id, (x, y), p));
+                Placed {
+                    id,
+                    x: x + s.dx,
+                    y: y + s.dy,
+                }
+            })
+            .collect();
+
+        let ghosts = match &moving {
+            Some(m) => {
+                let stays: HashSet<i64> = self.tiles.iter().map(|t| t.rom.id).collect();
+                m.leaving(&stays).map(|at| self.ghost(at, g, 1. - p, cx)).collect()
+            }
+            None => Vec::new(),
+        };
+        (moving, p, ghosts)
+    }
+
+    /// A leaving tile: cover and card only, since it takes no input.
+    fn ghost(&self, at: Placed, g: Grid, opacity: f32, cx: &App) -> AnyElement {
+        let t = theme(cx);
+        let cover = match self.covers.get(at.id) {
+            Some(CoverState::Ready(image)) => Some(
+                img(image)
+                    .w(px(g.tile_w))
+                    .h(px(g.cover_h()))
+                    .rounded_t(px(t.radius))
+                    .object_fit(ObjectFit::Cover),
+            ),
+            _ => None,
+        };
+        div()
+            .absolute()
+            .left(px(at.x))
+            .top(px(at.y))
+            .w(px(g.tile_w))
+            .h(px(g.cover_h() + LABEL_H))
+            .rounded(px(t.radius))
+            .bg(t.raised)
+            .opacity(opacity)
+            .children(cover)
+            .into_any_element()
+    }
+
     // `use<>`: the element owns its data, so tiles can be built in a loop (see spike).
-    fn tile(&mut self, idx: usize, g: Grid, ringed: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn tile(
+        &mut self,
+        idx: usize,
+        g: Grid,
+        ringed: bool,
+        shift: Shift,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let t = theme(cx);
         let tile = &self.tiles[idx];
         let rom = tile.rom.clone();
@@ -1076,6 +1193,9 @@ impl GalleryView {
             .id(("tile", id as u64))
             .group(group.clone())
             .relative()
+            .left(px(shift.dx))
+            .top(px(shift.dy))
+            .opacity(shift.opacity)
             .w(w)
             .flex_none()
             .bg(t.raised)
@@ -1130,6 +1250,13 @@ impl Render for GalleryView {
             self.filter_bar(layout, busy::label(&state), window, cx)
         });
         let platform = self.vm.filter().platform.as_deref().map(|s| self.platform_name(s));
+        let shows_grid = panel != GalleryPanel::Blank && panel.message(self.vm.filter(), platform.as_deref()).is_none();
+        if !shows_grid {
+            // Nothing painted: the next grid has nothing to start from.
+            self.painted.clear();
+            self.moving = None;
+            self.cause = None;
+        }
         let body = if let Some(message) = panel.message(self.vm.filter(), platform.as_deref()) {
             self.state_message(message, panel.shows_filters(), cx)
         } else if panel == GalleryPanel::Blank {

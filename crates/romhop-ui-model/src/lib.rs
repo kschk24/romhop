@@ -22,6 +22,7 @@ pub mod vm {
     pub mod gallery;
     pub mod layout;
     pub mod menu;
+    pub mod motion;
     pub mod notify;
     pub mod remove;
     pub mod scan;

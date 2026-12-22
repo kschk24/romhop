@@ -19,6 +19,8 @@ use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route};
 use crate::Ui;
 use crate::frame;
 use crate::platform::Tray;
+use romhop_ui_model::vm::motion::Shift;
+
 use crate::screens::{
     activity::ActivityLogView,
     conflict::{ConflictDialog, start_pull},
@@ -432,6 +434,10 @@ impl Render for Shell {
             .bottom(px(layout::CONTENT_BOTTOM))
             .flex()
             .gap(px(layout::PANEL_GAP));
+        let enter = self.detail.read(cx).enter_shift(cx);
+        if self.route == Route::Library && enter != Shift::NONE {
+            window.request_animation_frame();
+        }
         let content =
             match self.route {
                 Route::Library => content.child(main_panel(self.gallery.clone().into())).children(
@@ -441,6 +447,9 @@ impl Render for Shell {
                             .w(px(layout::PANEL_W))
                             .overflow_hidden()
                             .occlude()
+                            .relative()
+                            .left(px(enter.dx))
+                            .opacity(enter.opacity)
                             .child(self.detail.clone())
                     }),
                 ),

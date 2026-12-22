@@ -4,13 +4,16 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use std::time::Instant;
+
 use gpui::{
-    ClickEvent, Context, FocusHandle, FontWeight, IntoElement, KeyBinding, Render, Role, ScrollHandle, Window, actions,
-    div, point, prelude::*, px,
+    App, ClickEvent, Context, FocusHandle, FontWeight, IntoElement, KeyBinding, Render, Role, ScrollHandle, Window,
+    actions, div, point, prelude::*, px,
 };
 use romhop_ui_model::vm::detail::{
     CLOSE_LABEL, DetailAction, DetailVm, FAILED_TEXT, LOADING_TEXT, PANEL_W, RETRY_LABEL, SUMMARY_MAX_LINES, TextBlock,
 };
+use romhop_ui_model::vm::motion::{self, Shift};
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, Rom};
 
 use crate::Ui;
@@ -41,6 +44,8 @@ pub struct DetailPanel {
     /// Focus of the panel itself (not a tab stop): a click or "Try again" keeps Escape working.
     focus: FocusHandle,
     scroll: ScrollHandle,
+    /// When the panel last went from closed to open: the start of its slide-in.
+    opened_at: Option<Instant>,
     /// Where the focus goes on close (the grid).
     pub return_focus: Option<FocusHandle>,
 }
@@ -54,6 +59,7 @@ impl DetailPanel {
             downloaded: BTreeSet::new(),
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            opened_at: None,
             return_focus: None,
         }
     }
@@ -61,6 +67,15 @@ impl DetailPanel {
     /// A game is focused: the panel takes `PANEL_W` and draws. Otherwise it takes no space.
     pub fn is_open(&self) -> bool {
         self.vm.rom().is_some()
+    }
+
+    /// How to draw the panel frame this frame. Only opening moves: another game in an open panel,
+    /// or coming back to the Library tab, shows at once.
+    pub fn enter_shift(&self, cx: &App) -> Shift {
+        match self.opened_at {
+            Some(at) if !cx.reduce_motion() => motion::panel_enter(cx.background_executor().now().duration_since(at)),
+            _ => Shift::NONE,
+        }
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
@@ -94,6 +109,9 @@ impl DetailPanel {
     fn focus(&mut self, rom: Rom, cx: &mut Context<Self>) {
         let downloaded = self.downloaded.contains(&rom.id);
         let rom_id = rom.id;
+        if !self.is_open() {
+            self.opened_at = Some(cx.background_executor().now());
+        }
         self.vm.show(rom.clone(), downloaded);
         self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
