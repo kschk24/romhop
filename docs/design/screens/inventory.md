@@ -27,11 +27,11 @@ a mockup or a written rule.
 - Sync: off, starting, watching, pushing, error; last message (synced file, failed file, ambiguous file).
 
 ## Downloads
-- Top card: downloading (size known / unknown), connecting, finishing, pausing, cancelling, paused, paused with the update at the front, stopped by a problem (RomM not reachable, token rejected, ROMs folder unusable, disk full, other server), installing the update.
+- Top card: downloading (size known / unknown), connecting, finishing, pausing, cancelling, switching (after "Download now"), paused, paused with the update at the front, stopped by a problem (RomM not reachable, token rejected, ROMs folder unusable, disk full, other server), installing the update.
 - Top card, problem text: at most 4 lines, then an ellipsis; the full text is in a tooltip. It never reaches the buttons.
 - Header, not drawn: "more than 4.9 GB" without a time (a size is unknown), "less than a minute", "about 1 h 20 min".
 - Without a card: nothing to download but some finished, nothing at all.
-- Up next rows: default, hover, keyboard focus, first row with and without "Move to top", drop line while dragging, tooltips. Update row: games follow, last, version unknown, focus.
+- Up next rows: default, hover, keyboard focus, first row with and without "Move to top", "Download now" (play triangle left of "Move to top", tooltip; not on the update row, gone while a problem stops the queue or the update installs), drop line while dragging, tooltips. Update row: games follow, last, version unknown, focus.
 - Finished rows: failed, downloaded, already local, keyboard focus.
 - Footer: running (size known / unknown, games selected, cancelling), paused, stopped, both with games selected, finished with failures, "Show downloads" / "Hide downloads", list icon without room. "Cancel all" and "Details" go away.
 
