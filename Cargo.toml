@@ -4,7 +4,7 @@ members = ["crates/romhop-core", "crates/romhop-cli", "crates/romhop-ui-model", 
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 license = "MIT"
 
 # GPUI: gpui-pre snapshot (crates.io `gpui` 0.2.2 no longer builds). Pinned exact, spec §7.
