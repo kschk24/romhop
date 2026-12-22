@@ -1,4 +1,6 @@
-#!/bin/sh
+#!/usr/bin/env -S -u LD_LIBRARY_PATH /bin/sh
 # AppImage entry: the program installs itself (first run and upgrades).
+# env drops LD_LIBRARY_PATH before the shell loads: v0.1.4's updater passes its bundled libraries
+# on, and a system shell that loads them does not start.
 HERE="$(dirname "$(readlink -f "$0")")"
 exec "$HERE/usr/bin/romhop/romhop" --appimage-bootstrap

@@ -48,6 +48,8 @@ jobs:
         run: cargo fmt --all --check
       - name: Core-only rule
         run: scripts/check_core_rule.sh
+      - name: AppImage entry script
+        run: scripts/apprun_test.sh
       - name: Install system libs
         # keyring: libdbus. GPUI (x11/wayland, wgpu on lavapipe), Xvfb smoke.
         run: |
