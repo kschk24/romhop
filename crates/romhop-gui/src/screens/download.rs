@@ -13,7 +13,7 @@ use crate::widgets::glyph::{Icon, icon_stroked};
 use crate::widgets::progress::progress_bar;
 use crate::widgets::tooltip::truncated;
 
-/// How often the speed is asked for while a game downloads: a stalled one sends no event.
+/// How often the queue is asked for while its speed still changes: a stalled or stopped one sends no event.
 const POLL_EVERY: Duration = Duration::from_secs(1);
 
 /// Footer of the download queue. Handles `SelectionChanged`, `DownloadRequested`, `Downloads`, `GameLocal`
@@ -46,6 +46,7 @@ impl DownloadBar {
     /// The Downloads screen was opened or closed: the button's label follows.
     pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
         self.vm.set_open(open);
+        self.poll(cx);
         cx.notify();
     }
 
@@ -60,10 +61,10 @@ impl DownloadBar {
         (vm.footer(), vm.numbers(usize::MAX))
     }
 
-    /// Asks for the queue once a second while a game downloads. The one timer of the footer and, through
-    /// the event it sends, of the Downloads screen.
+    /// Asks for the queue once a second while [`DownloadVm::needs_poll`]. The one timer of the footer and,
+    /// through the event it sends, of the Downloads screen.
     fn poll(&mut self, cx: &mut Context<Self>) {
-        if self.polling || !self.vm.is_downloading() {
+        if self.polling || !self.vm.needs_poll() {
             return;
         }
         self.polling = true;
@@ -78,7 +79,7 @@ impl DownloadBar {
                         bar.ui.events.emit(AppEvent::Downloads(state.clone()));
                     }
                     bar.vm.apply(state);
-                    bar.polling = bar.vm.is_downloading();
+                    bar.polling = bar.vm.needs_poll();
                     if Self::shown(&bar.vm) != before {
                         cx.notify();
                     }

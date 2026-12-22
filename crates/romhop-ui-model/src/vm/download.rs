@@ -102,6 +102,18 @@ impl DownloadVm {
         self.state.as_ref().is_some_and(|s| s.current.is_some())
     }
 
+    /// Whether the queue is to be asked for once a second: a game downloads, or the Downloads screen is open
+    /// and shows a card or a speed history that still moves. A stopped queue sends no events.
+    pub fn needs_poll(&self) -> bool {
+        self.is_downloading()
+            || self.open
+                && self.state.as_ref().is_some_and(|s| {
+                    s.halt == Halt::InstallingUpdate
+                        || front_entry(s).is_some()
+                        || s.speed.samples.iter().any(|&sample| sample > 0)
+                })
+    }
+
     /// Games download, or the next one is about to: the footer shows the progress row.
     pub fn is_running(&self) -> bool {
         self.state.as_ref().is_some_and(|s| is_running(s))

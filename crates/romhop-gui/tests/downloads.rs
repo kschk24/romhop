@@ -717,3 +717,31 @@ fn opening_the_screen_reads_the_queue_as_it_is(cx: &mut TestAppContext) {
     cx.update_entity(&shell, |shell, cx| shell.navigate(Route::Downloads, cx));
     cx.read_entity(&view, |view, _| assert_eq!(view.vm().waiting_rows().len(), 4));
 }
+
+#[gpui::test]
+fn a_paused_queue_keeps_its_speed_current_while_the_screen_is_open(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    let mut state = downloading(1);
+    state.speed.now = 4 << 20;
+    state.speed.samples = [4 << 20].into();
+    fakes.downloads.set_state(state);
+    let (_shell, view, cx) = open(cx, &fakes);
+
+    // Pause: the last event still carries the speed.
+    let mut state = paused(2);
+    state.speed.now = 4 << 20;
+    state.speed.samples = [4 << 20].into();
+    fakes.downloads.set_state(state.clone());
+    settle(cx);
+
+    state.speed.now = 0;
+    state.speed.samples = [4 << 20, 0, 0].into();
+    fakes.downloads.set_state_quietly(state);
+    cx.executor().advance_clock(Duration::from_millis(1100));
+    cx.run_until_parked();
+    cx.read_entity(&view, |view, _| {
+        assert_eq!(view.vm().graph(false).now, "0.0 MB/s");
+        assert_eq!(view.vm().history().0.to_vec(), [4 << 20, 0, 0]);
+    });
+}
