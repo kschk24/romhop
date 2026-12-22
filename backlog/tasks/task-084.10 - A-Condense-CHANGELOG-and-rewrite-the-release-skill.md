@@ -4,6 +4,7 @@ title: 'A: Condense CHANGELOG and rewrite the release skill'
 status: To Do
 assignee: []
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-22 15:12'
 labels:
   - rust-cutover
 dependencies:
@@ -29,3 +30,9 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 - [ ] #2 The user approved the text
 - [ ] #3 The romhop-release skill covers the Cargo.toml version, beta tags, condensing the changelog, user sign-off and the new CI checks
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Unreleased section rewritten for users (categories, no task ids, no internals), compared against v0.1.4. Waiting for user approval. release skill rewrite still open.
+<!-- SECTION:NOTES:END -->
