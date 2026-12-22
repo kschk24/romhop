@@ -1017,3 +1017,46 @@ fn an_address_saved_while_connecting_fetches_nothing_from_the_new_server() {
         assert_eq!(other.set(|b| b.pings + b.lists), 0);
     }
 }
+
+#[test]
+fn a_blank_address_is_a_missing_login_and_loses_nothing() {
+    let mut env = Env::new();
+    env.put_partial(1, 10);
+    env.manager.add(roms(&[1]));
+    env.set_address("");
+    env.start();
+    let stopped = stopped_by(Problem::LoginMissing(LoginMissing::Url));
+    env.until_state("no address", &stopped);
+    env.manager.accept_server();
+    env.manager.remove_other_server();
+    assert!(env.part(1).exists());
+    assert_eq!(env.saved_ids(), [game(1)]);
+    assert!(matches!(&env.saved().entries[0], QueueEntry::Game(g) if g.server == env.server.url));
+    assert_eq!(env.connect.set(|l| l.calls), 0);
+
+    env.set_address(&env.server.url);
+    env.manager.settings_changed();
+    assert_eq!(finished(&env.until_done()), [1]);
+}
+
+#[test]
+fn a_game_queued_without_an_address_takes_the_one_it_runs_with() {
+    let mut env = Env::new();
+    env.set_address("");
+    env.manager.add(roms(&[1, 2]));
+    let path = env.queue_path();
+    let text = || std::fs::read_to_string(&path).unwrap();
+    assert!(text().contains(r#""server": """#), "{}", text());
+    env.set_address(&env.server.url);
+    // Blank is not "another address".
+    env.manager.remove_other_server();
+    assert_eq!(env.saved_ids(), [game(1), game(2)]);
+    env.server.set(|b| b.hold.insert(1));
+    env.start();
+    env.until_requested(1);
+    let state = env.manager.state();
+    assert_eq!(state.current.as_ref().unwrap().game.server, env.server.url);
+    assert!(text().contains(&env.server.url), "filled in on disk: {}", text());
+    env.server.release(1);
+    assert_eq!(env.until_done().run.downloaded, 2);
+}

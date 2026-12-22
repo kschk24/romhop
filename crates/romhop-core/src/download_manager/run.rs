@@ -4,11 +4,12 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use super::{
-    DownloadManager, Finished, Inner, ManagerEvent, Outcome, Phase, Problem, QueueEntry, QueuedGame, Running, lock,
-    same_server,
+    DownloadManager, Finished, Inner, ManagerEvent, Outcome, Phase, Problem, QueueEntry, QueuedGame, Running, blank,
+    lock, same_server,
 };
 use crate::cancel::CancelToken;
 use crate::config::{Settings, roms_root_problem};
+use crate::connect::LoginMissing;
 use crate::download::{GameOptions, GameOutcome, download_game, partial_size};
 use crate::error::{Error, Result};
 use crate::mapping_cache::MappingCache;
@@ -69,6 +70,7 @@ impl DownloadManager {
             !inner.installing && !inner.halted() && matches!(inner.entries.first(), Some(QueueEntry::Game(_)))
         };
         let server = up.then(|| (self.deps.settings)().romm_url);
+        let mut filled = false;
         let step = {
             let mut inner = lock(&self.inner);
             let unmeasured = inner
@@ -92,17 +94,29 @@ impl DownloadManager {
                     Step::Wait
                 }
                 Some(QueueEntry::Game(game)) if !inner.installing && !inner.halted() => {
-                    let game = Arc::new(game.clone());
+                    let mut game = game.clone();
                     match server {
                         // The queue changed since the look above: look again.
                         None => Step::Wait,
+                        Some(server) if blank(&server) => {
+                            inner.problem = Some(Problem::LoginMissing(LoginMissing::Url));
+                            self.post_changed(&mut inner);
+                            Step::Wait
+                        }
                         Some(server) if !same_server(&game.server, &server) => {
                             inner.problem = Some(Problem::OtherServer);
                             inner.address = server;
                             self.post_changed(&mut inner);
                             Step::Wait
                         }
-                        Some(_) => Step::Game(self.claim(&mut inner, game)),
+                        Some(server) => {
+                            if blank(&game.server) {
+                                game.server = server;
+                                inner.entries[0] = QueueEntry::Game(game.clone());
+                                filled = true;
+                            }
+                            Step::Game(self.claim(&mut inner, Arc::new(game)))
+                        }
                     }
                 }
                 _ => {
@@ -111,6 +125,9 @@ impl DownloadManager {
                 }
             }
         };
+        if filled {
+            self.save();
+        }
         self.deliver();
         step
     }
@@ -283,7 +300,7 @@ impl DownloadManager {
             for entry in &mut inner.entries {
                 let QueueEntry::Game(queued) = entry else { continue };
                 if queued.needs_lookup
-                    && queued.server == game.server
+                    && same_server(&queued.server, &game.server)
                     && let Some(rom) = listed.iter().find(|r| r.id == queued.rom.id)
                 {
                     queued.rom = rom.clone();

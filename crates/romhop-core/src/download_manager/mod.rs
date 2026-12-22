@@ -131,8 +131,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn same_server(a: &str, b: &str) -> bool {
-    a.trim_end_matches('/') == b.trim_end_matches('/')
+/// No address is set.
+fn blank(server: &str) -> bool {
+    server.trim().is_empty()
+}
+
+/// A game queued while no address was set (blank) belongs to whatever the address is now.
+fn same_server(game: &str, current: &str) -> bool {
+    blank(game) || game.trim_end_matches('/') == current.trim_end_matches('/')
 }
 
 /// The queue of the last start, without doubles.

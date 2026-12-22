@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::{
-    DownloadManager, EntryId, Inner, Outcome, Phase, Problem, QueueEntry, QueuedGame, RunCounts, lock, same_server,
+    DownloadManager, EntryId, Inner, Outcome, Phase, Problem, QueueEntry, QueuedGame, RunCounts, blank, lock,
+    same_server,
 };
 use crate::model::Rom;
 
@@ -221,6 +222,9 @@ impl DownloadManager {
     /// "Continue": the games of another address are taken to be on the current one.
     pub fn accept_server(&self) {
         let server = (self.deps.settings)().romm_url;
+        if blank(&server) {
+            return;
+        }
         self.command(|inner| {
             let mut changed = inner.problem.take_if(|p| *p == Problem::OtherServer).is_some();
             for entry in &mut inner.entries {
@@ -242,6 +246,9 @@ impl DownloadManager {
     /// "Remove all": drops the games of another address.
     pub fn remove_other_server(&self) {
         let server = (self.deps.settings)().romm_url;
+        if blank(&server) {
+            return;
+        }
         self.drop_games(|inner| {
             let fixed = inner.fixed();
             let other = |e: &QueueEntry| matches!(e, QueueEntry::Game(g) if !same_server(&g.server, &server));
