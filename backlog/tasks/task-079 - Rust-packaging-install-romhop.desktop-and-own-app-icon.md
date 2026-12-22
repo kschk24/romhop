@@ -4,9 +4,14 @@ title: 'Rust packaging: install romhop.desktop and own app icon'
 status: To Do
 assignee: []
 created_date: '2026-12-22 03:23'
+updated_date: '2026-12-22 08:02'
 labels:
   - app-icon
-dependencies: []
+  - rust-cutover
+dependencies:
+  - TASK-084.06
+references:
+  - docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 priority: medium
 ordinal: 160000
 ---
@@ -23,6 +28,12 @@ On Wayland, KWin takes a window's icon from the installed .desktop file whose na
 - [ ] #2 docs/design/icon.svg installs as hicolor scalable romhop.svg
 - [ ] #3 docs/design/16.png to 256.png install as hicolor romhop.png per size
 - [ ] #4 Uninstall removes the desktop file and icons
-- [ ] #5 Windows build embeds docs/design/icon.ico
-- [ ] #6 On KDE Wayland the taskbar and title bar show the frog icon
+- [ ] #5 On KDE Wayland the taskbar and title bar show the frog icon
+- [ ] #6 Upgrading from v0.1.4 replaces the old desktop entry and icons
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Part of TASK-084. The Windows icon moved to TASK-084.15.
+<!-- SECTION:NOTES:END -->

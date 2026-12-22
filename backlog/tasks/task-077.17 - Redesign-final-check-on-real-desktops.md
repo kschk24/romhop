@@ -4,6 +4,7 @@ title: 'Redesign: final check on real desktops'
 status: To Do
 assignee: []
 created_date: '2026-12-22 02:44'
+updated_date: '2026-12-22 08:02'
 labels:
   - rust-rewrite
   - rust-gui
@@ -39,7 +40,13 @@ Spec: docs/superpowers/specs/2026-12-22-rust-gui-redesign-design.md §14
 - [ ] #1 Every inventory line is checked in the running app against its mockup or rule; deviations are fixed or filed as tasks
 - [ ] #2 Every action can be done by keyboard only, with visible focus everywhere
 - [ ] #3 All six themes checked; at 820x600 nothing is clipped or overlaps
-- [ ] #4 Checked on KDE Wayland, X11, Hyprland and Windows
-- [ ] #5 Reduced motion checked
-- [ ] #6 CHANGELOG Unreleased describes the redesign and the behavior changes from spec §2
+- [ ] #4 Reduced motion checked
+- [ ] #5 CHANGELOG Unreleased describes the redesign and the behavior changes from spec §2
+- [ ] #6 Checked on KDE Wayland, X11 and Hyprland
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The Windows check moved to TASK-084.13, because the GUI does not build on Windows yet.
+<!-- SECTION:NOTES:END -->
