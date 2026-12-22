@@ -1,11 +1,11 @@
 ---
 id: TASK-079
 title: 'Rust packaging: install romhop.desktop and own app icon'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 03:23'
-updated_date: '2026-12-22 13:49'
+updated_date: '2026-12-22 13:56'
 labels:
   - app-icon
   - rust-cutover
@@ -29,7 +29,7 @@ On Wayland, KWin takes a window's icon from the installed .desktop file whose na
 - [x] #2 docs/design/icon.svg installs as hicolor scalable romhop.svg
 - [x] #3 docs/design/16.png to 256.png install as hicolor romhop.png per size
 - [x] #4 Uninstall removes the desktop file and icons
-- [ ] #5 On KDE Wayland the taskbar and title bar show the frog icon
+- [x] #5 On KDE Wayland the taskbar and title bar show the frog icon
 - [x] #6 Upgrading from v0.1.4 replaces the old desktop entry and icons
 <!-- AC:END -->
 
@@ -46,3 +46,9 @@ Part of TASK-084. The Windows icon moved to TASK-084.15.
 
 Added 16-128px hicolor PNGs (ICONS table in romhop-core install.rs). Upgrade: v0.1.4 wrote the same four paths, overwritten in place. Open: AC #5, manual KDE Wayland check by user.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Linux install puts romhop.desktop and hicolor icons (16-256px, SVG) in place; uninstall removes them; upgrade from v0.1.4 overwrites the same paths. User confirmed the frog on KDE Wayland after the desktop dropped the previously shown placeholder.
+<!-- SECTION:FINAL_SUMMARY:END -->
