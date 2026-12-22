@@ -4,7 +4,7 @@ title: 'Rust GUI: persistent download queue with update barrier + HTTP range res
 status: Done
 assignee: []
 created_date: '2026-12-21 14:27'
-updated_date: '2026-12-22 01:25'
+updated_date: '2026-12-22 16:30'
 labels:
   - rust-rewrite
   - rust-gui
@@ -32,8 +32,6 @@ Core-owned (romhop-core) persistent download queue. Update banner offers 'Queue 
 - [x] #4 Single-file download resumes with Range + If-Range from .part + sidecar; bundle, non-206 and stale validator restart from zero; mock-transport tests for each
 - [x] #5 Tested against live RomM Range probe result (recorded in notes); cargo test --workspace green; CHANGELOG Unreleased updated
 <!-- AC:END -->
-
-
 
 ## Implementation Notes
 

@@ -7,7 +7,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-17 15:47'
-updated_date: '2026-06-22 17:06'
+updated_date: '2026-12-22 16:30'
 labels:
   - bug
   - release-blocker

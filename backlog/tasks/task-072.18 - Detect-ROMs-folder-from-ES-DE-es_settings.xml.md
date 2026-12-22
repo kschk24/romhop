@@ -4,7 +4,7 @@ title: Detect ROMs folder from ES-DE es_settings.xml
 status: In Progress
 assignee: []
 created_date: '2026-12-21 13:00'
-updated_date: '2026-12-22 11:04'
+updated_date: '2026-12-22 16:30'
 labels:
   - rust-rewrite
   - rust-gui
