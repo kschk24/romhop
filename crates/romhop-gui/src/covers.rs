@@ -203,7 +203,16 @@ pub struct CoverLoader {
     shared: Arc<Shared>,
 }
 
+/// Cover worker threads of the app's loader.
+const THREADS: usize = 8;
+
 impl CoverLoader {
+    /// The app's one loader, shared by the screens that show covers: `DEFAULT_MEM_BUDGET`, thumbnails on disk.
+    pub fn app(library: Arc<dyn LibraryService>) -> Arc<Self> {
+        let disk = ThumbDisk::new(romhop_ui_model::thumbs_dir());
+        Arc::new(Self::with_options(library, THREADS, DEFAULT_MEM_BUDGET, Some(disk)))
+    }
+
     /// `threads` workers; `mem_budget` in bytes (see `DEFAULT_MEM_BUDGET`); `disk` = thumbnail store
     /// (at `romhop_ui_model::thumbs_dir()` in the app), `None` disables it.
     pub fn with_options(

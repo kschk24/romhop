@@ -5,7 +5,8 @@
 //! - Paused or stopped by a problem: the state, with "Resume" or "Try again", or the selection's buttons.
 //! - Otherwise: the selection's buttons, then the result of the last run or a hint. The result goes away
 //!   when the selection changes or something new is queued.
-//! - "Cancel all" empties the queue. A queued update shows in the banner, not here.
+//! - "Show downloads" opens the queue, "Hide downloads" leaves it; without room it is an icon with that
+//!   label as tooltip.
 //! - "Remove (N)" counts selected roms that are downloaded; hidden at 0.
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
@@ -21,17 +22,18 @@ use crate::{human_size, human_speed};
 const CHAR_W: f32 = 7.2;
 /// Padding and gap of a button around its label.
 const BUTTON_PAD: f32 = 32.;
+/// Width of the icon button that stands for "Show downloads", and its gap.
+const ICON_BUTTON: f32 = 36.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FooterAction {
     Download,
     Remove,
     Cancel,
-    CancelAll,
     Resume,
     TryAgain,
-    /// Opens the activity log.
-    Details,
+    /// Opens or closes the Downloads screen.
+    Downloads,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +74,8 @@ pub struct DownloadVm {
     dismissed: bool,
     /// Games download or wait.
     busy: bool,
+    /// The Downloads screen is showing.
+    open: bool,
     selected_ids: Vec<i64>,
     downloaded: BTreeSet<i64>,
 }
@@ -111,6 +115,35 @@ impl DownloadVm {
         } else {
             self.idle_footer(Some(state), selection)
         }
+    }
+
+    /// The Downloads screen was opened or closed.
+    pub fn set_open(&mut self, open: bool) {
+        self.open = open;
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Label of the button that ends the left group of the footer.
+    pub fn downloads_label(&self) -> &'static str {
+        if self.open { "Hide downloads" } else { "Show downloads" }
+    }
+
+    /// There is no room for that label in a footer `content_w` wide: the button shows the list icon.
+    pub fn downloads_icon(&self, content_w: f32, compact: bool) -> bool {
+        let footer = self.footer();
+        let chars = |s: &str| s.chars().count() as f32;
+        let text = match (&footer.progress, &footer.status) {
+            // The name and the percent are the least the progress can show; a long name is cut.
+            (Some(p), _) => (chars(&p.label).min(19.) + 5.) * CHAR_W,
+            (None, Some(s)) => chars(&s.text) * CHAR_W + if s.error { 20. } else { 0. },
+            (None, None) => 0.,
+        };
+        let buttons = footer.before.iter().chain(&footer.after);
+        let buttons: f32 = buttons.map(|b| button_w(&b.label)).sum();
+        text + buttons + button_w(self.downloads_label()) > content_w - status_w(compact) - 8.
     }
 
     /// The game a "Cancel" click means: the running one, or the front one while the queue is halted.
@@ -158,16 +191,9 @@ impl DownloadVm {
                 },
                 enabled: !matches!(phase, None | Some(Phase::Cancelling | Phase::Finishing)),
             });
-        let mut after = vec![cancel];
-        // Cancel takes one game, so this is for when there is more than that.
-        let more = match current {
-            Some(_) => !state.waiting.is_empty(),
-            None => state.waiting.len() > 1,
-        };
-        after.extend(more.then(cancel_all));
         Footer {
             progress: Some(Progress { label, fraction }),
-            after,
+            after: vec![cancel],
             ..Footer::default()
         }
     }
@@ -177,12 +203,6 @@ impl DownloadVm {
         let result = state
             .filter(|s| !self.dismissed && games_waiting(s) == 0)
             .and_then(result);
-        let after = result
-            .as_ref()
-            .filter(|r| r.error)
-            .map(|_| button(FooterAction::Details, "Details"))
-            .into_iter()
-            .collect();
         let status = result.or_else(|| {
             (queue_empty && self.selected_ids.is_empty()).then(|| Status {
                 text: "Select games to download".into(),
@@ -192,7 +212,6 @@ impl DownloadVm {
         Footer {
             before: selection,
             status,
-            after,
             ..Footer::default()
         }
     }
@@ -236,14 +255,13 @@ impl DownloadVm {
     /// Characters that fit on the line above the bar, in a footer `content_w` wide. What stands beside it
     /// is the lamp and sync button (glyph only and "Sync" when `compact`) and the footer's buttons.
     pub fn row_chars(&self, content_w: f32, compact: bool) -> usize {
-        let status = if compact { 120. } else { 282. };
-        let buttons: f32 = self
-            .footer()
-            .after
-            .iter()
-            .map(|b| b.label.chars().count() as f32 * CHAR_W + BUTTON_PAD)
-            .sum();
-        ((content_w - status - buttons - 28.) / CHAR_W).max(0.) as usize
+        let buttons: f32 = self.footer().after.iter().map(|b| button_w(&b.label)).sum();
+        let downloads = if self.downloads_icon(content_w, compact) {
+            ICON_BUTTON
+        } else {
+            button_w(self.downloads_label())
+        };
+        ((content_w - status_w(compact) - buttons - downloads - 28.) / CHAR_W).max(0.) as usize
     }
 
     /// Toast text for a queue restored from an earlier start; a paused one does not resume.
@@ -334,8 +352,13 @@ fn button(action: FooterAction, label: &str) -> FooterButton {
     }
 }
 
-fn cancel_all() -> FooterButton {
-    button(FooterAction::CancelAll, "Cancel all")
+fn button_w(label: &str) -> f32 {
+    label.chars().count() as f32 * CHAR_W + BUTTON_PAD
+}
+
+/// Room the lamp and sync button take beside the footer's left group.
+fn status_w(compact: bool) -> f32 {
+    if compact { 120. } else { 282. }
 }
 
 fn games_waiting(state: &DownloadsState) -> usize {
@@ -387,7 +410,6 @@ fn halted_footer(state: &DownloadsState, status: Status, selection: Vec<FooterBu
             _ => {}
         }
     }
-    after.extend((games_waiting(state) > 0).then(cancel_all));
     Footer {
         before: selection,
         status: Some(status),

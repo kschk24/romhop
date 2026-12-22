@@ -222,6 +222,7 @@ impl Render for UpdateBanner {
                 "update-progress",
                 message,
                 fraction,
+                4.,
                 cx,
             )));
         }

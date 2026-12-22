@@ -4,7 +4,7 @@ use std::time::Duration;
 use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px};
 use romhop_ui_model::vm::download::{DownloadVm, Footer, FooterAction, FooterButton, Progress, Status};
 use romhop_ui_model::vm::layout;
-use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Rom, Route};
+use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Rom};
 
 use crate::Ui;
 use crate::theme::theme;
@@ -43,6 +43,12 @@ impl DownloadBar {
         &self.vm
     }
 
+    /// The Downloads screen was opened or closed: the button's label follows.
+    pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.vm.set_open(open);
+        cx.notify();
+    }
+
     /// Take the queue as it is now, without waiting for its event: a second click must see the first.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.vm.apply(self.ui.services.downloads.state());
@@ -50,6 +56,12 @@ impl DownloadBar {
         cx.notify();
     }
 
+    fn shown(vm: &DownloadVm) -> (Footer, String) {
+        (vm.footer(), vm.numbers(usize::MAX))
+    }
+
+    /// Asks for the queue once a second while a game downloads. The one timer of the footer and, through
+    /// the event it sends, of the Downloads screen.
     fn poll(&mut self, cx: &mut Context<Self>) {
         if self.polling || !self.vm.is_downloading() {
             return;
@@ -59,11 +71,15 @@ impl DownloadBar {
             loop {
                 cx.background_executor().timer(POLL_EVERY).await;
                 let more = this.update(cx, |bar, cx| {
-                    let shown = |vm: &DownloadVm| (vm.footer(), vm.numbers(usize::MAX));
-                    let before = shown(&bar.vm);
-                    bar.vm.apply(bar.ui.services.downloads.state());
+                    let before = Self::shown(&bar.vm);
+                    let state = bar.ui.services.downloads.state();
+                    // The screen shows more than the footer: time left and amounts.
+                    if bar.vm.is_open() {
+                        bar.ui.events.emit(AppEvent::Downloads(state.clone()));
+                    }
+                    bar.vm.apply(state);
                     bar.polling = bar.vm.is_downloading();
-                    if shown(&bar.vm) != before {
+                    if Self::shown(&bar.vm) != before {
                         cx.notify();
                     }
                     bar.polling
@@ -91,8 +107,12 @@ impl DownloadBar {
                 }
             }
             AppEvent::Downloads(state) => {
+                let before = Self::shown(&self.vm);
                 self.vm.apply(state.clone());
                 self.poll(cx);
+                if Self::shown(&self.vm) == before {
+                    return;
+                }
             }
             AppEvent::DownloadRequested(roms) => return self.add(roms.clone(), cx),
             _ => return,
@@ -126,14 +146,9 @@ impl DownloadBar {
                 self.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
             }
             FooterAction::Cancel => cancel(),
-            // The waiting games first, so none of them starts in between.
-            FooterAction::CancelAll => {
-                downloads.remove_waiting();
-                cancel();
-            }
             FooterAction::Resume => downloads.resume(),
             FooterAction::TryAgain => downloads.retry_problem(),
-            FooterAction::Details => self.ui.events.emit(AppEvent::Navigate(Route::ActivityLog)),
+            FooterAction::Downloads => return self.ui.events.emit(AppEvent::ToggleDownloads),
         }
         self.refresh(cx);
     }
@@ -144,19 +159,35 @@ impl DownloadBar {
             FooterAction::Download => "download-start",
             FooterAction::Remove => "download-remove",
             FooterAction::Cancel => "download-cancel",
-            FooterAction::CancelAll => "download-cancel-all",
             FooterAction::Resume => "download-resume",
             FooterAction::TryAgain => "download-try-again",
-            FooterAction::Details => "download-details",
+            FooterAction::Downloads => "download-screen",
         };
         let view = Button::new(id, label)
             .disabled(!enabled)
             .on_click(cx.listener(move |this, _, _, cx| this.act(action, cx)));
         match action {
             FooterAction::Download => view.primary(),
-            FooterAction::Details => view.ghost(),
             _ => view,
         }
+    }
+
+    /// "Show downloads" / "Hide downloads", or the list icon where the label has no room.
+    fn downloads_button(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let icon = self.vm.downloads_icon(
+            layout::footer_right(width) - layout::SIDE,
+            layout::footer_compact(width),
+        );
+        let button = FooterButton {
+            action: FooterAction::Downloads,
+            label: self.vm.downloads_label().into(),
+            enabled: true,
+        };
+        let button = self.button(button, cx);
+        div()
+            .flex_none()
+            .debug_selector(move || if icon { "downloads-icon" } else { "downloads-label" }.into())
+            .child(if icon { button.icon_only(Icon::List) } else { button })
     }
 
     /// Label and numbers over the bar.
@@ -182,7 +213,7 @@ impl DownloadBar {
                     .child(truncated("download-label", progress.label.clone()))
                     .child(div().flex_none().text_color(t.text_dim).child(self.vm.numbers(chars))),
             )
-            .child(progress_bar("download-bar", progress.label, progress.fraction, cx))
+            .child(progress_bar("download-bar", progress.label, progress.fraction, 4., cx))
     }
 }
 
@@ -208,6 +239,7 @@ impl Render for DownloadBar {
         for button in before {
             row = row.child(self.button(button, cx));
         }
+        let has_progress = progress.is_some();
         if let Some(progress) = progress {
             row = row.child(self.progress(progress, width, cx));
         }
@@ -221,13 +253,13 @@ impl Render for DownloadBar {
                     .text_color(if error { t.error } else { t.text_dim }),
             );
         }
+        // Without the progress, what follows stands at the right end.
+        if !has_progress {
+            row = row.child(div().flex_1());
+        }
         for button in after {
-            // "Resume" and "Try again" stand at the right end.
-            if matches!(button.action, FooterAction::Resume | FooterAction::TryAgain) {
-                row = row.child(div().flex_1());
-            }
             row = row.child(self.button(button, cx));
         }
-        row
+        row.child(self.downloads_button(width, cx))
     }
 }

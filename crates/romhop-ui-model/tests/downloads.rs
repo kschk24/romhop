@@ -92,7 +92,10 @@ fn card_while_downloading() {
     s.remaining.current_time = Some(Duration::from_secs(180));
     let v = vm(s);
     let card = v.card().unwrap();
-    assert_eq!((card.title.as_deref(), card.platform.as_str()), (Some("Game 1"), "PlayStation 2"));
+    assert_eq!(
+        (card.title.as_deref(), card.platform.as_str()),
+        (Some("Game 1"), "PlayStation 2")
+    );
     assert_eq!(card.bar, Some(Some(13. / 21.)));
     assert_eq!(card.line.as_deref(), Some("61% \u{b7} 13.0 of 21.0 GB"));
     assert_eq!(card.time_text(false).as_deref(), Some("about 3 min left"));
@@ -101,7 +104,10 @@ fn card_while_downloading() {
     // The running game is next anyway.
     let rows = v.waiting_rows();
     assert_eq!(rows.iter().map(|r| r.to_top).collect::<Vec<_>>(), [false, true]);
-    assert_eq!((rows[0].platform.as_str(), rows[0].size.as_str()), ("PlayStation 2", "13.0 MB"));
+    assert_eq!(
+        (rows[0].platform.as_str(), rows[0].size.as_str()),
+        ("PlayStation 2", "13.0 MB")
+    );
 }
 
 #[test]
@@ -158,20 +164,34 @@ fn a_paused_update_at_the_front_has_no_cancel() {
         update_line(Some("1.3.0"), vec![entry(2)]),
         "romhop v1.3.0 installs here and restarts. Later games continue after that."
     );
-    assert_eq!(update_line(Some("1.3.0"), vec![]), "romhop v1.3.0 installs here and restarts.");
-    assert_eq!(update_line(None, vec![]), "The romhop update installs here and restarts.");
+    assert_eq!(
+        update_line(Some("1.3.0"), vec![]),
+        "romhop v1.3.0 installs here and restarts."
+    );
+    assert_eq!(
+        update_line(None, vec![]),
+        "The romhop update installs here and restarts."
+    );
 }
 
 #[test]
 fn update_row_with_and_without_games_behind() {
-    let v = vm(state(Some(Phase::Downloading), vec![update(None), entry(2)], Halt::None));
+    let v = vm(state(
+        Some(Phase::Downloading),
+        vec![update(None), entry(2)],
+        Halt::None,
+    ));
     let row = &v.waiting_rows()[0];
     assert_eq!(
         row.text,
         "The romhop update installs here and restarts. Later games continue after that."
     );
     assert!(!row.to_top);
-    let v = vm(state(Some(Phase::Downloading), vec![entry(2), update(Some("1.3.0"))], Halt::None));
+    let v = vm(state(
+        Some(Phase::Downloading),
+        vec![entry(2), update(Some("1.3.0"))],
+        Halt::None,
+    ));
     assert_eq!(v.waiting_rows()[1].text, "romhop v1.3.0 installs here and restarts.");
 }
 
@@ -185,7 +205,11 @@ fn stopped_cards() {
             "Could not reach RomM. The queue continues when it is back.",
             vec![again],
         ),
-        (Problem::TokenRejected, "RomM rejected the API token.", vec![again, settings]),
+        (
+            Problem::TokenRejected,
+            "RomM rejected the API token.",
+            vec![again, settings],
+        ),
         (
             Problem::LoginMissing(LoginMissing::Url),
             "RomM URL not set. Open Settings or run the setup wizard.",
@@ -204,10 +228,7 @@ fn stopped_cards() {
         (
             Problem::OtherServer,
             "These games were queued from another RomM address.",
-            vec![
-                (Continue, "Continue", true),
-                (RemoveOtherServer, "Remove all", true),
-            ],
+            vec![(Continue, "Continue", true), (RemoveOtherServer, "Remove all", true)],
         ),
     ] {
         let v = vm(state(None, vec![entry(1), entry(2)], Halt::Problem(problem)));
@@ -259,7 +280,10 @@ fn finished_rows_failed_first_then_newest_first() {
     let rows = v.finished_rows();
     assert_eq!(rows.iter().map(|r| r.rom_id).collect::<Vec<_>>(), [3, 1, 4, 2]);
     assert_eq!(rows[0].info, "Not found on the server any more");
-    assert_eq!((rows[2].info.as_str(), rows[3].info.as_str()), ("13.0 MB", "Already local"));
+    assert_eq!(
+        (rows[2].info.as_str(), rows[3].info.as_str()),
+        ("13.0 MB", "Already local")
+    );
     assert!(rows[0].time.is_none() && rows[2].time.as_ref().is_some_and(|t| t.len() == 5));
     assert_eq!(v.finished_counts(), "2 failed, 2 done");
     assert!(v.card().is_none() && !v.empty());

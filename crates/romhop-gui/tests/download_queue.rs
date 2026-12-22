@@ -10,7 +10,6 @@ use romhop_gui::screens::download::DownloadBar;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::Theme;
 use romhop_ui_model::fakes::{Fakes, downloads_state, queued_game, sample_roms};
-use romhop_ui_model::services::DownloadService as _;
 use romhop_ui_model::vm::download::FooterAction;
 use romhop_ui_model::{AppEvent, ConnectionState, Current, DownloadsState, EntryId, Phase, QueueEntry, Settings};
 
@@ -104,22 +103,6 @@ fn games_selected_while_one_downloads_can_be_added(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn cancel_all_empties_the_queue(cx: &mut TestAppContext) {
-    let fakes = Fakes::new();
-    fakes.downloads.hold.store(true, Ordering::SeqCst);
-    fakes.downloads.set_state(downloading());
-    fakes.downloads.add(sample_roms().into_iter().skip(1).take(2).collect());
-    let bar = bar(cx, &fakes);
-    cx.update_entity(&bar, |bar, cx| bar.act(FooterAction::CancelAll, cx));
-    let state = fakes.services().downloads.state();
-    assert!(state.current.is_none() && state.waiting.is_empty());
-    assert_eq!(
-        *fakes.downloads.calls.lock().unwrap(),
-        ["remove_waiting", "cancel_current"]
-    );
-}
-
-#[gpui::test]
 fn the_speed_is_polled_while_a_game_downloads(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     // Not run: the fake sends no event, as the manager while a download stalls.
@@ -198,4 +181,21 @@ fn an_update_row_without_an_update_lets_the_games_go_on(cx: &mut TestAppContext)
     settle(cx);
     assert!(fakes.downloads.calls.lock().unwrap().contains(&"continue_after_update"));
     assert_eq!(*fakes.downloads.ran.lock().unwrap(), [1]);
+}
+
+/// The screen has no timer of its own: the footer's poll passes on what it read.
+#[gpui::test]
+fn the_poll_feeds_the_open_downloads_screen(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    fakes.downloads.set_state(downloading());
+    let (ui, rx) = ui(cx, &fakes);
+    let bar = cx.update(|cx| cx.new(|cx| DownloadBar::new(ui, cx)));
+    let polled = |cx: &mut TestAppContext| {
+        cx.executor().advance_clock(Duration::from_millis(1100));
+        cx.run_until_parked();
+        rx.drain().iter().any(|e| matches!(e, AppEvent::Downloads(_)))
+    };
+    assert!(!polled(cx));
+    cx.update_entity(&bar, |bar, cx| bar.set_open(true, cx));
+    assert!(polled(cx));
 }

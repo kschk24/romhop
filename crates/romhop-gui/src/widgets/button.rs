@@ -36,6 +36,7 @@ pub struct Button {
     width: Option<f32>,
     surface: Option<Rgba>,
     icon: Option<Icon>,
+    icon_only: bool,
     status: Option<Status>,
     tooltip: Option<SharedString>,
     focus: Option<FocusHandle>,
@@ -52,6 +53,7 @@ impl Button {
             width: None,
             surface: None,
             icon: None,
+            icon_only: false,
             status: None,
             tooltip: None,
             focus: None,
@@ -98,6 +100,13 @@ impl Button {
         self
     }
 
+    /// A square button that shows only this icon; the label is its tooltip and accessible name.
+    pub fn icon_only(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self.icon_only = true;
+        self
+    }
+
     /// A status glyph before the label.
     pub fn status(mut self, status: Status) -> Self {
         self.status = Some(status);
@@ -135,12 +144,20 @@ impl RenderOnce for Button {
         };
         let bold = matches!(self.kind, ButtonKind::Primary | ButtonKind::Danger);
         let fg = if self.disabled { t.text_dim } else { fg };
+        // A bare icon is quieter than a label, and stands on rows that already use `control` for hover.
+        let bare = self.icon_only && self.kind == ButtonKind::Ghost;
+        let (hover, fg) = if bare {
+            (t.control_hover, t.text_dim)
+        } else {
+            (hover, fg)
+        };
+        let tip = self.tooltip.or_else(|| self.icon_only.then(|| self.label.clone()));
         let base = div()
             .id(self.id)
             .flex_none()
             .h(px(28.))
             // 12 px of padding, one of them the border.
-            .px(px(11.))
+            .map(|s| if self.icon_only { s.w(px(28.)) } else { s.px(px(11.)) })
             .flex()
             .items_center()
             .justify_center()
@@ -151,12 +168,12 @@ impl RenderOnce for Button {
             .text_color(fg)
             .when(bold, |s| s.font_weight(FontWeight::BOLD))
             .when_some(self.width, |s, w| s.w(px(w)))
-            .when_some(self.tooltip, |s, text| s.tooltip(tooltip(text)))
+            .when_some(tip, |s, text| s.tooltip(tooltip(text)))
             .role(Role::Button)
             .aria_label(self.label.clone())
             .children(self.icon.map(|i| icon(i, fg)))
             .children(self.status.map(|s| div().mr_1().child(glyph::status(s, &t))))
-            .child(self.label);
+            .children((!self.icon_only).then_some(self.label));
         if self.disabled {
             return base.border_color(t.border);
         }
@@ -167,14 +184,18 @@ impl RenderOnce for Button {
             spread_radius: px(2.),
             inset: true,
         };
-        base.bg(fill)
-            .border_color(fill)
+        // A bare icon lets its row's fill show; the focus ring needs an opaque one under it.
+        base.when(!bare, |s| s.bg(fill).border_color(fill))
+            .when(bare, |s| s.border_color(surface.alpha(0.)))
             .cursor_pointer()
             .tab_index(0)
             .when_some(self.focus, |s, f| s.track_focus(&f))
             .hover(move |s| s.bg(hover).border_color(hover))
             .active(move |s| s.bg(hover).border_color(hover).shadow(vec![pressed]))
-            .focus_visible(move |s| s.shadow(ring(&t, surface)))
+            .focus_visible(move |s| {
+                let s = if bare { s.bg(surface) } else { s };
+                s.shadow(ring(&t, surface))
+            })
             .when_some(self.on_click, |s, f| s.on_click(f))
     }
 }

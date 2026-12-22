@@ -438,7 +438,7 @@ pub(super) fn batch_status(batch: &Batch, cx: &App) -> Option<Div> {
                         .child(truncated("batch-label", p.label.clone()))
                         .child(div().flex_none().text_color(t.text_dim).child(p.amounts)),
                 )
-                .child(progress_bar("batch-bar", p.label, Some(p.fraction), cx)),
+                .child(progress_bar("batch-bar", p.label, Some(p.fraction), 4., cx)),
         );
     }
     let o = batch.outcome()?;

@@ -125,24 +125,14 @@ fn running_row() {
     let progress = vm.footer().progress.unwrap();
     assert_eq!(progress.label, "6 left \u{b7} Star Ferry");
     assert_eq!(progress.fraction, Some(0.62));
-    assert_eq!(
-        shown(&vm),
-        (vec![], None, vec![on(Cancel, "Cancel"), on(CancelAll, "Cancel all")])
-    );
+    assert_eq!(shown(&vm), (vec![], None, vec![on(Cancel, "Cancel")]));
     assert_eq!(WIDTHS.map(|w| numbers(&vm, w)), ["62% \u{b7} 4.0 MB/s", "62%"]);
 }
 
 #[test]
 fn running_row_with_games_selected_offers_them_instead_of_cancel() {
     let vm = selecting(running(Phase::Downloading));
-    assert_eq!(
-        shown(&vm),
-        (
-            vec![],
-            None,
-            vec![on(Download, "Download (3)"), on(CancelAll, "Cancel all")]
-        )
-    );
+    assert_eq!(shown(&vm), (vec![], None, vec![on(Download, "Download (3)")]));
     assert_eq!(WIDTHS.map(|w| numbers(&vm, w)), ["62% \u{b7} 4.0 MB/s", "62%"]);
 }
 
@@ -189,7 +179,7 @@ fn running_row_in_the_other_phases() {
     // Between two games, and right after a start with a restored queue.
     let between = vm(state(None, &[1, 2], Halt::None));
     assert_eq!(between.footer().progress.unwrap().label, "Starting download\u{2026}");
-    assert_eq!(shown(&between).2, [off(Cancel, "Cancel"), on(CancelAll, "Cancel all")]);
+    assert_eq!(shown(&between).2, [off(Cancel, "Cancel")]);
     assert!(between.is_running() && !between.is_downloading());
 }
 
@@ -205,11 +195,7 @@ fn paused_row() {
         assert!(!vm.is_running());
         assert_eq!(
             shown(&vm),
-            (
-                vec![],
-                line("Paused \u{b7} 6 left"),
-                vec![on(Resume, "Resume"), on(CancelAll, "Cancel all")]
-            )
+            (vec![], line("Paused \u{b7} 6 left"), vec![on(Resume, "Resume")])
         );
     }
 }
@@ -217,14 +203,7 @@ fn paused_row() {
 #[test]
 fn paused_row_with_games_selected() {
     let vm = selecting(state(None, &[1, 2, 3, 4, 5, 6], Halt::Paused));
-    assert_eq!(
-        shown(&vm),
-        (
-            selection(),
-            line("Paused \u{b7} 6 left"),
-            vec![on(CancelAll, "Cancel all")]
-        )
-    );
+    assert_eq!(shown(&vm), (selection(), line("Paused \u{b7} 6 left"), vec![]));
 }
 
 #[test]
@@ -245,41 +224,20 @@ fn stopped_rows() {
         (Problem::DiskFull, "The disk is full"),
     ] {
         let vm = vm(state(None, &[1, 2], Halt::Problem(problem)));
-        assert_eq!(
-            shown(&vm),
-            (
-                vec![],
-                alert(text),
-                vec![on(TryAgain, "Try again"), on(CancelAll, "Cancel all")]
-            )
-        );
+        assert_eq!(shown(&vm), (vec![], alert(text), vec![on(TryAgain, "Try again")]));
     }
 }
 
 #[test]
 fn stopped_by_another_server_has_no_try_again() {
     let vm = vm(state(None, &[1, 2], Halt::Problem(Problem::OtherServer)));
-    assert_eq!(
-        shown(&vm),
-        (
-            vec![],
-            alert("Queued from another RomM address"),
-            vec![on(CancelAll, "Cancel all")]
-        )
-    );
+    assert_eq!(shown(&vm), (vec![], alert("Queued from another RomM address"), vec![]));
 }
 
 #[test]
 fn stopped_row_with_games_selected() {
     let vm = selecting(state(None, &[1], Halt::Problem(Problem::Unreachable)));
-    assert_eq!(
-        shown(&vm),
-        (
-            selection(),
-            alert("Could not reach RomM"),
-            vec![on(CancelAll, "Cancel all")]
-        )
-    );
+    assert_eq!(shown(&vm), (selection(), alert("Could not reach RomM"), vec![]));
 }
 
 #[test]
@@ -291,14 +249,7 @@ fn finished_rows() {
         vm
     };
     let failed = selected(finished(4, 0, 1, 0));
-    assert_eq!(
-        shown(&failed),
-        (
-            selection(),
-            alert("1 failed, 4 downloaded"),
-            vec![on(Details, "Details")]
-        )
-    );
+    assert_eq!(shown(&failed), (selection(), alert("1 failed, 4 downloaded"), vec![]));
     for (run, text) in [
         (finished(4, 2, 0, 0), "4 downloaded, 2 already local"),
         (finished(0, 2, 0, 0), "0 downloaded, 2 already local"),
@@ -425,4 +376,21 @@ fn a_cancel_click_means_the_game_the_footer_shows() {
     assert_eq!(vm(state(None, &[2, 3], Halt::Paused)).card_game(), Some(2));
     assert_eq!(vm(state(None, &[2, 3], Halt::None)).card_game(), None);
     assert_eq!(vm(state(None, &[2], Halt::InstallingUpdate)).card_game(), None);
+}
+
+#[test]
+fn the_downloads_button_names_what_it_does_and_shrinks_to_an_icon() {
+    let at = |vm: &DownloadVm, width: f32| {
+        vm.downloads_icon(
+            layout::footer_right(width) - layout::SIDE,
+            layout::footer_compact(width),
+        )
+    };
+    let mut footer = vm(running(Phase::Downloading));
+    assert_eq!(footer.downloads_label(), "Show downloads");
+    footer.set_open(true);
+    assert_eq!(footer.downloads_label(), "Hide downloads");
+    assert_eq!(WIDTHS.map(|w| at(&footer, w)), [false, false]);
+    let paused = selecting(state(None, &[1, 2, 3, 4, 5, 6], Halt::Paused));
+    assert_eq!(WIDTHS.map(|w| at(&paused, w)), [false, true]);
 }

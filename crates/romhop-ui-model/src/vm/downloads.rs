@@ -28,6 +28,9 @@ pub const TRY_AGAIN: &str = "Try again";
 pub const EMPTY_TITLE: &str = "No downloads yet";
 pub const EMPTY_TEXT: &str = "Select games in the library to download them.";
 pub const GO_TO_LIBRARY: &str = "Go to library";
+/// In the card's cover box, as the gallery words it.
+pub const NO_COVER: &str = "No cover";
+pub const COVER_LOADING: &str = "Loading\u{2026}";
 const INSTALLING: &str = "Installing the update\u{2026}";
 const PAUSED: &str = "Paused";
 
@@ -207,7 +210,11 @@ impl DownloadsVm {
         // The narrow card has no room for units: both are MB/s.
         let mb = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1 << 20));
         let (label, average, peak) = if narrow {
-            ("Last 5 min", format!("Avg {}", mb(average)), format!("Peak {}", mb(peak)))
+            (
+                "Last 5 min",
+                format!("Avg {}", mb(average)),
+                format!("Peak {}", mb(peak)),
+            )
         } else {
             (
                 "Speed, last 5 minutes",
@@ -368,7 +375,11 @@ impl DownloadsVm {
             card.line = Some(PAUSED.into());
             card.buttons = vec![primary_resume()];
             if let Some(id) = id {
-                card.bar = Some(Some(state.partial.map_or(0., |(done, total)| fraction(done, total).unwrap_or(0.))));
+                card.bar = Some(Some(
+                    state
+                        .partial
+                        .map_or(0., |(done, total)| fraction(done, total).unwrap_or(0.)),
+                ));
                 card.buttons.push(button(CardAction::Cancel(id), "Cancel", true));
             }
         } else {

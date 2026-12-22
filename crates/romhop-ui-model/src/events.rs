@@ -56,6 +56,8 @@ pub enum AppEvent {
     CloseDialog,
     /// Navigate the main area.
     Navigate(Route),
+    /// Footer "Show downloads" / "Hide downloads": open the Downloads screen, or go back from it.
+    ToggleDownloads,
     /// Tray "Show window" or a second instance started: raise/reopen the window.
     ShowWindow,
     /// The window was shown (opened or raised) or closed to the tray. The lamp pauses polling while hidden.
@@ -105,6 +107,8 @@ pub enum Route {
     Library,
     Settings,
     ActivityLog,
+    /// Opened from the footer; no tab is active here.
+    Downloads,
 }
 
 /// Dialogs the shell's dialog host can show.

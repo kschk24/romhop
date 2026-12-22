@@ -20,7 +20,7 @@ use romhop_ui_model::vm::motion::{self, LayoutChange, Placed, Shift, Transition}
 use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, Rom, Route};
 
 use crate::Ui;
-use crate::covers::{CoverLoader, CoverState, DEFAULT_MEM_BUDGET, ThumbDisk};
+use crate::covers::{CoverLoader, CoverState};
 use crate::screens::detail::DetailPanel;
 use crate::theme::{text_root, theme};
 use crate::widgets::busy::busy_indicator;
@@ -29,9 +29,6 @@ use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
 use crate::widgets::tooltip::{tooltip, truncated};
 use crate::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollable as _, Scrollbar};
-
-/// Cover worker threads (memory budget: `covers::DEFAULT_MEM_BUDGET`, thumbnails also persist on disk).
-const COVER_THREADS: usize = 8;
 
 actions!(gallery_filters, [CloseFilters]);
 
@@ -113,7 +110,7 @@ pub struct GalleryView {
 }
 
 impl GalleryView {
-    pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
+    pub fn new(ui: Ui, covers: Arc<CoverLoader>, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::search(cx, "Search games"));
         let sub = cx.subscribe(&search, |this: &mut Self, _, ev: &TextInputEvent, cx| {
             let (TextInputEvent::Changed(text) | TextInputEvent::Submitted(text)) = ev;
@@ -161,12 +158,6 @@ impl GalleryView {
             bounds: Bounds::default(),
         };
         let settings_at_start = ui.services.settings.load();
-        let covers = Arc::new(CoverLoader::with_options(
-            ui.services.library.clone(),
-            COVER_THREADS,
-            DEFAULT_MEM_BUDGET,
-            Some(ThumbDisk::new(romhop_ui_model::thumbs_dir())),
-        ));
         let this = Self {
             ui,
             vm: GalleryVm::new(),
