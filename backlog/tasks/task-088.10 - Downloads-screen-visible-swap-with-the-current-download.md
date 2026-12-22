@@ -1,0 +1,36 @@
+---
+id: TASK-088.10
+title: 'Downloads screen: visible swap with the current download'
+status: To Do
+assignee:
+  - '@claude'
+created_date: '2026-12-22 23:48'
+labels:
+  - rust-gui
+  - downloads-view
+dependencies:
+  - TASK-088.09
+documentation:
+  - docs/superpowers/specs/2026-12-22-downloads-view-design.md
+parent_task_id: TASK-088
+priority: medium
+ordinal: 214000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+In the user's hand test Download now did not read as a swap: the row moved to the first place and the card changed its text a moment later. The two games should visibly change places, and dropping a game on the current download should do the same.
+
+Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.3, 4.5 The swap)
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Download now by click or Enter moves the chosen game up into the card and the interrupted one down into the first row, in one movement that starts with the click
+- [ ] #2 Dropping a game on the current download does the same as Download now; the card shows that it accepts the drop
+- [ ] #3 A switch that does not happen leaves the screen showing the real state
+- [ ] #4 With reduced motion everything changes at once
+- [ ] #5 The user confirmed the swap and the drop by hand
+- [ ] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+<!-- AC:END -->
