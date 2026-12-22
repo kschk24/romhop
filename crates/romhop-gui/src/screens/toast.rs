@@ -1,7 +1,7 @@
 //! Screen `toast`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::toast`.
 use std::time::{Duration, SystemTime};
 
-use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Task, Window, div, prelude::*, px};
+use gpui::{Context, IntoElement, Render, Role, Task, Window, div, prelude::*, px};
 use romhop_ui_model::AppEvent;
 use romhop_ui_model::vm::notify::notification_for;
 use romhop_ui_model::vm::toast::ToastVm;
@@ -9,6 +9,8 @@ use romhop_ui_model::vm::toast::ToastVm;
 use crate::Ui;
 use crate::run_bg;
 use crate::theme::theme;
+use crate::widgets::focus::ring;
+use crate::widgets::glyph::{Icon, icon_stroked};
 
 /// How often the toast host checks for expired toasts.
 const TICK: Duration = Duration::from_millis(250);
@@ -74,29 +76,45 @@ impl Render for ToastHost {
         self.vm.expire(now);
         let t = theme(cx);
         let toasts = self.vm.toasts(now).into_iter().enumerate().map(|(i, ev)| {
-            let is_error = ev.is_error();
-            div()
+            let (mark, color, edge, edge_w) = if ev.is_error() {
+                (Icon::Alert, t.error, t.error, 1.5)
+            } else {
+                (Icon::Info, t.text_dim, t.border_strong, 1.)
+            };
+            let toast = div()
                 .id(("toast", i))
                 .flex()
                 .items_start()
-                .gap_3()
+                .gap_2()
                 .w(px(320.))
-                .p_3()
+                .p_2()
                 .rounded(px(t.radius))
-                .bg(t.panel)
-                .border_1()
-                .border_color(if is_error { t.error } else { t.border })
-                .text_color(if is_error { t.error } else { t.text })
+                .bg(t.raised)
+                .border(px(edge_w))
+                .border_color(edge)
+                .text_color(t.text)
                 .text_size(px(t.font_size))
-                .child(div().flex_1().min_w_0().child(ev.message.clone()))
+                .occlude();
+            toast
+                .child(div().flex_none().pt_1().child(icon_stroked(mark, color, 1.5)))
+                .child(div().flex_1().min_w_0().pt(px(3.)).child(ev.message.clone()))
                 .child(
                     div()
                         .id(("toast-close", i))
                         .flex_none()
-                        .px_2()
+                        .size(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(t.radius_sm))
+                        .bg(t.raised)
                         .cursor_pointer()
-                        .text_color(t.text_dim)
-                        .child("x")
+                        .role(Role::Button)
+                        .aria_label("Dismiss")
+                        .tab_index(0)
+                        .hover(move |s| s.bg(t.control))
+                        .focus_visible(move |s| s.shadow(ring(&t, t.raised)))
+                        .child(icon_stroked(Icon::Close, t.text_dim, 1.5))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.vm.dismiss_toast(i);
                             cx.notify();

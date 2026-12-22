@@ -19,13 +19,18 @@ impl ToastVm {
         Self::default()
     }
 
-    /// Show as toast. Over `MAX_TOASTS`, the oldest toast is dropped.
+    /// Show as toast. With `MAX_TOASTS` up, the oldest info toast makes room. With three unread
+    /// errors, a new info toast is left to the activity log and a new error replaces the oldest.
     pub fn push(&mut self, event: ActivityEvent) {
-        self.toasts.push(event);
-        if self.toasts.len() > MAX_TOASTS {
-            let extra = self.toasts.len() - MAX_TOASTS;
-            self.toasts.drain(..extra);
+        self.expire(event.timestamp);
+        if self.toasts.len() >= MAX_TOASTS {
+            match self.toasts.iter().position(|t| !t.is_error()) {
+                Some(oldest_info) => self.toasts.remove(oldest_info),
+                None if event.is_error() => self.toasts.remove(0),
+                None => return,
+            };
         }
+        self.toasts.push(event);
     }
 
     /// Toasts still alive at `now`, arrival order.

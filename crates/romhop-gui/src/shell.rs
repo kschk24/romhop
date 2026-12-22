@@ -452,6 +452,8 @@ impl Render for Shell {
         );
         let side_panel = self.route == Route::Library && self.detail.read(cx).is_open();
         let toasts = div()
+            .tab_group()
+            .tab_index(5)
             .absolute()
             .top(px(layout::toast_top(self.route == Route::Library)))
             .right(px(layout::toast_right(side_panel)))

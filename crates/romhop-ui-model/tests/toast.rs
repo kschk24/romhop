@@ -59,3 +59,43 @@ fn dismiss_toast_removes_by_live_index() {
     vm.dismiss_toast(99); // out of range: no panic, no change
     assert_eq!(vm.toasts(t0).len(), 2);
 }
+
+fn messages(vm: &ToastVm, t: SystemTime) -> Vec<String> {
+    vm.toasts(t).into_iter().map(|e| e.message).collect()
+}
+
+#[test]
+fn an_info_toast_never_removes_an_unread_error() {
+    let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
+    let mut vm = ToastVm::new();
+    for e in ["e1", "e2", "e3"] {
+        vm.push(err(e, t0));
+    }
+    vm.push(info("done", t0));
+    assert_eq!(messages(&vm, t0), ["e1", "e2", "e3"], "the info is only logged");
+    vm.push(err("e4", t0));
+    assert_eq!(messages(&vm, t0), ["e2", "e3", "e4"], "a new error replaces the oldest");
+}
+
+#[test]
+fn the_oldest_info_makes_room_before_any_error() {
+    let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
+    let mut vm = ToastVm::new();
+    vm.push(err("e1", t0));
+    vm.push(info("i1", t0));
+    vm.push(info("i2", t0));
+    vm.push(err("e2", t0));
+    assert_eq!(messages(&vm, t0), ["e1", "i2", "e2"]);
+}
+
+#[test]
+fn expired_toasts_take_no_room() {
+    let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
+    let later = t0 + TOAST_TTL;
+    let mut vm = ToastVm::new();
+    vm.push(err("e1", t0));
+    vm.push(err("e2", t0));
+    vm.push(info("old", t0));
+    vm.push(info("new", later));
+    assert_eq!(messages(&vm, later), ["e1", "e2", "new"]);
+}

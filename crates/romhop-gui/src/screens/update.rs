@@ -1,15 +1,22 @@
 //! Screen `update`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::update`.
-use gpui::{Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div};
+use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px};
 use romhop_ui_model::events::UpdateEvent;
 use romhop_ui_model::services::UpdateInfo;
-use romhop_ui_model::vm::update::{BannerState, UpdateAction, UpdateVm, should_check_on_start};
+use romhop_ui_model::vm::layout;
+use romhop_ui_model::vm::update::{BannerButton, BannerState, Retry, UpdateAction, UpdateVm, should_check_on_start};
 use romhop_ui_model::{ActivityKind, AppEvent};
 
 use crate::theme::theme;
 use crate::widgets::Button;
+use crate::widgets::glyph::{Icon, icon_stroked};
+use crate::widgets::progress::progress_bar;
+use crate::widgets::tooltip::tooltip;
 use crate::{Ui, run_bg};
 
-/// Top banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `SettingsSaved`.
+/// Below this slot width the hint is a tooltip (spec §5.4).
+const HINT_MIN_SLOT: f32 = 600.;
+
+/// Header banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `SettingsSaved`.
 pub struct UpdateBanner {
     pub ui: Ui,
     vm: UpdateVm,
@@ -103,6 +110,7 @@ impl UpdateBanner {
     }
 
     fn install(&mut self, info: UpdateInfo, cx: &mut Context<Self>) {
+        self.vm.begin_install(&info);
         let svc = self.ui.services.update.clone();
         let events = self.ui.events.clone();
         run_bg(
@@ -131,74 +139,82 @@ impl UpdateBanner {
         );
     }
 
-    fn on_later_clicked(&mut self, cx: &mut Context<Self>) {
-        self.vm.dismiss();
+    fn on_click(&mut self, button: BannerButton, cx: &mut Context<Self>) {
+        match button {
+            BannerButton::Update => self.on_update_clicked(cx),
+            BannerButton::QueueUpdate => self.on_queue_clicked(cx),
+            BannerButton::RestartNow => self.on_restart_clicked(cx),
+            BannerButton::TryAgain => match self.vm.retry() {
+                Some(Retry::Install(info)) => self.install(info, cx),
+                Some(Retry::Check) => self.check(cx),
+                None => {}
+            },
+            BannerButton::Later => self.vm.dismiss(),
+        }
         cx.notify();
     }
 }
 
 impl Render for UpdateBanner {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.vm.state().clone();
         if state == BannerState::Hidden {
             return div();
         }
         let t = theme(cx);
+        let slot = f32::from(window.viewport_size().width) - layout::BANNER_X - layout::SIDE;
+        let (mark, mark_color, text_color) = match state {
+            BannerState::Failed(_) => (Icon::Alert, t.error, t.error),
+            _ => (Icon::Update, t.accent, t.text),
+        };
+        let message = self.vm.message();
+        let hint = self.vm.hint();
+        // Too narrow for the hint: it becomes the message's tooltip.
+        let inline_hint = slot >= HINT_MIN_SLOT;
+        let tip = match (&state, inline_hint) {
+            (BannerState::Failed(_), _) => Some(message.clone()),
+            (_, false) if !hint.is_empty() => Some(hint.to_string()),
+            _ => None,
+        };
         let mut bar = div()
             .flex()
             .items_center()
-            .gap_2()
-            .p_2()
+            .justify_end()
+            .gap_3()
+            .min_w_0()
+            // Room for the focus ring of the last button.
+            .pr_1()
             .text_color(t.text)
-            .child(self.vm.message());
-        match state {
-            BannerState::Available(_) => {
-                let hint = self.vm.hint();
-                if !hint.is_empty() {
-                    bar = bar.child(div().text_color(t.text_dim).child(hint));
-                }
-                match self.vm.action() {
-                    Some(UpdateAction::Blocked) => {
-                        bar = bar.child(Button::new("update-now", "Update").disabled(true)).child(
-                            Button::new("update-queue", "Queue update")
-                                .primary()
-                                .on_click(cx.listener(|this, _event, _window, cx| this.on_queue_clicked(cx))),
-                        );
-                    }
-                    Some(UpdateAction::Queued) => {}
-                    _ => {
-                        bar = bar.child(
-                            Button::new("update-now", "Update")
-                                .primary()
-                                .on_click(cx.listener(|this, _event, _window, cx| this.on_update_clicked(cx))),
-                        );
-                    }
-                }
-                bar = bar.child(
-                    Button::new("update-later", "Later")
-                        .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
-                );
-            }
-            BannerState::ReadyToRestart => {
-                bar = bar
-                    .child(
-                        Button::new("update-restart", "Restart now")
-                            .primary()
-                            .on_click(cx.listener(|this, _event, _window, cx| this.on_restart_clicked(cx))),
-                    )
-                    .child(
-                        Button::new("update-later", "Later")
-                            .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
-                    );
-            }
-            BannerState::Failed(_) => {
-                bar = bar.child(
-                    Button::new("update-later", "Later")
-                        .on_click(cx.listener(|this, _event, _window, cx| this.on_later_clicked(cx))),
-                );
-            }
-            BannerState::Downloading { .. } | BannerState::Hidden => {}
+            .child(div().flex_none().child(icon_stroked(mark, mark_color, 2.)))
+            .child(
+                div()
+                    .id("update-message")
+                    .min_w_0()
+                    .truncate()
+                    .text_color(text_color)
+                    .when_some(tip, |d, text| d.tooltip(tooltip(text)))
+                    .child(message.clone()),
+            );
+        if inline_hint && !hint.is_empty() {
+            bar = bar.child(div().flex_none().text_color(t.text_dim).child(hint));
         }
-        bar
+        if let BannerState::Downloading { percent } = state {
+            let fraction = Some(f32::from(percent) / 100.);
+            bar = bar.child(div().flex_none().w(px(120.)).child(progress_bar(
+                "update-progress",
+                message,
+                fraction,
+                cx,
+            )));
+        }
+        bar.children(self.vm.buttons().into_iter().map(|b| {
+            let button =
+                Button::new(b.label(), b.label()).on_click(cx.listener(move |this, _, _, cx| this.on_click(b, cx)));
+            if b == BannerButton::Later {
+                button.ghost()
+            } else {
+                button
+            }
+        }))
     }
 }

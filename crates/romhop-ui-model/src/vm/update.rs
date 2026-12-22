@@ -11,10 +11,41 @@ pub enum BannerState {
     Failed(String),
 }
 
+/// A button of the banner, in display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BannerButton {
+    Update,
+    QueueUpdate,
+    RestartNow,
+    TryAgain,
+    Later,
+}
+
+impl BannerButton {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Update => "Update",
+            Self::QueueUpdate => "Queue update",
+            Self::RestartNow => "Restart now",
+            Self::TryAgain => "Try again",
+            Self::Later => "Later",
+        }
+    }
+}
+
+/// The step "Try again" repeats.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Retry {
+    Check,
+    Install(UpdateInfo),
+}
+
 #[derive(Debug)]
 pub struct UpdateVm {
     state: BannerState,
     dismissed: Option<String>,
+    /// Set from the start of an install until a check answers again.
+    installing: Option<UpdateInfo>,
     downloads_running: bool,
     pending: usize,
     update_queued: bool,
@@ -53,6 +84,7 @@ impl Default for UpdateVm {
         Self {
             state: BannerState::Hidden,
             dismissed: None,
+            installing: None,
             downloads_running: false,
             pending: 0,
             update_queued: false,
@@ -99,10 +131,12 @@ impl UpdateVm {
         match event {
             UpdateEvent::Checking => {}
             UpdateEvent::UpToDate => {
+                self.installing = None;
                 self.state = BannerState::Hidden;
                 self.install_when_found = false;
             }
             UpdateEvent::Available(info) => {
+                self.installing = None;
                 if std::mem::take(&mut self.install_when_found) {
                     self.install_ready = Some(info.clone());
                 }
@@ -184,13 +218,37 @@ impl UpdateVm {
             UpdateAction::InstallNow
         })
     }
-    /// Hint text next to the blocked Update button; empty when not blocked.
+    /// Hint next to "Queue update"; empty otherwise.
     pub fn hint(&self) -> &'static str {
         match self.action() {
-            Some(UpdateAction::Blocked) => "Downloads are running. Queue the update to install it when they finish.",
-            Some(UpdateAction::Queued) => "Update queued: installs when the downloads ahead finish.",
+            Some(UpdateAction::Blocked) => "Downloads are running.",
             _ => "",
         }
+    }
+    pub fn buttons(&self) -> Vec<BannerButton> {
+        use BannerButton::{Later, QueueUpdate, RestartNow, TryAgain, Update};
+        match &self.state {
+            BannerState::Hidden | BannerState::Downloading { .. } => Vec::new(),
+            BannerState::Available(_) => match self.action() {
+                Some(UpdateAction::Blocked) => vec![QueueUpdate, Later],
+                Some(UpdateAction::Queued) => vec![Later],
+                _ => vec![Update, Later],
+            },
+            BannerState::ReadyToRestart => vec![RestartNow, Later],
+            BannerState::Failed(_) => vec![TryAgain, Later],
+        }
+    }
+    /// An install starts: the banner shows progress before the first event arrives.
+    pub fn begin_install(&mut self, info: &UpdateInfo) {
+        self.installing = Some(info.clone());
+        self.state = BannerState::Downloading { percent: 0 };
+    }
+    /// What "Try again" does; `None` unless something failed.
+    pub fn retry(&self) -> Option<Retry> {
+        if !matches!(self.state, BannerState::Failed(_)) {
+            return None;
+        }
+        Some(self.installing.clone().map_or(Retry::Check, Retry::Install))
     }
     /// "Queue update" click: remember the update for the barrier. False when queueing is not offered.
     pub fn request_queue(&mut self) -> bool {
@@ -215,12 +273,15 @@ impl UpdateVm {
     pub fn message(&self) -> String {
         match &self.state {
             BannerState::Hidden => String::new(),
+            BannerState::Available(info) if self.action() == Some(UpdateAction::Queued) => {
+                format!("v{} installs after the downloads", info.version)
+            }
             BannerState::Available(info) => {
                 let pre = if info.prerelease { " (pre-release)" } else { "" };
                 format!("v{} available{pre}", info.version)
             }
             BannerState::Downloading { percent } => format!("Downloading update… {percent}%"),
-            BannerState::ReadyToRestart => "Update ready. Restart romhop to finish updating.".to_string(),
+            BannerState::ReadyToRestart => "Restart to finish the update".to_string(),
             BannerState::Failed(msg) => format!("Update failed: {msg}"),
         }
     }

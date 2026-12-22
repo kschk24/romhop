@@ -3,15 +3,17 @@
 //! `ROMHOP_SHOTS=/tmp/shots cargo test -p romhop-gui --test screenshot -- --ignored`
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui::{AppContext as _, HeadlessAppContext, px, size};
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
+use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
 use romhop_ui_model::fakes::{Fakes, sample_roms};
-use romhop_ui_model::{AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
+use romhop_ui_model::services::UpdateInfo;
+use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
 
 #[path = "../examples/widgets/page.rs"]
 mod widgets_page;
@@ -59,6 +61,30 @@ fn footer_events(running: bool) -> Vec<AppEvent> {
     events
 }
 
+/// An update blocked by a download, one error toast and one info toast.
+fn notice_events() -> Vec<AppEvent> {
+    let toast = |kind, message: &str| {
+        AppEvent::Activity(ActivityEvent {
+            kind,
+            message: message.into(),
+            timestamp: SystemTime::now(),
+        })
+    };
+    vec![
+        AppEvent::Update(UpdateEvent::Available(UpdateInfo {
+            version: "1.3.0".into(),
+            prerelease: false,
+            notes_url: String::new(),
+        })),
+        AppEvent::Download(DownloadEvent::BatchStarted { total: 5 }),
+        toast(
+            ActivityKind::Error,
+            "Pull failed: could not reach romm.local. Check the connection in Settings.",
+        ),
+        toast(ActivityKind::UploadDone, "Uploaded Frog Quest"),
+    ]
+}
+
 #[test]
 #[ignore = "writes screenshots; needs a GPU"]
 fn screenshots() {
@@ -88,6 +114,8 @@ fn screenshots() {
         shot("footer-running-min", 820., 600., Theme::moss_dark(), Route::Library),
         shot("footer-failed", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("footer-failed-min", 820., 600., Theme::moss_dark(), Route::Library),
+        shot("notices", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("notices-min", 820., 600., Theme::moss_dark(), Route::Library),
         Shot {
             dialog: Some(DialogRequest::Wizard),
             ..shot("wizard", 1280., 800., Theme::moss_dark(), Route::Library)
@@ -191,6 +219,18 @@ fn screenshots() {
                 let shell = root.downcast::<Shell>().unwrap();
                 let view = shell.read(cx).settings.clone();
                 view.read(cx).scroll().set_offset(gpui::point(px(0.), px(-4000.)));
+            })
+            .unwrap();
+        }
+        // After the sleep, so the info toast is still up.
+        if s.name.starts_with("notices") {
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                shell.update(cx, |shell, cx| {
+                    for e in notice_events() {
+                        shell.handle(e, Some(window), cx);
+                    }
+                });
             })
             .unwrap();
         }

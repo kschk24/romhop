@@ -1,7 +1,9 @@
 //! Update banner rules (TASK-072.12), ported from Python tests/test_gui_update_flow.py.
 use romhop_ui_model::events::{DownloadEvent, QueueEvent, UpdateEvent};
 use romhop_ui_model::services::UpdateInfo;
-use romhop_ui_model::vm::update::{BannerState, ManualOutcome, UpdateAction, UpdateVm, should_check_on_start};
+use romhop_ui_model::vm::update::{
+    BannerButton as B, BannerState, ManualOutcome, Retry, UpdateAction, UpdateVm, should_check_on_start,
+};
 
 fn info(version: &str) -> UpdateInfo {
     UpdateInfo {
@@ -107,7 +109,7 @@ fn update_blocked_with_hint_while_downloads_run() {
     assert_eq!(vm.hint(), "");
     vm.apply_download(&batch_started());
     assert_eq!(vm.action(), Some(UpdateAction::Blocked));
-    assert!(vm.hint().contains("Queue"));
+    assert_eq!(vm.hint(), "Downloads are running.");
     vm.apply_download(&batch_finished());
     assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
     // queued items alone also block
@@ -224,4 +226,54 @@ fn manual_check_shows_banner_again_after_later_and_needs_no_toast() {
     vm.apply(&UpdateEvent::Available(info("0.4.0")));
     assert!(matches!(vm.state(), BannerState::Available(_)));
     assert_eq!(vm.take_manual_outcome(), None);
+}
+
+#[test]
+fn every_state_has_its_text_and_buttons() {
+    let mut vm = UpdateVm::new();
+    assert!(vm.buttons().is_empty());
+    vm.apply(&UpdateEvent::Available(info("1.3.0")));
+    assert_eq!(
+        (vm.message().as_str(), vm.buttons()),
+        ("v1.3.0 available", vec![B::Update, B::Later])
+    );
+    vm.apply_download(&batch_started());
+    assert_eq!(vm.buttons(), vec![B::QueueUpdate, B::Later]);
+    vm.request_queue();
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 1,
+        update_queued: true,
+    });
+    assert_eq!(vm.message(), "v1.3.0 installs after the downloads");
+    assert_eq!((vm.hint(), vm.buttons()), ("", vec![B::Later]));
+    vm.apply(&UpdateEvent::Downloading { percent: 42 });
+    assert_eq!(vm.message(), "Downloading update\u{2026} 42%");
+    assert!(vm.buttons().is_empty());
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert_eq!(vm.message(), "Restart to finish the update");
+    assert_eq!(vm.buttons(), vec![B::RestartNow, B::Later]);
+    vm.apply(&UpdateEvent::Failed("could not reach github.com".into()));
+    assert_eq!(vm.buttons(), vec![B::TryAgain, B::Later]);
+    assert_eq!(B::QueueUpdate.label(), "Queue update");
+    vm.dismiss();
+    assert_eq!(vm.state(), &BannerState::Hidden);
+}
+
+#[test]
+fn try_again_repeats_the_step_that_failed() {
+    let mut vm = UpdateVm::new();
+    assert_eq!(vm.retry(), None);
+    vm.apply(&UpdateEvent::Failed("offline".into()));
+    assert_eq!(vm.retry(), Some(Retry::Check));
+
+    vm.apply(&UpdateEvent::Available(info("1.3.0")));
+    vm.begin_install(&info("1.3.0"));
+    assert_eq!(vm.state(), &BannerState::Downloading { percent: 0 }, "no second click");
+    vm.apply(&UpdateEvent::Failed("disk full".into()));
+    assert_eq!(vm.retry(), Some(Retry::Install(info("1.3.0"))));
+
+    // A later failed check is a check again.
+    vm.apply(&UpdateEvent::UpToDate);
+    vm.apply(&UpdateEvent::Failed("offline".into()));
+    assert_eq!(vm.retry(), Some(Retry::Check));
 }
