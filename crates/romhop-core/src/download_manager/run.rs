@@ -8,6 +8,7 @@ use crate::config::Settings;
 use crate::download::{GameOptions, GameOutcome, download_game, partial_size};
 use crate::error::{Error, Result};
 use crate::mapping_cache::MappingCache;
+use crate::model::Rom;
 use crate::romm_client::RommClient;
 
 /// How long `run` sleeps without a command, so it sees its cancel token.
@@ -25,6 +26,8 @@ struct Job {
 enum Step {
     Wait,
     Game(Job),
+    /// Find out how far the stopped front game got.
+    Measure(Box<Rom>),
 }
 
 impl DownloadManager {
@@ -40,6 +43,7 @@ impl DownloadManager {
             match self.next_step() {
                 Step::Wait => {}
                 Step::Game(job) => self.run_game(job, quit),
+                Step::Measure(rom) => self.measure(&rom),
             }
         }
     }
@@ -49,20 +53,27 @@ impl DownloadManager {
     fn next_step(&self) -> Step {
         let step = {
             let mut inner = lock(&self.inner);
+            let unmeasured = inner
+                .stopped_game()
+                .filter(|g| inner.partial.is_none_or(|p| p.0 != g.rom.id))
+                .map(|g| Box::new(g.rom.clone()));
             match inner.entries.first() {
-                Some(QueueEntry::Game(game)) => {
+                _ if unmeasured.is_some() => unmeasured.map_or(Step::Wait, Step::Measure),
+                Some(QueueEntry::Game(game)) if !inner.halted() => {
                     let game = Arc::new(game.clone());
                     let job = Job {
                         game: game.clone(),
                         cancel: CancelToken::new(),
                         pause: CancelToken::new(),
                     };
+                    inner.partial = None;
                     inner.running = Some(Running {
                         done: 0,
                         total: game.rom.fs_size_bytes,
                         game,
                         phase: Phase::Connecting,
                         cancel: job.cancel.clone(),
+                        pause: job.pause.clone(),
                         again: false,
                     });
                     inner.queue_changed();
@@ -77,6 +88,18 @@ impl DownloadManager {
         };
         self.deliver();
         step
+    }
+
+    fn measure(&self, rom: &Rom) {
+        let partial = (self.deps.connect)()
+            .ok()
+            .and_then(|(settings, _)| partial_size(rom, &settings));
+        {
+            let mut inner = lock(&self.inner);
+            inner.partial = Some((rom.id, partial));
+            self.post_changed(&mut inner);
+        }
+        self.deliver();
     }
 
     fn run_game(&self, job: Job, quit: &CancelToken) {
@@ -198,6 +221,16 @@ impl DownloadManager {
         if cancelled && let Some(settings) = &settings {
             self.discard(settings, std::slice::from_ref(&job.game.rom));
         }
+        // Stopped, not failed: the game stays first in the queue.
+        let stopped = (job.pause.is_cancelled() || quit.is_cancelled())
+            && matches!(
+                result,
+                Err(Error::Paused | Error::Network(_) | Error::Http { status: 500..600, .. })
+            );
+        let partial = match &settings {
+            Some(settings) if !cancelled && result.is_err() => partial_size(&job.game.rom, settings),
+            _ => None,
+        };
         {
             let mut inner = lock(&self.inner);
             let now = (self.deps.clock)();
@@ -227,8 +260,11 @@ impl DownloadManager {
                         inner.entries.push(QueueEntry::Game(Arc::unwrap_or_clone(running.game)));
                     }
                 }
-                // Stays first in the queue.
-                Err(_) if job.pause.is_cancelled() || quit.is_cancelled() => {}
+                Err(_) if stopped => {
+                    let total = running.total;
+                    let partial = partial.map(|(done, size)| (done, total.or(size)));
+                    inner.partial = Some((running.game.rom.id, partial));
+                }
                 Err(error) => {
                     log::warn!("rom {} failed: {error}", running.game.rom.id);
                     inner.counts.failed += 1;

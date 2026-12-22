@@ -67,6 +67,7 @@ struct Running {
     total: Option<u64>,
     phase: Phase,
     cancel: CancelToken,
+    pause: CancelToken,
     /// Added again after its cancel: queued once more when that is through.
     again: bool,
 }
@@ -74,6 +75,9 @@ struct Running {
 struct Inner {
     entries: Vec<QueueEntry>,
     running: Option<Running>,
+    paused: bool,
+    /// Progress of a stopped game, by rom id; `None` inside = it has no partial file.
+    partial: Option<(i64, Option<(u64, Option<u64>)>)>,
     /// Newest first.
     finished: Vec<Finished>,
     counts: RunCounts,
@@ -133,10 +137,14 @@ impl DownloadManager {
         let queue = load_queue(&deps);
         let restored = queue.entries.iter().filter(|e| e.id() != EntryId::Update).count();
         let speed = SpeedHistory::new((deps.clock)());
+        let empty = queue.entries.is_empty();
         Self {
             inner: Mutex::new(Inner {
                 entries: queue.entries,
                 running: None,
+                // An empty queue has nothing to hold back.
+                paused: queue.paused && !empty,
+                partial: None,
                 finished: Vec::new(),
                 counts: RunCounts::default(),
                 speed,
@@ -202,7 +210,7 @@ impl DownloadManager {
         let queue = {
             let inner = lock(&self.inner);
             QueueFile {
-                paused: false,
+                paused: inner.paused,
                 entries: inner.entries.clone(),
             }
         };
@@ -224,6 +232,27 @@ impl DownloadManager {
 impl Inner {
     fn queue_changed(&mut self) {
         self.waiting_list = None;
+        // Nothing left that a stop could apply to.
+        if self.entries.is_empty() {
+            self.paused = false;
+        }
+    }
+
+    /// Nothing new starts, and the front game is the card's.
+    fn halted(&self) -> bool {
+        self.paused
+    }
+
+    fn halt(&self) -> Halt {
+        if self.paused { Halt::Paused } else { Halt::None }
+    }
+
+    /// The front game if the queue is halted on it.
+    fn stopped_game(&self) -> Option<&QueuedGame> {
+        match self.entries.first() {
+            Some(QueueEntry::Game(game)) if self.halted() && self.running.is_none() => Some(game),
+            _ => None,
+        }
     }
 
     fn settle_row(&mut self, finished: Finished) {
@@ -257,10 +286,17 @@ impl Inner {
             total: r.total,
             phase: r.phase,
         });
+        let partial = self.stopped_game().and_then(|game| match self.partial {
+            Some((id, partial)) if id == game.rom.id => partial,
+            _ => None,
+        });
         let remaining = self.speed.remaining(
             current.as_ref().map(|c| (c.done, c.total)),
-            waiting.iter().filter_map(|e| match e {
-                QueueEntry::Game(game) => Some(game.rom.fs_size_bytes),
+            waiting.iter().enumerate().filter_map(|(i, e)| match e {
+                QueueEntry::Game(game) => Some(match partial {
+                    Some((done, total)) if i == 0 => total.map(|t| t.saturating_sub(done)),
+                    _ => game.rom.fs_size_bytes,
+                }),
                 QueueEntry::Update { .. } => None,
             }),
         );
@@ -268,11 +304,11 @@ impl Inner {
             current,
             waiting,
             finished,
-            halt: Halt::None,
+            halt: self.halt(),
             run: self.counts,
             speed: self.speed.view(),
             remaining,
-            partial: None,
+            partial,
         })
     }
 }

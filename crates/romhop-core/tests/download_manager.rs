@@ -7,7 +7,7 @@ use manager_support::*;
 use notify::event::{ModifyKind, RenameMode};
 use notify::{EventKind, RecursiveMode, Watcher};
 use romhop_core::Error;
-use romhop_core::download_manager::{EntryId, ManagerEvent, Outcome, Phase};
+use romhop_core::download_manager::{EntryId, Halt, ManagerEvent, Outcome, Phase};
 use romhop_core::mapping_cache::MappingCache;
 
 #[test]
@@ -338,4 +338,179 @@ fn quitting_keeps_the_running_game_and_its_partial_file() {
     assert!(env.part(1).exists());
     assert!(env.manager.state().finished.is_empty());
     assert_eq!(env.server.requested(), [1]);
+}
+
+#[test]
+fn pause_and_resume_continue_with_a_range_request() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    env.manager.pause();
+    let state = env.manager.state();
+    assert_eq!(state.halt, Halt::Paused);
+    assert_eq!(state.current.as_ref().unwrap().phase, Phase::Pausing);
+    assert!(state.partial.is_none());
+    env.server.release(1);
+    let state = env.until_state("paused", |s| s.current.is_none());
+    assert_eq!((state.halt.clone(), waiting(&state)), (Halt::Paused, vec![game(1)]));
+    let kept = std::fs::metadata(env.part(1)).unwrap().len();
+    assert!(kept > 0 && kept < BODY as u64);
+    assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
+    assert_eq!(state.remaining.bytes, BODY as u64 - kept);
+    assert!(env.saved().paused);
+
+    env.manager.resume();
+    let state = env.until_done();
+    assert_eq!((state.halt.clone(), state.partial), (Halt::None, None));
+    assert_eq!(state.run.downloaded, 1);
+    assert_eq!(
+        env.server.set(|b| b.requests[1].1.clone()),
+        Some(format!("bytes={kept}-"))
+    );
+    assert_eq!(std::fs::read(env.file(1)).unwrap(), vec![1u8; BODY]);
+}
+
+#[test]
+fn paused_survives_a_new_manager_and_adding_does_not_resume() {
+    let mut env = Env::new();
+    env.put_partial(1, 1234);
+    env.manager.add(roms(&[1]));
+    env.manager.pause();
+    env.restart();
+    assert_eq!(env.manager.state().halt, Halt::Paused);
+    env.manager.add(roms(&[2]));
+    env.start();
+    let state = env.until_state("partial measured", |s| s.partial.is_some());
+    assert_eq!(state.partial, Some((1234, Some(BODY as u64))));
+    assert_eq!((state.halt.clone(), current(&state)), (Halt::Paused, None));
+    assert_eq!(waiting(&state), [game(1), game(2)]);
+    assert!(env.server.requested().is_empty());
+}
+
+#[test]
+fn another_game_moved_to_the_top_runs_first_and_the_paused_one_still_resumes() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_stalled();
+    env.manager.pause();
+    env.server.release(1);
+    env.until_state("paused", |s| s.current.is_none());
+    env.manager.move_to_top(game(2));
+    let state = env.until_state("new front", |s| s.partial.is_none());
+    assert_eq!(waiting(&state), [game(2), game(1)]);
+    assert!(env.part(1).exists());
+    env.manager.resume();
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 2, 1]);
+    assert!(
+        env.server.set(|b| b.requests[2].1.is_some()),
+        "continued, not restarted"
+    );
+}
+
+#[test]
+fn a_pause_that_breaks_the_connection_is_still_a_pause() {
+    for before_the_answer in [false, true] {
+        let mut env = Env::new();
+        env.server.set(|b| {
+            if before_the_answer {
+                b.hold.insert(1);
+            } else {
+                b.stall.insert(1);
+                b.cut.insert(1);
+            }
+        });
+        env.manager.add(roms(&[1]));
+        env.start();
+        if before_the_answer {
+            env.until_requested(1);
+        } else {
+            env.until_stalled();
+        }
+        env.manager.pause();
+        env.server.set(|b| b.down = before_the_answer);
+        env.server.release(1);
+        let state = env.until_state("paused", |s| s.current.is_none());
+        assert_eq!((state.halt.clone(), waiting(&state)), (Halt::Paused, vec![game(1)]));
+        assert!(state.finished.is_empty());
+    }
+}
+
+#[test]
+fn a_cancel_that_breaks_the_connection_is_still_a_cancel() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.stall.insert(1);
+        b.cut.insert(1);
+    });
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    env.manager.cancel_current();
+    env.server.release(1);
+    let state = env.until_done();
+    assert!(state.finished.is_empty());
+    assert_eq!(state.run.cancelled, 1);
+    assert!(!env.part(1).exists(), "a broken connection would have kept it");
+}
+
+#[test]
+fn pause_while_unpacking_lets_the_game_finish() {
+    let mut env = Env::new();
+    *env.on_event.lock().unwrap() = Some(Box::new(|manager, event| {
+        if let ManagerEvent::Changed(state) = event
+            && state.current.as_ref().is_some_and(|c| c.phase == Phase::Finishing)
+            && state.halt == Halt::None
+        {
+            manager.pause();
+        }
+    }));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    let state = env.until_state("first done", |s| s.current.is_none() && s.finished.len() == 1);
+    assert_eq!((state.halt.clone(), waiting(&state)), (Halt::Paused, vec![game(2)]));
+    assert_eq!(env.server.requested(), [1]);
+}
+
+#[test]
+fn cancel_while_paused_drops_the_front_game() {
+    let mut env = Env::new();
+    env.put_partial(1, 10);
+    env.manager.add(roms(&[1, 2]));
+    env.manager.pause();
+    env.manager.cancel_current();
+    let state = env.manager.state();
+    assert_eq!((waiting(&state), state.run.cancelled), (vec![game(2)], 1));
+    assert!(!env.part(1).exists());
+    // An empty queue has nothing to hold back.
+    env.manager.cancel_current();
+    assert_eq!(env.manager.state().halt, Halt::None);
+    assert!(!env.saved().paused);
+    env.manager.pause();
+    assert_eq!(env.manager.state().halt, Halt::None);
+    // Not paused: nothing is the card's game while nothing runs.
+    env.manager.add(roms(&[3]));
+    env.manager.cancel_current();
+    assert_eq!(waiting(&env.manager.state()), [game(3)]);
+    env.start();
+    env.until_done();
+}
+
+#[test]
+fn resume_before_the_download_stopped_goes_on_with_it() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    env.manager.pause();
+    env.manager.resume();
+    env.server.release(1);
+    let state = env.until_done();
+    assert_eq!((finished(&state), state.halt.clone()), (vec![1], Halt::None));
+    assert_eq!(env.server.requested(), [1, 1]);
 }

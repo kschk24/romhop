@@ -29,6 +29,8 @@ pub struct Behaviour {
     pub hold: HashSet<i64>,
     /// Content answers that stop after `STALL` bytes.
     pub stall: HashSet<i64>,
+    /// Stalled answers that then end without the rest.
+    pub cut: HashSet<i64>,
     /// What `/api/roms` lists.
     pub list: Vec<Rom>,
     pub pings: usize,
@@ -161,6 +163,9 @@ impl Server {
         let _ = stream.write_all(&rest[..first]);
         let _ = stream.flush();
         self.wait_while(|b| b.stall.contains(&id));
+        if self.set(|b| b.cut.contains(&id)) {
+            return;
+        }
         let _ = stream.write_all(&rest[first..]);
     }
 }

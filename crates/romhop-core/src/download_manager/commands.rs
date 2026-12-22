@@ -119,7 +119,24 @@ impl DownloadManager {
     }
 
     /// Stop the running game, drop it and its partial file, and go on. No effect once all bytes are there.
+    /// While the queue is halted it drops the front entry, which the card shows then.
     pub fn cancel_current(&self) {
+        let stopped = {
+            let inner = lock(&self.inner);
+            inner.running.is_none() && inner.halted()
+        };
+        if stopped {
+            self.drop_games(|inner| {
+                if inner.running.is_some() || !inner.halted() || inner.entries.is_empty() {
+                    return None;
+                }
+                let removed = games([inner.entries.remove(0)]);
+                inner.counts.cancelled += removed.len();
+                inner.queue_changed();
+                Some(removed)
+            });
+            return;
+        }
         self.command(|inner| {
             let Some(running) = inner.running.as_mut().filter(|r| r.phase != Phase::Finishing) else {
                 return false;
@@ -129,6 +146,27 @@ impl DownloadManager {
             running.phase = Phase::Cancelling;
             true
         });
+    }
+
+    /// Stop the running game and keep what is there. Once all bytes are there it finishes first.
+    pub fn pause(&self) {
+        self.command(|inner| {
+            if inner.paused || inner.entries.is_empty() {
+                return false;
+            }
+            inner.paused = true;
+            if let Some(running) = inner.running.as_mut()
+                && !matches!(running.phase, Phase::Finishing | Phase::Cancelling)
+            {
+                running.pause.cancel();
+                running.phase = Phase::Pausing;
+            }
+            true
+        });
+    }
+
+    pub fn resume(&self) {
+        self.command(|inner| std::mem::take(&mut inner.paused));
     }
 
     /// "Try again" on a failed row: the game goes to the end of the queue.
