@@ -1,9 +1,11 @@
 ---
 id: TASK-088.04
 title: 'Downloads core: download manager'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 21:16'
+updated_date: '2026-12-22 21:41'
 labels:
   - rust-gui
   - downloads-view
