@@ -303,8 +303,14 @@ impl Shell {
                 self.return_focus = window.focused(cx);
             }
             window.focus(&self.dialog_focus, cx);
-            // The dialog's controls exist once this frame is drawn.
-            window.on_next_frame(|window, cx| window.focus_next(cx));
+            // The dialog's controls exist once this frame is drawn. A dialog that focused one of them
+            // itself keeps its choice.
+            let host = self.dialog_focus.clone();
+            window.on_next_frame(move |window, cx| {
+                if host.is_focused(window) {
+                    window.focus_next(cx);
+                }
+            });
         } else if !self.dialog_focus.contains_focused(window, cx) {
             // The focused control went away or got disabled.
             window.focus(&self.dialog_focus, cx);

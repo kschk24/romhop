@@ -15,6 +15,7 @@ use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
 use romhop_ui_model::fakes::{FakeLibrary, Fakes, sample_roms};
 use romhop_ui_model::services::UpdateInfo;
+use romhop_ui_model::vm::conflict::{ConflictRequest, PullConflict};
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
 
 #[path = "../examples/widgets/page.rs"]
@@ -177,6 +178,21 @@ fn screenshots() {
         Shot {
             dialog: Some(DialogRequest::Upload),
             ..shot("dialog-min", 820., 600., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Conflict(ConflictRequest {
+                conflict: PullConflict {
+                    file_name: "Lantern Bay.srm".into(),
+                    local_modified: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+                    remote_updated: Some("2027-01-16T09:40:00Z".into()),
+                },
+                reply: std::sync::mpsc::channel().0,
+            })),
+            ..shot("conflict", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Remove(sample_roms().into_iter().take(1).collect())),
+            ..shot("remove", 1280., 800., Theme::moss_dark(), Route::Library)
         },
         // More games than fit: the body scrolls, title and buttons stay.
         Shot {

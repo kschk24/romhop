@@ -5,7 +5,7 @@ use chrono::{DateTime, Local, Utc};
 use romhop_ui_model::events::{self, AppEvent, DialogRequest, EventReceiver};
 use romhop_ui_model::services::PullSummary;
 use romhop_ui_model::vm::conflict::{
-    ConflictChoice, ConflictRequest, ConflictVm, PullConflict, ask_blocking, summary_line,
+    ConflictChoice, ConflictRequest, ConflictVm, PullConflict, Side, ask_blocking, summary_line,
 };
 
 fn conflict(remote: Option<&str>, local: SystemTime) -> PullConflict {
@@ -49,12 +49,20 @@ fn both_times_shown_in_local_timezone() {
 #[test]
 fn remote_unknown_when_missing_or_unparsable() {
     let local = SystemTime::UNIX_EPOCH;
-    assert_eq!(ConflictVm::new(conflict(None, local)).remote_label(), "unknown");
-    assert_eq!(
-        ConflictVm::new(conflict(Some("not a date"), local)).remote_label(),
-        "unknown"
-    );
-    assert_eq!(ConflictVm::new(conflict(Some(""), local)).remote_label(), "unknown");
+    for remote in [None, Some("not a date"), Some("")] {
+        let vm = ConflictVm::new(conflict(remote, local));
+        assert_eq!(vm.remote_label(), "Time unknown");
+        assert_eq!(vm.newer(), None, "nothing is marked without both times");
+    }
+}
+
+#[test]
+fn the_later_save_is_marked() {
+    let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+    let newer = |local| ConflictVm::new(conflict(Some("1970-01-01T01:00:00+00:00"), at(local))).newer();
+    assert_eq!(newer(7200), Some(Side::Device));
+    assert_eq!(newer(60), Some(Side::Romm));
+    assert_eq!(newer(3600), None);
 }
 
 #[test]

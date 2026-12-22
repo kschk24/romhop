@@ -35,6 +35,13 @@ pub struct ConflictVm {
     conflict: PullConflict,
 }
 
+/// One of the two saves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Device,
+    Romm,
+}
+
 const LABEL_FORMAT: &str = "%Y-%m-%d %H:%M";
 
 impl ConflictVm {
@@ -49,15 +56,25 @@ impl ConflictVm {
         let utc: DateTime<Utc> = self.conflict.local_modified.into();
         utc.with_timezone(&Local).format(LABEL_FORMAT).to_string()
     }
-    /// Remote time converted to local; "unknown" when missing or unparsable.
+    /// Remote time converted to local; "Time unknown" when missing or unparsable.
     pub fn remote_label(&self) -> String {
-        match self.conflict.remote_updated.as_deref() {
-            None => "unknown".to_string(),
-            Some(raw) => match DateTime::parse_from_rfc3339(raw) {
-                Ok(dt) => dt.with_timezone(&Local).format(LABEL_FORMAT).to_string(),
-                Err(_) => "unknown".to_string(),
-            },
+        match self.remote_time() {
+            Some(dt) => dt.with_timezone(&Local).format(LABEL_FORMAT).to_string(),
+            None => "Time unknown".to_string(),
         }
+    }
+    /// The later save; `None` when the RomM time is unknown or both are equal.
+    pub fn newer(&self) -> Option<Side> {
+        let remote = self.remote_time()?.with_timezone(&Utc);
+        let local: DateTime<Utc> = self.conflict.local_modified.into();
+        match local.cmp(&remote) {
+            std::cmp::Ordering::Greater => Some(Side::Device),
+            std::cmp::Ordering::Less => Some(Side::Romm),
+            std::cmp::Ordering::Equal => None,
+        }
+    }
+    fn remote_time(&self) -> Option<DateTime<chrono::FixedOffset>> {
+        DateTime::parse_from_rfc3339(self.conflict.remote_updated.as_deref()?).ok()
     }
 }
 

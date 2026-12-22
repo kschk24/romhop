@@ -1,7 +1,7 @@
 //! Push button (spec §4.2).
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, FontWeight, IntoElement, RenderOnce, Rgba, Role, SharedString, Window, div,
-    point, prelude::*, px,
+    App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, RenderOnce, Rgba, Role, SharedString,
+    Window, div, point, prelude::*, px,
 };
 
 use super::focus::ring;
@@ -38,6 +38,7 @@ pub struct Button {
     icon: Option<Icon>,
     status: Option<Status>,
     tooltip: Option<SharedString>,
+    focus: Option<FocusHandle>,
     on_click: Option<ClickHandler>,
 }
 
@@ -53,6 +54,7 @@ impl Button {
             icon: None,
             status: None,
             tooltip: None,
+            focus: None,
             on_click: None,
         }
     }
@@ -104,6 +106,12 @@ impl Button {
 
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
+        self
+    }
+
+    /// A handle of the caller's, to focus this button from code.
+    pub fn focus_handle(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone().tab_stop(true));
         self
     }
 
@@ -163,6 +171,7 @@ impl RenderOnce for Button {
             .border_color(fill)
             .cursor_pointer()
             .tab_index(0)
+            .when_some(self.focus, |s, f| s.track_focus(&f))
             .hover(move |s| s.bg(hover).border_color(hover))
             .active(move |s| s.bg(hover).border_color(hover).shadow(vec![pressed]))
             .focus_visible(move |s| s.shadow(ring(&t, surface)))
