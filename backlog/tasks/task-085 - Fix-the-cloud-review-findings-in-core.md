@@ -1,10 +1,10 @@
 ---
 id: TASK-085
 title: Fix the cloud review findings in core
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 08:22'
-updated_date: '2026-12-22 08:23'
+updated_date: '2026-12-22 09:35'
 labels:
   - core-review-fixes
 dependencies: []
@@ -24,5 +24,5 @@ Plan: docs/superpowers/plans/2026-12-22-core-review-fixes.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 All subtasks are done and the workspace tests, clippy and fmt pass
+- [x] #1 All subtasks are done and the workspace tests, clippy and fmt pass
 <!-- AC:END -->

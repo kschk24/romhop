@@ -1,10 +1,11 @@
 ---
 id: TASK-085.03
 title: 'Core: delete only the removed game''s saves'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-12-22 08:22'
-updated_date: '2026-12-22 08:23'
+updated_date: '2026-12-22 08:42'
 labels:
   - core-review-fixes
 dependencies:
@@ -26,7 +27,13 @@ Plan: docs/superpowers/plans/2026-12-22-core-review-fixes.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Removing GB Tetris with delete saves on keeps the NES Tetris saves and states in their core folder
-- [ ] #2 In flat or unknown core folders, a save whose name another cached game shares is kept
-- [ ] #3 core_overrides are respected and the report says how many files were kept
+- [x] #1 Removing GB Tetris with delete saves on keeps the NES Tetris saves and states in their core folder
+- [x] #2 In flat or unknown core folders, a save whose name another cached game shares is kept
+- [x] #3 core_overrides are respected and the report says how many files were kept
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+remove_local.rs decides save ownership by core folder system, falling back to name sharing in flat/unknown folders. RemoveReport.saves_kept and RemoveSummary.saves_kept added; result line reports the count. Workspace tests (539), clippy, fmt pass on Linux.
+<!-- SECTION:FINAL_SUMMARY:END -->

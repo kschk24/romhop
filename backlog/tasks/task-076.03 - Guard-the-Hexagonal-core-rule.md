@@ -4,12 +4,18 @@ title: Guard the Hexagonal core rule
 status: To Do
 assignee: []
 created_date: '2026-12-21 12:52'
+updated_date: '2026-12-22 08:29'
 labels:
   - rust-rewrite
   - core-dedup
 dependencies:
   - TASK-076.01
   - TASK-076.02
+  - TASK-076.05
+  - TASK-076.07
+  - TASK-076.09
+  - TASK-076.10
+  - TASK-076.11
 references:
   - docs/superpowers/specs/2026-11-30-rust-rewrite-design.md
 parent_task_id: TASK-076
