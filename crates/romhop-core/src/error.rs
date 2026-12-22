@@ -33,6 +33,9 @@ pub enum Error {
     /// A queued game that RomM no longer lists.
     #[error("not found on the server any more")]
     NotOnServer,
+    /// The download queue could not connect. Each frontend words it.
+    #[error("not logged in: {0:?} is missing")]
+    LoginMissing(crate::connect::LoginMissing),
     /// RomM already holds this rom file on the platform (`/api/roms/upload/start` 400 "already exists"). Payload = file name.
     #[error("already exists on RomM: {0}")]
     AlreadyExists(String),

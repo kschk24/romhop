@@ -24,8 +24,8 @@ impl DownloadManager {
 
     /// A command that drops games from the queue: `change` returns them, their partial files are deleted.
     fn drop_games(&self, change: impl FnOnce(&mut Inner) -> Option<Vec<Rom>>) {
-        // Before `files`: reading the token must not hold anything up.
-        let connection = (self.deps.connect)();
+        // Not under a lock: this reads the settings file.
+        let settings = (self.deps.settings)();
         {
             let _files = lock(&self.files);
             let dropped = {
@@ -36,10 +36,7 @@ impl DownloadManager {
                 self.post_changed(&mut inner);
                 dropped
             };
-            match connection {
-                Ok((settings, _)) => self.discard(&settings, &dropped),
-                Err(e) => log::warn!("partial files not deleted: {e}"),
-            }
+            self.discard(&settings, &dropped);
         }
         self.wake.notify_all();
         self.save();
@@ -47,7 +44,7 @@ impl DownloadManager {
     }
 
     pub fn add(&self, roms: Vec<Rom>) {
-        let server = (self.deps.server)();
+        let server = (self.deps.settings)().romm_url;
         self.command(|inner| inner.add(roms.into_iter().map(|rom| game(&server, rom))));
     }
 
@@ -211,16 +208,19 @@ impl DownloadManager {
             // The ROMs folder may be another one now.
             let measured = inner.partial.take().is_some();
             // `run` stops again if the address still differs.
-            let cleared = inner
-                .problem
-                .take_if(|p| matches!(p, Problem::TokenRejected | Problem::RomsRoot(_) | Problem::OtherServer));
+            let cleared = inner.problem.take_if(|p| {
+                matches!(
+                    p,
+                    Problem::TokenRejected | Problem::LoginMissing(_) | Problem::RomsRoot(_) | Problem::OtherServer
+                )
+            });
             measured || cleared.is_some()
         });
     }
 
     /// "Continue": the games of another address are taken to be on the current one.
     pub fn accept_server(&self) {
-        let server = (self.deps.server)();
+        let server = (self.deps.settings)().romm_url;
         self.command(|inner| {
             let mut changed = inner.problem.take_if(|p| *p == Problem::OtherServer).is_some();
             for entry in &mut inner.entries {
@@ -241,7 +241,7 @@ impl DownloadManager {
 
     /// "Remove all": drops the games of another address.
     pub fn remove_other_server(&self) {
-        let server = (self.deps.server)();
+        let server = (self.deps.settings)().romm_url;
         self.drop_games(|inner| {
             let fixed = inner.fixed();
             let other = |e: &QueueEntry| matches!(e, QueueEntry::Game(g) if !same_server(&g.server, &server));

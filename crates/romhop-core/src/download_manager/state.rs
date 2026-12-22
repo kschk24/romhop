@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use crate::config::RomsRootIssue;
+use crate::connect::LoginMissing;
 use crate::error::Error;
 use crate::model::Rom;
 
@@ -67,6 +68,8 @@ pub struct Current {
 pub enum Problem {
     Unreachable,
     TokenRejected,
+    /// There is nothing to connect with.
+    LoginMissing(LoginMissing),
     RomsRoot(RomsRootIssue),
     DiskFull,
     /// The front game was queued from another RomM address.

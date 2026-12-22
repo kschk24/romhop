@@ -8,6 +8,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use romhop_core::config::{Settings, default_settings};
+use romhop_core::connect::LoginMissing;
 use romhop_core::download::fixed_limit;
 use romhop_core::download_manager::{DownloadManager, DownloadsState, EntryId, ManagerDeps, ManagerEvent, QueueFile};
 use romhop_core::romm_client::RommClient;
@@ -211,11 +212,42 @@ pub fn finished(state: &DownloadsState) -> Vec<i64> {
 
 type Listener = Box<dyn Fn(&DownloadManager, &ManagerEvent) + Send>;
 
+/// How the `connect` dependency behaves.
+#[derive(Default)]
+pub struct Login {
+    pub missing: Option<LoginMissing>,
+    /// Calls wait until this is off again.
+    pub blocked: bool,
+    pub calls: usize,
+}
+
+#[derive(Clone, Default)]
+pub struct Connect(Arc<(Mutex<Login>, Condvar)>);
+
+impl Connect {
+    pub fn set<T>(&self, change: impl FnOnce(&mut Login) -> T) -> T {
+        let out = change(&mut self.0.0.lock().unwrap());
+        self.0.1.notify_all();
+        out
+    }
+
+    /// One call: blocks if told to, then says what is missing.
+    fn call(&self) -> Option<LoginMissing> {
+        let mut login = self.0.0.lock().unwrap();
+        login.calls += 1;
+        while login.blocked {
+            login = self.0.1.wait(login).unwrap();
+        }
+        login.missing
+    }
+}
+
 pub struct Env {
     pub dir: tempfile::TempDir,
     pub server: Server,
+    pub connect: Connect,
     pub settings: Arc<Mutex<Settings>>,
-    /// What the `server` dependency answers.
+    /// The `romm_url` of the `settings` dependency.
     pub address: Arc<Mutex<String>>,
     pub clock: Arc<Mutex<Duration>>,
     pub events: Arc<Mutex<Vec<ManagerEvent>>>,
@@ -244,8 +276,10 @@ impl Env {
         let clock = Arc::new(Mutex::new(Duration::ZERO));
         let events: Arc<Mutex<Vec<ManagerEvent>>> = Arc::default();
         let on_event: Arc<Mutex<Option<Listener>>> = Arc::default();
-        let manager = manager(&dir, &server, &settings, &address, &clock, &events, &on_event);
+        let connect = Connect::default();
+        let manager = manager(&dir, &server, &connect, &settings, &address, &clock, &events, &on_event);
         Env {
+            connect,
             dir,
             server,
             settings,
@@ -290,6 +324,7 @@ impl Env {
         self.manager = manager(
             &self.dir,
             &self.server,
+            &self.connect,
             &self.settings,
             &self.address,
             &self.clock,
@@ -372,6 +407,7 @@ impl Env {
 
 impl Drop for Env {
     fn drop(&mut self) {
+        self.connect.set(|l| l.blocked = false);
         self.server.set(|b| {
             b.hold.clear();
             b.stall.clear();
@@ -389,6 +425,7 @@ impl Drop for Env {
 fn manager(
     dir: &tempfile::TempDir,
     server: &Server,
+    connect: &Connect,
     settings: &Arc<Mutex<Settings>>,
     address: &Arc<Mutex<String>>,
     clock: &Arc<Mutex<Duration>>,
@@ -396,12 +433,20 @@ fn manager(
     on_event: &Arc<Mutex<Option<Listener>>>,
 ) -> Arc<DownloadManager> {
     let (url, settings, address, clock) = (server.url.clone(), settings.clone(), address.clone(), clock.clone());
+    let (connect, stored) = (connect.clone(), settings.clone());
     let manager = Arc::new(DownloadManager::new(ManagerDeps {
         queue_path: dir.path().join("download_queue.json"),
         mapping_cache_path: dir.path().join("mapping.json"),
         library_cache_path: dir.path().join("library.json"),
-        connect: Box::new(move || Ok((settings.lock().unwrap().clone(), RommClient::new(&url, "tok")))),
-        server: Box::new(move || address.lock().unwrap().clone()),
+        connect: Box::new(move || match connect.call() {
+            Some(missing) => Err(missing),
+            None => Ok((settings.lock().unwrap().clone(), RommClient::new(&url, "tok"))),
+        }),
+        settings: Box::new(move || {
+            let mut current = stored.lock().unwrap().clone();
+            current.romm_url = address.lock().unwrap().clone();
+            current
+        }),
         rate_limit: fixed_limit(0),
         clock: Arc::new(move || *clock.lock().unwrap()),
     }));

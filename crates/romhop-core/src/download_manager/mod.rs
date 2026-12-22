@@ -1,7 +1,8 @@
 //! The download queue and what works through it: [`DownloadManager`] is one long-lived object per app.
 //!
 //! Locks, always taken in this order: `files` → `saving` → `inner` → `outbox`. None is held while the listener
-//! runs, and `inner` is never held over network or disk work.
+//! runs, and `inner` is never held over network or disk work, with one exception: `run` deletes the partial file of
+//! a cancelled game under it, so the file is gone when the game leaves the state.
 mod commands;
 mod queue_file;
 mod run;
@@ -15,8 +16,8 @@ use std::time::Duration;
 
 use crate::cancel::CancelToken;
 use crate::config::Settings;
+use crate::connect::LoginMissing;
 use crate::download::RateLimitSource;
-use crate::error::Error;
 use crate::library_cache;
 use crate::model::Rom;
 use crate::romm_client::RommClient;
@@ -34,9 +35,10 @@ pub struct ManagerDeps {
     pub mapping_cache_path: PathBuf,
     pub library_cache_path: PathBuf,
     /// Asked anew for each game, so changed settings apply to the next one.
-    pub connect: Box<dyn Fn() -> Result<(Settings, RommClient), Error> + Send + Sync>,
-    /// The RomM address of the settings, without connecting.
-    pub server: Box<dyn Fn() -> String + Send + Sync>,
+    /// Only `run` calls it: reading the token may take long.
+    pub connect: Box<dyn Fn() -> Result<(Settings, RommClient), LoginMissing> + Send + Sync>,
+    /// The current settings, without the token.
+    pub settings: Box<dyn Fn() -> Settings + Send + Sync>,
     pub rate_limit: RateLimitSource,
     /// Time since a fixed point; never goes back.
     pub clock: Arc<dyn Fn() -> Duration + Send + Sync>,
@@ -135,7 +137,7 @@ fn same_server(a: &str, b: &str) -> bool {
 
 /// The queue of the last start, without doubles.
 fn load_queue(deps: &ManagerDeps) -> QueueFile {
-    let server = (deps.server)();
+    let server = (deps.settings)().romm_url;
     // Only the list format of the betas needs the library, and that file is large.
     let beta = std::fs::read(&deps.queue_path).is_ok_and(|b| b.trim_ascii_start().starts_with(b"["));
     let library = beta

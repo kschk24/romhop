@@ -7,7 +7,10 @@ use manager_support::*;
 use notify::event::{ModifyKind, RenameMode};
 use notify::{EventKind, RecursiveMode, Watcher};
 use romhop_core::Error;
-use romhop_core::download_manager::{DownloadsState, EntryId, Halt, ManagerEvent, Outcome, Phase, Problem, QueueEntry};
+use romhop_core::connect::LoginMissing;
+use romhop_core::download_manager::{
+    DownloadManager, DownloadsState, EntryId, Halt, ManagerEvent, Outcome, Phase, Problem, QueueEntry,
+};
 use romhop_core::mapping_cache::MappingCache;
 
 #[test]
@@ -886,4 +889,110 @@ fn a_looked_up_game_keeps_its_progress_when_paused() {
     let state = env.until_state("paused", |s| s.current.is_none());
     let kept = std::fs::metadata(env.part(1)).unwrap().len();
     assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
+}
+
+#[test]
+fn a_missing_login_stops_the_queue_and_keeps_every_game() {
+    for missing in [LoginMissing::Url, LoginMissing::Token] {
+        let mut env = Env::new();
+        env.put_partial(1, 1234);
+        env.connect.set(|l| l.missing = Some(missing));
+        env.manager.add(roms(&[1, 2]));
+        env.start();
+        let stopped = stopped_by(Problem::LoginMissing(missing));
+        let state = env.until_state("no login", |s| stopped(s) && s.partial.is_some());
+        assert_eq!((waiting(&state), state.finished.len()), (vec![game(1), game(2)], 0));
+        assert_eq!(state.partial, Some((1234, Some(BODY as u64))));
+        assert!(env.part(1).exists() && !env.saved().paused);
+        env.manager.connection_restored();
+        assert_eq!(env.manager.state().halt, Halt::Problem(missing_login(missing)));
+        env.manager.retry_problem();
+        env.until("tried again", |e| e.connect.set(|l| l.calls) == 2);
+        env.until_state("no login again", &stopped);
+        env.connect.set(|l| l.missing = None);
+        env.manager.settings_changed();
+        assert_eq!(env.until_done().run.downloaded, 2);
+    }
+}
+
+fn missing_login(missing: LoginMissing) -> Problem {
+    Problem::LoginMissing(missing)
+}
+
+#[test]
+fn a_login_saved_while_connecting_fails_is_not_lost() {
+    let mut env = Env::new();
+    env.connect.set(|l| {
+        l.missing = Some(LoginMissing::Token);
+        l.blocked = true;
+    });
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until("connecting", |e| e.connect.set(|l| l.calls) == 1);
+    env.manager.settings_changed();
+    env.connect.set(|l| l.blocked = false);
+    env.until_state("no login", stopped_by(Problem::LoginMissing(LoginMissing::Token)));
+    assert_eq!(env.connect.set(|l| l.calls), 2, "tried again with the new settings");
+}
+
+#[test]
+fn a_ping_that_cannot_log_in_stops_for_the_login() {
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.connect.set(|l| l.missing = Some(LoginMissing::Token));
+    env.advance(60);
+    env.until_state("no login", stopped_by(Problem::LoginMissing(LoginMissing::Token)));
+}
+
+#[test]
+fn a_removed_games_partial_file_goes_without_a_login() {
+    let env = Env::new();
+    env.connect.set(|l| l.missing = Some(LoginMissing::Token));
+    env.put_partial(2, 10);
+    env.manager.add(roms(&[1, 2]));
+    env.manager.remove(game(2));
+    assert!(!env.part(2).exists());
+    assert_eq!(env.connect.set(|l| l.calls), 0);
+}
+
+#[test]
+fn commands_return_while_connect_blocks() {
+    let mut env = Env::new();
+    env.connect.set(|l| l.blocked = true);
+    let returns = |env: &Env, commands: fn(&DownloadManager)| {
+        let (done, returned) = std::sync::mpsc::channel();
+        let manager = env.manager.clone();
+        std::thread::spawn(move || {
+            commands(&manager);
+            done.send(()).unwrap();
+        });
+        returned
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("a command waits for connect");
+    };
+    // Paused: the card's game is dropped by the command itself.
+    returns(&env, |m| {
+        m.add(roms(&[1, 2, 3]));
+        m.pause();
+        m.cancel_current();
+        m.remove(game(3));
+        m.remove_waiting();
+        m.resume();
+        m.add(roms(&[4, 5]));
+    });
+    assert_eq!(env.connect.set(|l| l.calls), 0);
+    env.start();
+    env.until("connecting", |e| e.connect.set(|l| l.calls) == 1);
+    returns(&env, |m| {
+        m.add(roms(&[6, 7]));
+        m.remove(game(4));
+        m.remove_waiting();
+        m.cancel_current();
+    });
+    assert_eq!(env.connect.set(|l| l.calls), 1);
+    env.connect.set(|l| l.blocked = false);
+    assert!(env.until_done().finished.is_empty());
 }

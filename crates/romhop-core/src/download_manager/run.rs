@@ -68,7 +68,7 @@ impl DownloadManager {
             let inner = lock(&self.inner);
             !inner.installing && !inner.halted() && matches!(inner.entries.first(), Some(QueueEntry::Game(_)))
         };
-        let server = up.then(|| (self.deps.server)());
+        let server = up.then(|| (self.deps.settings)().romm_url);
         let step = {
             let mut inner = lock(&self.inner);
             let unmeasured = inner
@@ -139,27 +139,32 @@ impl DownloadManager {
     }
 
     fn ping(&self) {
-        let reachable = (self.deps.connect)().is_ok_and(|(_, client)| client.ping().is_ok());
+        let saved_settings = lock(&self.inner).saved_settings;
+        let reachable = (self.deps.connect)().map(|(_, client)| client.ping().is_ok());
         {
             let mut inner = lock(&self.inner);
             if inner.problem != Some(Problem::Unreachable) {
                 return;
             }
-            if reachable {
-                inner.problem = None;
-                self.post_changed(&mut inner);
-            } else {
-                inner.next_ping = (self.deps.clock)() + PING_EVERY;
+            match reachable {
+                Ok(true) => inner.problem = None,
+                // Saved meanwhile: the next ping connects with the new settings.
+                Err(missing) if inner.saved_settings == saved_settings => {
+                    inner.problem = Some(Problem::LoginMissing(missing));
+                }
+                _ => {
+                    inner.next_ping = (self.deps.clock)() + PING_EVERY;
+                    return;
+                }
             }
+            self.post_changed(&mut inner);
         }
         self.deliver();
     }
 
     fn measure(&self, rom: &Rom) {
         let saved_settings = lock(&self.inner).saved_settings;
-        let partial = (self.deps.connect)()
-            .ok()
-            .and_then(|(settings, _)| partial_size(rom, &settings));
+        let partial = partial_size(rom, &(self.deps.settings)());
         {
             let mut inner = lock(&self.inner);
             // Measured in the old ROMs folder: measure again.
@@ -178,9 +183,12 @@ impl DownloadManager {
         match (self.deps.connect)() {
             Ok((settings, client)) => {
                 let result = self.download(&job, &settings, &client, quit);
-                self.settle(&job, result, Some((&settings, &client)), quit);
+                self.settle(&job, result, &settings, Some(&client), quit);
             }
-            Err(error) => self.settle(&job, Err(error), None, quit),
+            Err(missing) => {
+                let settings = (self.deps.settings)();
+                self.settle(&job, Err(Error::LoginMissing(missing)), &settings, None, quit);
+            }
         }
     }
 
@@ -293,7 +301,8 @@ impl DownloadManager {
         &self,
         job: &Job,
         result: Result<GameOutcome>,
-        connection: Option<(&Settings, &RommClient)>,
+        settings: &Settings,
+        client: Option<&RommClient>,
         quit: &CancelToken,
     ) {
         // A pause or quit can break the request: that is no trouble with the server.
@@ -306,18 +315,14 @@ impl DownloadManager {
         };
         // This may ping, so the tokens are read again after it: a command can arrive meanwhile.
         let problem = match &result {
-            Err(error) if !job.cancel.is_cancelled() && !(stopping() && broken(error)) => {
-                problem_of(error, connection.map(|c| c.1))
-            }
+            Err(error) if !job.cancel.is_cancelled() && !(stopping() && broken(error)) => problem_of(error, client),
             _ => None,
         };
-        let settings = connection.map(|c| c.0);
         // Not `job.game`: a looked-up game has its file names only here.
         let game = lock(&self.inner).running.as_ref().map(|r| r.game.clone());
-        let partial = match (settings, &game) {
-            (Some(settings), Some(game)) if result.is_err() => partial_size(&game.rom, settings),
-            _ => None,
-        };
+        let partial = game
+            .filter(|_| result.is_err())
+            .and_then(|game| partial_size(&game.rom, settings));
         {
             let mut inner = lock(&self.inner);
             let now = (self.deps.clock)();
@@ -326,10 +331,8 @@ impl DownloadManager {
             let stopped = stopping() && result.as_ref().is_err_and(broken);
             let Some(running) = inner.running.take() else { return };
             // The partial file of a game that stays.
-            let measured = settings.map(|_| {
-                let total = running.total;
-                (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size))))
-            });
+            let total = running.total;
+            let measured = Some((running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
             match result {
                 Ok(outcome) => {
                     let outcome = match outcome {
@@ -348,9 +351,7 @@ impl DownloadManager {
                 }
                 Err(_) if cancelled => {
                     // Under the lock: the game must be gone from the disk when it is gone from the queue.
-                    if let Some(settings) = settings {
-                        self.discard(settings, std::slice::from_ref(&running.game.rom));
-                    }
+                    self.discard(settings, std::slice::from_ref(&running.game.rom));
                     inner.remove_front(&running.game);
                     inner.counts.cancelled += 1;
                     if running.again {
@@ -360,7 +361,7 @@ impl DownloadManager {
                 Err(_) if stopped => inner.partial = measured,
                 Err(error) => match problem {
                     // Something was saved or answered meanwhile: just try again.
-                    Some(Problem::TokenRejected | Problem::RomsRoot(_))
+                    Some(Problem::TokenRejected | Problem::LoginMissing(_) | Problem::RomsRoot(_))
                         if job.saved_settings != inner.saved_settings => {}
                     Some(Problem::Unreachable) if job.restored_connections != inner.restored_connections => {}
                     Some(problem) => {
@@ -404,6 +405,7 @@ fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
     Some(match error {
         Error::Http { status: 401 | 403, .. } | Error::InsufficientScope { .. } => Problem::TokenRejected,
         Error::Io { source, .. } if source.kind() == ErrorKind::StorageFull => Problem::DiskFull,
+        Error::LoginMissing(missing) => Problem::LoginMissing(*missing),
         Error::RomsRoot(issue) => Problem::RomsRoot(issue.clone()),
         Error::Network(_) | Error::Http { status: 500..600, .. } => {
             if client.is_some_and(|c| c.ping().is_ok()) {
