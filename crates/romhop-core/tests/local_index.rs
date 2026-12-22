@@ -244,6 +244,8 @@ fn partial_downloads_are_not_listed() {
     touch(d.path().join("gba/Big.gba.part"), b"x");
     touch(d.path().join("gba/Big.gba.part.json"), b"{}");
     touch(d.path().join("gba/Big.gba.part.json.tmp"), b"");
+    // the playlist of a game, half written
+    touch(d.path().join("psx/Game.m3u.tmp"), b"");
     touch(d.path().join("psx/Game/disc1.bin"), b"x");
     touch(d.path().join("psx/Game/disc2.bin.part"), b"x");
     touch(d.path().join("psx/Game/disc2.bin.part.json"), b"{}");

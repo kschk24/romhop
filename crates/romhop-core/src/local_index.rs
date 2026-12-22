@@ -102,9 +102,10 @@ fn warn_missing(from: &Path, reference: &str) {
     );
 }
 
-/// Resume files of `download::download_rom` and the staging folder of `library::GameWriter`; never part of a game.
+/// Resume files of `download::download_rom`, the staging folder of `library::GameWriter` and its half-written
+/// playlist; never part of a game.
 fn is_partial_download(name: &str) -> bool {
-    [".part", ".part.json", ".part.json.tmp"]
+    [".part", ".part.json", ".part.json.tmp", ".m3u.tmp"]
         .iter()
         .any(|s| name.ends_with(s))
 }
