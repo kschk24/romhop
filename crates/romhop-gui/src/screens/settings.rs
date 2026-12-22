@@ -193,11 +193,9 @@ impl SettingsView {
         run_bg(
             cx,
             move || -> Result<(Settings, bool, Option<String>, Option<String>), String> {
-                svc.save(&apply.settings).map_err(|e| e.0)?;
                 // Token lives in the keyring only; blank = keep the current one.
-                if let Some(token) = &apply.token {
-                    svc.set_token(token).map_err(|e| e.0)?;
-                }
+                svc.save_connection(&apply.settings, apply.token.as_deref())
+                    .map_err(|e| e.0)?;
                 let warning = roms_root_warning(&apply.settings);
                 // Best effort, like Python: a failing OS entry never breaks saving.
                 let autostart_error = sync_autostart(platform.as_ref(), apply.settings.start_on_login);

@@ -151,6 +151,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust core: downloading a multi-disc game no longer loads the whole bundle into memory, so large games fit on a Steam Deck. A broken bundle leaves no half-written game and does not damage an existing one.
 - Rust GUI: the Upload dialog and the scan result upload no longer hang on loading (platform names were locked twice on one thread), which could also freeze the gallery (TASK-086).
 - Rust: an empty stored token counts as not logged in for the CLI as well as the GUI, and URL credentials no longer show in the GUI connection tooltip or activity log (TASK-076.04).
+- Rust GUI: when the token cannot be stored, the wizard and Settings no longer save the URL without it (TASK-076.05).
 
 ### Changed
 

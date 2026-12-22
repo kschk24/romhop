@@ -399,12 +399,9 @@ fn folder_problem_text(problem: &str) -> String {
     format!("{what}. Go back and choose one you own.")
 }
 
-/// Finish side effects (blocking, run off the UI thread): save settings, then store the token
-/// only when one was typed (blank keeps the stored one).
+/// Finish side effects (blocking, run off the UI thread): save settings and the typed token as one
+/// operation (blank keeps the stored one).
 pub fn persist(result: &WizardResult, settings: &dyn SettingsService) -> ServiceResult<()> {
-    settings.save(&result.settings)?;
-    if !result.token.is_empty() {
-        settings.set_token(&result.token)?;
-    }
-    Ok(())
+    let token = Some(result.token.as_str()).filter(|t| !t.is_empty());
+    settings.save_connection(&result.settings, token)
 }

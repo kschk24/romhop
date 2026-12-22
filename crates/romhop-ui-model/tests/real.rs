@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread;
 
 use romhop_core::{CancelToken, Rom};
-use romhop_ui_model::real::{MemoryTokens, RealPaths, services_with};
+use romhop_ui_model::real::{MemoryTokens, RealPaths, TokenStore, services_with};
 use romhop_ui_model::services::{DownloadService, DownloadSummary};
 use romhop_ui_model::{AppEvent, AppServices, DownloadEvent, EventSink, channel};
 
@@ -88,13 +88,45 @@ fn settings_roundtrip_keeps_token_out_of_the_ini() {
     let e = env(None);
     assert!(!e.svc.settings.has_token());
     configure(&e, "http://romm.example");
-    e.svc.settings.set_token("secret-token").unwrap();
+    let loaded_for_token = e.svc.settings.load();
+    e.svc
+        .settings
+        .save_connection(&loaded_for_token, Some("secret-token"))
+        .unwrap();
     assert!(e.svc.settings.has_token());
     let loaded = e.svc.settings.load();
     assert_eq!(loaded.romm_url, "http://romm.example");
     let ini = std::fs::read_to_string(&e.paths.settings_path).unwrap();
     assert!(ini.contains("http://romm.example"));
     assert!(!ini.contains("secret-token"));
+}
+
+/// A keyring that refuses every write.
+struct BrokenTokens;
+
+impl TokenStore for BrokenTokens {
+    fn get(&self) -> Option<String> {
+        None
+    }
+    fn set(&self, _token: &str) -> Result<(), romhop_core::Error> {
+        Err(romhop_core::Error::Keyring("locked".into()))
+    }
+}
+
+#[test]
+fn failing_token_store_leaves_the_ini_untouched() {
+    let e = env(None);
+    configure(&e, "http://old.example");
+    let before = std::fs::read_to_string(&e.paths.settings_path).unwrap();
+    let svc = services_with(e.paths.clone(), Arc::new(BrokenTokens));
+    let mut s = svc.settings.load();
+    s.romm_url = "http://new.example".into();
+    let err = svc.settings.save_connection(&s, Some("rmm_x")).unwrap_err();
+    assert!(err.0.contains("locked"), "{err}");
+    assert_eq!(std::fs::read_to_string(&e.paths.settings_path).unwrap(), before);
+    // Blank token: nothing to store, the URL is saved.
+    svc.settings.save_connection(&s, None).unwrap();
+    assert_eq!(svc.settings.load().romm_url, "http://new.example");
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use romhop_core::config::{self, Settings};
+use romhop_core::connect::{self, SaveError};
 use romhop_core::retroarch_cfg;
 use romhop_core::romm_client::RommClient;
 
@@ -25,8 +26,12 @@ impl SettingsService for RealSettings {
         self.0.tokens.get().is_some_and(|t| !t.is_empty())
     }
 
-    fn set_token(&self, token: &str) -> ServiceResult<()> {
-        self.0.tokens.set(token).map_err(svc_err)
+    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<()> {
+        connect::save_connection(settings, &self.0.paths.settings_path, token, |t| self.0.tokens.set(t)).map_err(|e| {
+            match e {
+                SaveError::Token(e) | SaveError::Settings(e) => svc_err(e),
+            }
+        })
     }
 
     fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()> {

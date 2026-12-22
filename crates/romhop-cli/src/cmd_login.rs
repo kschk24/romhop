@@ -2,6 +2,7 @@ use std::io::Write;
 
 use clap::Args;
 use romhop_core::config;
+use romhop_core::connect::{SaveError, save_connection};
 use romhop_core::error::Result as CoreResult;
 use romhop_core::token;
 
@@ -29,14 +30,13 @@ pub fn login_with(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> anyhow::Result<i32> {
-    if let Err(e) = store_token(&args.token) {
-        writeln!(err, "Could not store token: {e}")?;
-        return Ok(1);
-    }
     let mut settings = config::load_settings(&ctx.settings_path);
     settings.romm_url = args.url.clone();
-    if let Err(e) = config::save_settings(&settings, &ctx.settings_path) {
-        writeln!(err, "Could not save settings: {e}")?;
+    if let Err(e) = save_connection(&settings, &ctx.settings_path, Some(&args.token), store_token) {
+        match e {
+            SaveError::Token(e) => writeln!(err, "Could not store token: {e}")?,
+            SaveError::Settings(e) => writeln!(err, "Could not save settings: {e}")?,
+        }
         return Ok(1);
     }
     writeln!(out, "Saved RomM URL {} and token.", args.url)?;

@@ -59,7 +59,9 @@ fn wizard_library_selection_download_sync() {
     assert_eq!(result.settings.romm_url, "http://romm.test");
     assert!(result.scan);
     svc.settings.save(&result.settings).unwrap();
-    svc.settings.set_token(&result.token).unwrap();
+    svc.settings
+        .save_connection(&result.settings, Some(&result.token))
+        .unwrap();
     assert!(!should_auto_launch(&svc.settings.load(), svc.settings.has_token()));
 
     // 2. Library loads; selection survives platform switches and spans platforms.

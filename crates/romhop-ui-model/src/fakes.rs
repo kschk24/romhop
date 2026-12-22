@@ -328,9 +328,11 @@ impl SettingsService for FakeSettings {
     fn has_token(&self) -> bool {
         lock(&self.token).as_deref().is_some_and(|t| !t.is_empty())
     }
-    fn set_token(&self, token: &str) -> ServiceResult<()> {
-        *lock(&self.token) = Some(token.to_owned());
-        Ok(())
+    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<()> {
+        if let Some(token) = token {
+            *lock(&self.token) = Some(token.to_owned());
+        }
+        self.save(settings)
     }
     /// Fails with "Connection failed" unless `ping_ok`.
     fn test_connection(&self, _url: &str, _token: &str) -> ServiceResult<()> {
