@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use super::{QueueEntry, QueuedGame};
 use crate::error::Result;
-use crate::fsutil::write_atomic;
+use crate::fsutil::write_atomic_unsynced;
 use crate::model::Rom;
 
 const VERSION: u64 = 2;
@@ -65,7 +65,8 @@ impl QueueFile {
         }
     }
 
-    /// Written atomically: a kill mid-write must not lose the queue.
+    /// Written atomically: a kill mid-write must not lose the queue. Not synced: commands save on the UI thread,
+    /// and a queue lost to a power loss is just empty.
     pub fn save(&self, path: &Path) -> Result<()> {
         let items = self.entries.iter().map(|entry| match entry {
             QueueEntry::Game(game) => Item::Game {
@@ -82,7 +83,7 @@ impl QueueFile {
             paused: self.paused,
             items: items.collect(),
         };
-        write_atomic(path, &serde_json::to_vec_pretty(&document)?)
+        write_atomic_unsynced(path, &serde_json::to_vec_pretty(&document)?)
     }
 }
 

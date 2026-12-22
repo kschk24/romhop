@@ -36,24 +36,37 @@ pub(crate) fn sync_dir(dir: &Path) {
 }
 
 /// Write `bytes` to `<path>.tmp` in the same dir, then rename over `path`, so a crash never leaves a torn file.
-/// A failure removes the temp file again (best effort). Creates missing parent dirs.
+/// Both are synced, so a power loss does not either. A failure removes the temp file again (best effort).
+/// Creates missing parent dirs.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace_file(path, bytes, true)?;
+    if let Some(parent) = path.parent() {
+        sync_dir(parent);
+    }
+    Ok(())
+}
+
+/// [`write_atomic`] without any sync, for a file whose loss costs little and which the UI thread writes: a sync
+/// can take long, and it waits for it. After a power loss the file may be empty or cut off.
+pub(crate) fn write_atomic_unsynced(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace_file(path, bytes, false)
+}
+
+fn replace_file(path: &Path, bytes: &[u8], sync: bool) -> Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
     let tmp = tmp_path(path);
-    // Synced before the rename: else a power loss can leave the new name with nothing in it.
     let written = std::fs::File::create(&tmp)
         .and_then(|mut file| {
             file.write_all(bytes)?;
-            file.sync_all()
+            // Before the rename: else a power loss can leave the new name with nothing in it.
+            if sync { file.sync_all() } else { Ok(()) }
         })
         .map_err(|e| Error::io(&tmp, e))
         .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| Error::io(path, e)));
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
-    } else if let Some(parent) = path.parent() {
-        sync_dir(parent);
     }
     written
 }

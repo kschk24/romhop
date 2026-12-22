@@ -200,6 +200,9 @@ fn missing_or_corrupt_file_is_an_empty_queue() {
     for text in [
         "",
         "{not json",
+        // What a power loss can leave.
+        "\0\0\0\0",
+        r#"{"version": 2, "paused": true, "items": [{"upd"#,
         "7",
         r#"{"items": [{"update": {}}]}"#,
         r#"{"version": 3, "paused": true, "items": [{"update": {}}]}"#,
