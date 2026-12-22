@@ -1,9 +1,10 @@
 ---
 id: TASK-084.09
 title: 'A: CI upgrade test from v0.1.4 on Linux'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-22 14:34'
 labels:
   - rust-cutover
 dependencies:

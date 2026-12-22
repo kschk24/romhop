@@ -51,8 +51,37 @@ jobs:
           name: notes
           path: NOTES.md
 
-  release:
+  upgrade:
     needs: linux
+    # v0.1.4 was built on 24.04, so it needs that glibc.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: new
+      - name: Download v0.1.4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.1.4 --dir old --pattern '*.AppImage' --pattern SHA256SUMS
+          cd old && sha256sum --check --ignore-missing SHA256SUMS
+          chmod +x *.AppImage ../new/*.AppImage
+      - name: Install system libs
+        # Run time only: Qt for v0.1.4, GPUI (x11, wgpu on lavapipe) for the new version.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libdbus-1-3 \
+            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-xcb1 libxcb1 \
+            libvulkan1 mesa-vulkan-drivers libfontconfig1 libfreetype6 xvfb
+      - name: Upgrade from v0.1.4
+        run: |
+          version="$(cargo pkgid -p romhop | sed 's/.*[#@]//')"
+          xvfb-run -a scripts/upgrade_test.sh old/*.AppImage new/*.AppImage "$version"
+
+  release:
+    needs: [linux, upgrade]
     runs-on: ubuntu-latest
     if: github.event_name == 'push'   # publish only for tag pushes, never for a manual run
     permissions:
