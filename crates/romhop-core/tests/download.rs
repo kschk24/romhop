@@ -624,3 +624,51 @@ fn discard_partial_removes_both_files_and_refuses_unsafe_names() {
     }
     assert!(dir.path().join("Big.gba.part").exists());
 }
+
+#[test]
+fn resume_leaves_its_sidecar_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &body[..40], "\"e1\"", 100);
+    let meta = dir.path().join("gba/Big.gba.part.json");
+    // Spaced differently from what a rewrite would produce.
+    let written = r#"{ "size": 100, "validator": "\"e1\"" }"#;
+    std::fs::write(&meta, written).unwrap();
+    let pause = CancelToken::new();
+    pause.cancel();
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let res = download_with(&base, &r, dir.path(), None, Some(&pause), &mut |_, _| {});
+    assert!(matches!(res, Err(Error::Paused)), "got {res:?}");
+    assert_eq!(std::fs::read_to_string(&meta).unwrap(), written);
+}
+
+#[test]
+fn a_new_sidecar_replaces_the_old_one_without_truncating_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body, "\"e2\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &[9u8; 40], "\"e1\"", 100);
+    // A second name for the old sidecar: it keeps the old bytes unless the file is rewritten in place.
+    let old = dir.path().join("old.json");
+    std::fs::hard_link(dir.path().join("gba/Big.gba.part.json"), &old).unwrap();
+    let before = std::fs::read(&old).unwrap();
+    let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    res.unwrap();
+    assert_eq!(std::fs::read(&old).unwrap(), before);
+}
+
+#[test]
+fn discard_partial_without_a_roms_folder_touches_nothing() {
+    // With no ROMs folder the path would start at the current directory, so the files have to be there.
+    let here = tempfile::tempdir_in(".").unwrap();
+    let system = here.path().file_name().unwrap().to_str().unwrap();
+    put_part(std::path::Path::new("."), system, "Big.gba", b"abc", "\"e1\"", 100);
+    let settings = Settings {
+        roms_root: std::path::PathBuf::new(),
+        ..default_settings()
+    };
+    discard_partial(&rom(5, system, "Big.gba", "Big", false), &settings).unwrap();
+    assert!(here.path().join("Big.gba.part").exists());
+    assert!(here.path().join("Big.gba.part.json").exists());
+}

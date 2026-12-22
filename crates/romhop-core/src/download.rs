@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::cancel::CancelToken;
-use crate::config::{Settings, roms_root_problem};
+use crate::config::{RomsRootIssue, Settings, roms_root_problem};
 use crate::error::{Error, Result};
-use crate::fsutil::{base_name, safe_component};
+use crate::fsutil::{base_name, safe_component, write_atomic};
 use crate::library::{GameWriter, norm};
 use crate::local_index::index_local_library;
 use crate::mapping_cache::{MappingCache, seed_entry};
@@ -146,6 +146,10 @@ fn part_path(system_dir: &Path, file_name: &str) -> PathBuf {
 
 /// Delete the partial file (and its sidecar) of a game that will not be downloaded any further.
 pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
+    // Without a ROMs folder there is nowhere a partial file could be; the path would start at the current directory.
+    if matches!(roms_root_problem(&settings.roms_root), Some(RomsRootIssue::NotSet)) {
+        return Ok(());
+    }
     let (system, file_name) = target_names(rom, &settings.platform_overrides)?;
     let part = part_path(&settings.roms_root.join(system), &file_name);
     for path in [resume_meta_path(&part), part] {
@@ -276,16 +280,19 @@ fn download_and_finalize(
         fs::File::create(part)
     }
     .map_err(|e| Error::io(part, e))?;
-    match validator.filter(|_| can_resume) {
-        Some(validator) => {
-            let json = serde_json::to_vec(&ResumeMeta {
-                size: full_size,
-                validator,
-            })?;
-            fs::write(&meta, json).map_err(|e| Error::io(&meta, e))?;
-        }
-        None => {
-            let _ = fs::remove_file(&meta);
+    // A resumed download already has its sidecar; writing it again could only lose it (disk still full).
+    if !resumed {
+        match validator.filter(|_| can_resume) {
+            Some(validator) => {
+                let json = serde_json::to_vec(&ResumeMeta {
+                    size: full_size,
+                    validator,
+                })?;
+                write_atomic(&meta, &json)?;
+            }
+            None => {
+                let _ = fs::remove_file(&meta);
+            }
         }
     }
     let total = full_size.or(stream.total);

@@ -7,7 +7,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Changed
 
-- A single-file download that fails because of a server error or a full disk now continues where it stopped when you try again.
+- A single-file download that fails because of a server error, a rejected API token or a full disk now continues where it stopped when you try again.
 
 ## [v0.2.0-beta.2] — 2026-12-22
 
