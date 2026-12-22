@@ -1,0 +1,299 @@
+//! The Downloads screen (spec §3.7 and §4.2): header, top card and rows.
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use romhop_ui_model::fakes::{downloads_state, queued_game};
+use romhop_ui_model::vm::downloads::CardAction::{self, *};
+use romhop_ui_model::vm::downloads::{Art, Card, DownloadsVm, about};
+use romhop_ui_model::{
+    Current, DownloadsState, Error, Finished, Halt, LoginMissing, Outcome, Phase, Problem, QueueEntry, Rom,
+    RomsRootIssue,
+};
+
+fn rom(id: i64) -> Rom {
+    Rom {
+        id,
+        name: format!("Game {id}"),
+        platform_slug: "ps2".into(),
+        platform_name: Some("PlayStation 2".into()),
+        fs_size_bytes: Some(13 << 20),
+        ..Rom::default()
+    }
+}
+
+fn entry(id: i64) -> QueueEntry {
+    QueueEntry::Game(queued_game(rom(id)))
+}
+
+fn update(version: Option<&str>) -> QueueEntry {
+    QueueEntry::Update {
+        version: version.map(Into::into),
+    }
+}
+
+/// Game 1 at 1.3 of 2.1 GB, or nothing running.
+fn state(phase: Option<Phase>, waiting: Vec<QueueEntry>, halt: Halt) -> DownloadsState {
+    let mut state = downloads_state();
+    state.current = phase.map(|phase| Current {
+        game: Arc::new(queued_game(rom(1))),
+        done: 13 << 30,
+        total: Some(21 << 30),
+        phase,
+    });
+    state.remaining.games =
+        usize::from(state.current.is_some()) + waiting.iter().filter(|e| matches!(e, QueueEntry::Game(_))).count();
+    state.waiting = waiting.into();
+    state.halt = halt;
+    state
+}
+
+fn vm(state: DownloadsState) -> DownloadsVm {
+    let mut vm = DownloadsVm::new();
+    vm.apply(&Arc::new(state));
+    vm
+}
+
+fn card(state: DownloadsState) -> Card {
+    vm(state).card().expect("a card").clone()
+}
+
+fn buttons(card: &Card) -> Vec<(CardAction, &str, bool)> {
+    card.buttons.iter().map(|b| (b.action, b.label, b.enabled)).collect()
+}
+
+fn texts(vm: &DownloadsVm) -> Vec<String> {
+    vm.waiting_rows().iter().map(|r| r.text.clone()).collect()
+}
+
+#[test]
+fn about_rounds_down_to_whole_minutes() {
+    let secs = |s| about(Duration::from_secs(s));
+    assert_eq!(secs(59), "less than a minute");
+    assert_eq!(secs(20 * 60), "about 20 min");
+    assert_eq!(secs(80 * 60), "about 1 h 20 min");
+    assert_eq!(secs(120 * 60), "about 2 h");
+}
+
+#[test]
+fn header_numbers() {
+    let mut s = state(Some(Phase::Downloading), (2..=6).map(entry).collect(), Halt::None);
+    s.remaining.bytes = 49 << 30;
+    s.remaining.bytes /= 10;
+    s.remaining.total_time = Some(Duration::from_secs(20 * 60));
+    assert_eq!(vm(s.clone()).header(), "6 games left \u{b7} 4.9 GB \u{b7} about 20 min");
+    s.remaining.exact = false;
+    assert_eq!(vm(s).header(), "6 games left \u{b7} more than 4.9 GB");
+    assert_eq!(vm(downloads_state()).header(), "");
+}
+
+#[test]
+fn card_while_downloading() {
+    let mut s = state(Some(Phase::Downloading), vec![entry(2), entry(3)], Halt::None);
+    s.remaining.current_time = Some(Duration::from_secs(180));
+    let v = vm(s);
+    let card = v.card().unwrap();
+    assert_eq!((card.title.as_deref(), card.platform.as_str()), (Some("Game 1"), "PlayStation 2"));
+    assert_eq!(card.bar, Some(Some(13. / 21.)));
+    assert_eq!(card.line.as_deref(), Some("61% \u{b7} 13.0 of 21.0 GB"));
+    assert_eq!(card.time_text(false).as_deref(), Some("about 3 min left"));
+    assert_eq!(card.time_text(true).as_deref(), Some("about 3 min"));
+    assert_eq!(buttons(card), [(Pause, "Pause", true), (Cancel(1), "Cancel", true)]);
+    // The running game is next anyway.
+    let rows = v.waiting_rows();
+    assert_eq!(rows.iter().map(|r| r.to_top).collect::<Vec<_>>(), [false, true]);
+    assert_eq!((rows[0].platform.as_str(), rows[0].size.as_str()), ("PlayStation 2", "13.0 MB"));
+}
+
+#[test]
+fn card_of_unknown_size() {
+    let mut s = state(Some(Phase::Downloading), vec![], Halt::None);
+    let current = s.current.as_mut().unwrap();
+    current.total = None;
+    s.remaining.current_time = Some(Duration::from_secs(180));
+    let card = card(s);
+    assert_eq!(card.bar, Some(None));
+    assert_eq!(card.line.as_deref(), Some("13.0 GB"));
+    assert_eq!(card.time_text(false), None);
+}
+
+#[test]
+fn card_in_the_other_phases() {
+    for (phase, line, bar, pause, cancel) in [
+        (Phase::Connecting, "Connecting\u{2026}", 0., true, true),
+        (Phase::Finishing, "Finishing\u{2026}", 1., true, false),
+        (Phase::Pausing, "Pausing\u{2026}", 13. / 21., false, false),
+        (Phase::Cancelling, "Cancelling\u{2026}", 13. / 21., false, false),
+    ] {
+        let card = card(state(Some(phase), vec![], Halt::None));
+        assert_eq!((card.line.as_deref(), card.bar), (Some(line), Some(Some(bar))));
+        assert_eq!(buttons(&card), [(Pause, "Pause", pause), (Cancel(1), "Cancel", cancel)]);
+    }
+}
+
+#[test]
+fn paused_card_shows_the_front_game_which_is_not_repeated() {
+    let mut s = state(None, vec![entry(1), entry(2)], Halt::Paused);
+    s.partial = Some((1, Some(4)));
+    let v = vm(s);
+    let card = v.card().unwrap();
+    assert_eq!((card.line.as_deref(), card.bar), (Some("Paused"), Some(Some(0.25))));
+    assert_eq!(buttons(card), [(Resume, "Resume", true), (Cancel(1), "Cancel", true)]);
+    assert_eq!(texts(&v), ["Game 2"]);
+    // Nothing downloads, so the first row can be moved up too.
+    assert!(v.waiting_rows()[0].to_top);
+}
+
+#[test]
+fn a_paused_update_at_the_front_has_no_cancel() {
+    let update_line = |version, games: Vec<QueueEntry>| {
+        let mut waiting = vec![update(version)];
+        waiting.extend(games);
+        let card = card(state(None, waiting, Halt::Paused));
+        assert_eq!(card.art, Art::Update);
+        assert_eq!(buttons(&card), [(Resume, "Resume", true)]);
+        assert_eq!(card.line.as_deref(), Some("Paused"));
+        card.note.unwrap()
+    };
+    assert_eq!(
+        update_line(Some("1.3.0"), vec![entry(2)]),
+        "romhop v1.3.0 installs here and restarts. Later games continue after that."
+    );
+    assert_eq!(update_line(Some("1.3.0"), vec![]), "romhop v1.3.0 installs here and restarts.");
+    assert_eq!(update_line(None, vec![]), "The romhop update installs here and restarts.");
+}
+
+#[test]
+fn update_row_with_and_without_games_behind() {
+    let v = vm(state(Some(Phase::Downloading), vec![update(None), entry(2)], Halt::None));
+    let row = &v.waiting_rows()[0];
+    assert_eq!(
+        row.text,
+        "The romhop update installs here and restarts. Later games continue after that."
+    );
+    assert!(!row.to_top);
+    let v = vm(state(Some(Phase::Downloading), vec![entry(2), update(Some("1.3.0"))], Halt::None));
+    assert_eq!(v.waiting_rows()[1].text, "romhop v1.3.0 installs here and restarts.");
+}
+
+#[test]
+fn stopped_cards() {
+    let again = (TryAgain, "Try again", true);
+    let settings = (OpenSettings, "Open Settings", true);
+    for (problem, text, expected) in [
+        (
+            Problem::Unreachable,
+            "Could not reach RomM. The queue continues when it is back.",
+            vec![again],
+        ),
+        (Problem::TokenRejected, "RomM rejected the API token.", vec![again, settings]),
+        (
+            Problem::LoginMissing(LoginMissing::Url),
+            "RomM URL not set. Open Settings or run the setup wizard.",
+            vec![again, settings],
+        ),
+        (
+            Problem::RomsRoot(RomsRootIssue::NotSet),
+            "ROMs folder not set. Open Settings and set the ROMs folder.",
+            vec![again, settings],
+        ),
+        (
+            Problem::DiskFull,
+            "The disk is full. Free some space, then try again.",
+            vec![again],
+        ),
+        (
+            Problem::OtherServer,
+            "These games were queued from another RomM address.",
+            vec![
+                (Continue, "Continue", true),
+                (RemoveOtherServer, "Remove all", true),
+            ],
+        ),
+    ] {
+        let v = vm(state(None, vec![entry(1), entry(2)], Halt::Problem(problem)));
+        let card = v.card().unwrap();
+        assert_eq!(card.problem.as_deref(), Some(text));
+        assert_eq!(card.title.as_deref(), Some("Game 1"));
+        assert_eq!(card.bar, None);
+        assert_eq!(buttons(card), expected);
+        assert_eq!(texts(&v), ["Game 2"]);
+    }
+}
+
+#[test]
+fn installing_card() {
+    let v = vm(state(None, vec![entry(2)], Halt::InstallingUpdate));
+    let card = v.card().unwrap();
+    assert_eq!(card.title.as_deref(), Some("Installing the update\u{2026}"));
+    assert!(card.buttons.is_empty());
+    assert_eq!(texts(&v), ["Game 2"]);
+}
+
+#[test]
+fn between_two_games_the_next_one_connects() {
+    let card = card(state(None, vec![entry(1)], Halt::None));
+    assert_eq!(card.line.as_deref(), Some("Connecting\u{2026}"));
+    assert_eq!(buttons(&card), [(Pause, "Pause", true), (Cancel(1), "Cancel", false)]);
+}
+
+fn settled(id: i64, outcome: Outcome) -> Finished {
+    Finished {
+        game: Arc::new(queued_game(rom(id))),
+        outcome,
+        at: SystemTime::UNIX_EPOCH,
+    }
+}
+
+#[test]
+fn finished_rows_failed_first_then_newest_first() {
+    let failed = || Outcome::Failed(Arc::new(Error::NotOnServer));
+    let mut s = downloads_state();
+    s.finished = [
+        settled(4, Outcome::Downloaded),
+        settled(3, failed()),
+        settled(2, Outcome::AlreadyLocal),
+        settled(1, failed()),
+    ]
+    .into();
+    let v = vm(s);
+    let rows = v.finished_rows();
+    assert_eq!(rows.iter().map(|r| r.rom_id).collect::<Vec<_>>(), [3, 1, 4, 2]);
+    assert_eq!(rows[0].info, "Not found on the server any more");
+    assert_eq!((rows[2].info.as_str(), rows[3].info.as_str()), ("13.0 MB", "Already local"));
+    assert!(rows[0].time.is_none() && rows[2].time.as_ref().is_some_and(|t| t.len() == 5));
+    assert_eq!(v.finished_counts(), "2 failed, 2 done");
+    assert!(v.card().is_none() && !v.empty());
+    assert!(vm(downloads_state()).empty());
+}
+
+#[test]
+fn speed_texts() {
+    let mut s = downloads_state();
+    s.speed.now = 4 << 20;
+    s.speed.average = 36 << 20;
+    s.speed.average /= 10;
+    s.speed.peak = 42 << 20;
+    s.speed.peak /= 10;
+    let v = vm(s);
+    let wide = v.graph(false);
+    assert_eq!(
+        [wide.label, &wide.now, &wide.average, &wide.peak],
+        ["Speed, last 5 minutes", "4.0 MB/s", "Average 3.6 MB/s", "Peak 4.2 MB/s"]
+    );
+    let narrow = v.graph(true);
+    assert_eq!(
+        [narrow.label, &narrow.average, &narrow.peak],
+        ["Last 5 min", "Avg 3.6", "Peak 4.2"]
+    );
+    assert_eq!(vm(downloads_state()).graph(false).now, "0.0 MB/s");
+}
+
+#[test]
+fn platform_names_are_asked_once_and_replace_the_servers() {
+    let mut v = vm(state(Some(Phase::Downloading), vec![entry(2)], Halt::None));
+    assert_eq!(v.unnamed_platforms(), ["ps2"]);
+    assert!(v.unnamed_platforms().is_empty());
+    v.set_platform_names([("ps2".into(), "PS2".into())].into());
+    assert_eq!(v.card().unwrap().platform, "PS2");
+    assert_eq!(v.waiting_rows()[0].platform, "PS2");
+}

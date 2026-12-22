@@ -1,0 +1,515 @@
+//! Downloads screen (spec §4): every text and row comes from the queue's `DownloadsState`. The screen
+//! only lays it out.
+//!
+//! - The top card shows the running game, or the front entry while nothing runs. A front game on the card
+//!   is not repeated in "Up next".
+//! - Finished rows: failed first, then newest first.
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use chrono::{DateTime, Local};
+use romhop_core::Rom;
+use romhop_core::download_manager::{
+    Current, DownloadsState, EntryId, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame,
+};
+
+use super::failure;
+use crate::{human_size, human_speed};
+
+pub const TITLE: &str = "Downloads";
+pub const UP_NEXT: &str = "Up next";
+pub const REMOVE_ALL: &str = "Remove all";
+pub const FINISHED: &str = "Finished";
+pub const CLEAR: &str = "Clear";
+pub const MOVE_TO_TOP: &str = "Move to top";
+pub const REMOVE: &str = "Remove from queue";
+pub const TRY_AGAIN: &str = "Try again";
+pub const EMPTY_TITLE: &str = "No downloads yet";
+pub const EMPTY_TEXT: &str = "Select games in the library to download them.";
+pub const GO_TO_LIBRARY: &str = "Go to library";
+const INSTALLING: &str = "Installing the update\u{2026}";
+const PAUSED: &str = "Paused";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardAction {
+    Pause,
+    Resume,
+    /// The game with this rom id.
+    Cancel(i64),
+    TryAgain,
+    OpenSettings,
+    /// Keep the games of another address.
+    Continue,
+    /// Remove the games of another address.
+    RemoveOtherServer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardButton {
+    pub action: CardAction,
+    pub label: &'static str,
+    pub enabled: bool,
+}
+
+/// What stands in the cover's place.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Art {
+    /// `None` while only the game's name is known.
+    Cover(Option<Box<Rom>>),
+    Update,
+}
+
+/// The top card. Parts that are `None` are left out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    pub art: Art,
+    /// Bold first line.
+    pub title: Option<String>,
+    pub platform: String,
+    /// The bar; `Some(None)` is a moving segment (size unknown).
+    pub bar: Option<Option<f32>>,
+    /// Why the queue stopped.
+    pub problem: Option<String>,
+    /// What the update at the front does.
+    pub note: Option<String>,
+    /// Line under the bar.
+    pub line: Option<String>,
+    time_left: Option<String>,
+    pub buttons: Vec<CardButton>,
+}
+
+impl Card {
+    /// Time left of the game; `narrow` is the card of a small window.
+    pub fn time_text(&self, narrow: bool) -> Option<String> {
+        let time = self.time_left.as_ref()?;
+        Some(if narrow { time.clone() } else { format!("{time} left") })
+    }
+}
+
+/// Texts of the speed history beside the card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Graph {
+    pub label: &'static str,
+    pub now: String,
+    pub average: String,
+    pub peak: String,
+}
+
+/// A row of "Up next".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingRow {
+    pub id: EntryId,
+    /// The game's name, or what the update does.
+    pub text: String,
+    pub platform: String,
+    pub size: String,
+    /// The row has "Move to top".
+    pub to_top: bool,
+    at: usize,
+}
+
+/// A row of "Finished".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinishedRow {
+    pub rom_id: i64,
+    pub name: String,
+    /// Reason of a failure, else the size or "Already local".
+    pub info: String,
+    /// A failed row has "Try again" instead of the time.
+    pub time: Option<String>,
+    at: usize,
+}
+
+impl FinishedRow {
+    pub fn failed(&self) -> bool {
+        self.time.is_none()
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct DownloadsVm {
+    state: Option<Arc<DownloadsState>>,
+    /// Display names by platform slug.
+    platforms: HashMap<String, String>,
+    asked: HashSet<String>,
+    card: Option<Card>,
+    waiting: Vec<WaitingRow>,
+    finished: Vec<FinishedRow>,
+}
+
+impl DownloadsVm {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn apply(&mut self, state: &Arc<DownloadsState>) {
+        self.state = Some(state.clone());
+        self.rebuild();
+    }
+
+    /// Platform slugs in the queue whose display name has not been asked for yet; each comes once.
+    pub fn unnamed_platforms(&mut self) -> Vec<String> {
+        let Some(state) = &self.state else {
+            return Vec::new();
+        };
+        let games = state.current.iter().map(|c| &*c.game);
+        let games = games.chain(state.waiting.iter().filter_map(game));
+        let games = games.chain(state.finished.iter().map(|f| &*f.game));
+        let mut slugs = Vec::new();
+        for slug in games.map(|g| &g.rom.platform_slug) {
+            if !slug.is_empty() && !self.asked.contains(slug) {
+                self.asked.insert(slug.clone());
+                slugs.push(slug.clone());
+            }
+        }
+        slugs
+    }
+
+    pub fn set_platform_names(&mut self, names: HashMap<String, String>) {
+        self.platforms.extend(names);
+        self.rebuild();
+    }
+
+    /// "6 games left · 4.9 GB · about 20 min"; empty when no game is left.
+    pub fn header(&self) -> String {
+        let Some(remaining) = self.state.as_ref().map(|s| s.remaining) else {
+            return String::new();
+        };
+        let games = match remaining.games {
+            0 => return String::new(),
+            1 => "1 game left".into(),
+            n => format!("{n} games left"),
+        };
+        let size = human_size(remaining.bytes);
+        if !remaining.exact {
+            return format!("{games} \u{b7} more than {size}");
+        }
+        match remaining.total_time {
+            Some(time) => format!("{games} \u{b7} {size} \u{b7} {}", about(time)),
+            None => format!("{games} \u{b7} {size}"),
+        }
+    }
+
+    pub fn card(&self) -> Option<&Card> {
+        self.card.as_ref()
+    }
+
+    pub fn graph(&self, narrow: bool) -> Graph {
+        let (now, average, peak) = self
+            .state
+            .as_ref()
+            .map_or((0, 0, 0), |s| (s.speed.now, s.speed.average, s.speed.peak));
+        let speed = |bytes: u64| match bytes {
+            0 => "0.0 MB/s".into(),
+            b => human_speed(b as f64),
+        };
+        // The narrow card has no room for units: both are MB/s.
+        let mb = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1 << 20));
+        let (label, average, peak) = if narrow {
+            ("Last 5 min", format!("Avg {}", mb(average)), format!("Peak {}", mb(peak)))
+        } else {
+            (
+                "Speed, last 5 minutes",
+                format!("Average {}", speed(average)),
+                format!("Peak {}", speed(peak)),
+            )
+        };
+        Graph {
+            label,
+            now: speed(now),
+            average,
+            peak,
+        }
+    }
+
+    pub fn waiting_rows(&self) -> &[WaitingRow] {
+        &self.waiting
+    }
+
+    pub fn finished_rows(&self) -> &[FinishedRow] {
+        &self.finished
+    }
+
+    /// The game whose cover a row shows; `None` for the update and while only the name is known.
+    pub fn waiting_cover(&self, row: &WaitingRow) -> Option<&Rom> {
+        let entry = self.state.as_ref()?.waiting.get(row.at)?;
+        game(entry).filter(|g| !g.needs_lookup).map(|g| &g.rom)
+    }
+
+    pub fn finished_cover(&self, row: &FinishedRow) -> Option<&Rom> {
+        let game = &self.state.as_ref()?.finished.get(row.at)?.game;
+        (!game.needs_lookup).then_some(&game.rom)
+    }
+
+    /// "1 failed, 2 done".
+    pub fn finished_counts(&self) -> String {
+        let failed = self.finished.iter().filter(|r| r.failed()).count();
+        match (failed, self.finished.len() - failed) {
+            (0, done) => format!("{done} done"),
+            (failed, 0) => format!("{failed} failed"),
+            (failed, done) => format!("{failed} failed, {done} done"),
+        }
+    }
+
+    /// Nothing to show at all.
+    pub fn empty(&self) -> bool {
+        self.card.is_none() && self.waiting.is_empty() && self.finished.is_empty()
+    }
+
+    fn platform(&self, rom: &Rom) -> String {
+        self.platforms
+            .get(&rom.platform_slug)
+            .cloned()
+            .or_else(|| rom.platform_name.clone())
+            .unwrap_or_else(|| rom.platform_slug.clone())
+    }
+
+    fn rebuild(&mut self) {
+        let Some(state) = self.state.clone() else {
+            return;
+        };
+        let front = self.front_card(&state);
+        let skip = usize::from(front.is_some());
+        self.card = match (&state.current, &state.halt) {
+            (Some(current), _) => Some(self.current_card(&state, current)),
+            (None, Halt::InstallingUpdate) => Some(Card {
+                title: Some(INSTALLING.into()),
+                ..blank(Art::Update)
+            }),
+            (None, _) => front,
+        };
+        let running = state.current.is_some();
+        self.waiting = state
+            .waiting
+            .iter()
+            .enumerate()
+            .skip(skip)
+            .map(|(at, entry)| match entry {
+                QueueEntry::Game(game) => WaitingRow {
+                    id: entry.id(),
+                    text: game.rom.name.clone(),
+                    platform: self.platform(&game.rom),
+                    size: game.rom.fs_size_bytes.map(human_size).unwrap_or_default(),
+                    // While a game downloads the first row is next anyway.
+                    to_top: !(running && at == 0),
+                    at,
+                },
+                QueueEntry::Update { version } => WaitingRow {
+                    id: entry.id(),
+                    text: update_text(version.as_deref(), &state.waiting[at + 1..]),
+                    platform: String::new(),
+                    size: String::new(),
+                    to_top: false,
+                    at,
+                },
+            })
+            .collect();
+        let mut finished: Vec<FinishedRow> = state
+            .finished
+            .iter()
+            .enumerate()
+            .map(|(at, done)| {
+                let rom = &done.game.rom;
+                let (info, time) = match &done.outcome {
+                    Outcome::Failed(error) => (failure::download(&rom.name, rom.id, error), None),
+                    Outcome::AlreadyLocal => ("Already local".into(), Some(clock_time(done.at))),
+                    Outcome::Downloaded => (
+                        rom.fs_size_bytes.map(human_size).unwrap_or_default(),
+                        Some(clock_time(done.at)),
+                    ),
+                };
+                FinishedRow {
+                    rom_id: rom.id,
+                    name: rom.name.clone(),
+                    info,
+                    time,
+                    at,
+                }
+            })
+            .collect();
+        // Stable: newest first within each half.
+        finished.sort_by_key(|r| !r.failed());
+        self.finished = finished;
+    }
+
+    /// The card of the front entry while nothing runs. `None`: no entry belongs on the card.
+    fn front_card(&self, state: &DownloadsState) -> Option<Card> {
+        if state.current.is_some() || state.halt == Halt::InstallingUpdate {
+            return None;
+        }
+        let problem = match &state.halt {
+            Halt::Problem(problem) => Some(problem),
+            _ => None,
+        };
+        let paused = state.halt == Halt::Paused;
+        let mut card = match state.waiting.first()? {
+            QueueEntry::Game(game) => self.game_card(game),
+            QueueEntry::Update { version } => {
+                // With nothing halted the queue is about to reach it.
+                if !paused && problem.is_none() {
+                    return None;
+                }
+                Card {
+                    note: Some(update_text(version.as_deref(), &state.waiting[1..])),
+                    ..blank(Art::Update)
+                }
+            }
+        };
+        let id = match state.waiting.first().map(QueueEntry::id) {
+            Some(EntryId::Game(id)) => Some(id),
+            _ => None,
+        };
+        if let Some(problem) = problem {
+            card.note = None;
+            card.problem = Some(failure::problem(problem));
+            card.buttons = problem_buttons(problem);
+        } else if paused {
+            card.line = Some(PAUSED.into());
+            card.buttons = vec![primary_resume()];
+            if let Some(id) = id {
+                card.bar = Some(Some(state.partial.map_or(0., |(done, total)| fraction(done, total).unwrap_or(0.))));
+                card.buttons.push(button(CardAction::Cancel(id), "Cancel", true));
+            }
+        } else {
+            // Between two games: the next one is about to start.
+            card.bar = Some(Some(0.));
+            card.line = Some("Connecting\u{2026}".into());
+            card.buttons = vec![button(CardAction::Pause, "Pause", true)];
+            if let Some(id) = id {
+                card.buttons.push(button(CardAction::Cancel(id), "Cancel", false));
+            }
+        }
+        Some(card)
+    }
+
+    fn current_card(&self, state: &DownloadsState, current: &Current) -> Card {
+        let total = current.total.filter(|t| *t > 0);
+        let done = fraction(current.done, total);
+        let (bar, line) = match current.phase {
+            Phase::Connecting => (Some(0.), "Connecting\u{2026}".into()),
+            Phase::Finishing => (Some(1.), "Finishing\u{2026}".into()),
+            Phase::Pausing => (done.or(Some(0.)), "Pausing\u{2026}".into()),
+            Phase::Cancelling => (done.or(Some(0.)), "Cancelling\u{2026}".into()),
+            Phase::Downloading => (done, amounts(current.done, total)),
+        };
+        let stopping = matches!(current.phase, Phase::Pausing | Phase::Cancelling);
+        let time_left = (current.phase == Phase::Downloading && total.is_some())
+            .then_some(state.remaining.current_time)
+            .flatten()
+            .map(about);
+        Card {
+            bar: Some(bar),
+            line: Some(line),
+            time_left,
+            buttons: vec![
+                button(CardAction::Pause, "Pause", !stopping),
+                button(
+                    CardAction::Cancel(current.game.rom.id),
+                    "Cancel",
+                    !stopping && current.phase != Phase::Finishing,
+                ),
+            ],
+            ..self.game_card(&current.game)
+        }
+    }
+
+    fn game_card(&self, game: &QueuedGame) -> Card {
+        Card {
+            title: Some(game.rom.name.clone()),
+            platform: self.platform(&game.rom),
+            ..blank(Art::Cover((!game.needs_lookup).then(|| Box::new(game.rom.clone()))))
+        }
+    }
+}
+
+/// "less than a minute", "about 20 min", "about 1 h 20 min".
+pub fn about(time: Duration) -> String {
+    let minutes = time.as_secs() / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "less than a minute".into(),
+        (0, m) => format!("about {m} min"),
+        (h, 0) => format!("about {h} h"),
+        (h, m) => format!("about {h} h {m} min"),
+    }
+}
+
+fn blank(art: Art) -> Card {
+    Card {
+        art,
+        title: None,
+        platform: String::new(),
+        bar: None,
+        problem: None,
+        note: None,
+        line: None,
+        time_left: None,
+        buttons: Vec::new(),
+    }
+}
+
+fn game(entry: &QueueEntry) -> Option<&QueuedGame> {
+    match entry {
+        QueueEntry::Game(game) => Some(game),
+        QueueEntry::Update { .. } => None,
+    }
+}
+
+fn button(action: CardAction, label: &'static str, enabled: bool) -> CardButton {
+    CardButton { action, label, enabled }
+}
+
+fn primary_resume() -> CardButton {
+    button(CardAction::Resume, "Resume", true)
+}
+
+fn problem_buttons(problem: &Problem) -> Vec<CardButton> {
+    let again = button(CardAction::TryAgain, TRY_AGAIN, true);
+    match problem {
+        Problem::Unreachable | Problem::DiskFull => vec![again],
+        Problem::TokenRejected | Problem::LoginMissing(_) | Problem::RomsRoot(_) => {
+            vec![again, button(CardAction::OpenSettings, "Open Settings", true)]
+        }
+        Problem::OtherServer => vec![
+            button(CardAction::Continue, "Continue", true),
+            button(CardAction::RemoveOtherServer, REMOVE_ALL, true),
+        ],
+    }
+}
+
+fn update_text(version: Option<&str>, after: &[QueueEntry]) -> String {
+    let mut text = match version {
+        Some(v) => format!("romhop v{} installs here and restarts.", v.trim_start_matches('v')),
+        None => "The romhop update installs here and restarts.".into(),
+    };
+    if after.iter().any(|e| game(e).is_some()) {
+        text += " Later games continue after that.";
+    }
+    text
+}
+
+fn fraction(done: u64, total: Option<u64>) -> Option<f32> {
+    total
+        .filter(|t| *t > 0)
+        .map(|t| (done as f64 / t as f64).min(1.) as f32)
+}
+
+/// "62% · 1.3 of 2.1 GB"; only the bytes so far when the size is unknown.
+fn amounts(done: u64, total: Option<u64>) -> String {
+    let Some(total) = total else {
+        return human_size(done);
+    };
+    let percent = (u128::from(done) * 100 / u128::from(total)).min(100);
+    let (done, total) = (human_size(done), human_size(total));
+    // One unit is enough when both have the same.
+    let done = match (done.split_once(' '), total.split_once(' ')) {
+        (Some((value, a)), Some((_, b))) if a == b => value.to_string(),
+        _ => done,
+    };
+    format!("{percent}% \u{b7} {done} of {total}")
+}
+
+/// Local time of day.
+fn clock_time(at: SystemTime) -> String {
+    DateTime::<Local>::from(at).format("%H:%M").to_string()
+}
