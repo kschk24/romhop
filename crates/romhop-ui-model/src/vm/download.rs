@@ -1,6 +1,6 @@
 //! Footer download area (spec §8). Use `crate::human_size`/`human_speed`.
 //!
-//! - While a batch runs: position, bytes, speed and the queue behind it, over a bar. Unknown item size
+//! - While a batch runs: games left, bytes and speed, over a bar. Unknown item size
 //!   (`total` `None`/0) shows bytes so far and no fraction.
 //! - A failed item becomes a line for the activity log; the batch goes on, and the failures are counted
 //!   in the result at the end, so a later game cannot hide them.
@@ -132,31 +132,32 @@ impl DownloadVm {
         }
     }
 
-    /// "2/5 Frog Quest".
+    /// "5 left \u{b7} Frog Quest": games still to download, the current one included. Just the name for
+    /// the last one.
     pub fn running_label(&self) -> String {
         match &self.item {
-            Some((_, name, index, total)) => format!("{index}/{total} {name}"),
+            Some((_, name, ..)) => match self.batch_left + self.waiting() {
+                0 | 1 => name.clone(),
+                left => format!("{left} left \u{b7} {name}"),
+            },
             None => "Starting download\u{2026}".into(),
         }
     }
 
-    /// The numbers right of the label, shortened so that both fit into `max_chars`: the queue goes
-    /// first, then the speed, then everything but the percentage. The view cuts the name after that.
+    /// The numbers right of the label, shortened so that both fit into `max_chars`: the speed goes
+    /// first, then everything but the percentage. The view cuts the name after that.
     pub fn numbers(&self, max_chars: usize) -> String {
         let room = max_chars.saturating_sub(self.running_label().chars().count() + 2);
         let fits = |s: &String| s.chars().count() <= room;
-        let waiting = self.waiting();
-        let queued = (waiting > 0).then(|| format!("{waiting} queued"));
         let Some((done, total, rate)) = self.bytes else {
-            return queued.filter(fits).unwrap_or_default();
+            return String::new();
         };
         let amounts = match total {
             Some(total) => sizes(done, total),
             None => human_size(done),
         };
         let with_speed = format!("{amounts} \u{b7} {}", human_speed(rate));
-        let full = queued.map(|q| format!("{with_speed} \u{b7} {q}"));
-        if let Some(s) = full.into_iter().chain([with_speed, amounts.clone()]).find(fits) {
+        if let Some(s) = [with_speed, amounts.clone()].into_iter().find(fits) {
             return s;
         }
         match total {

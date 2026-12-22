@@ -73,7 +73,7 @@ fn running_row_has_position_bytes_and_speed() {
     let mut vm = DownloadVm::new();
     vm.apply(&E::BatchStarted { total: 5 });
     started(&mut vm, "Sonic", 2, 5);
-    assert_eq!(vm.running_label(), "2/5 Sonic");
+    assert_eq!(vm.running_label(), "4 left \u{b7} Sonic");
     assert_eq!(vm.fraction(), Some(0.));
     assert_eq!(vm.numbers(80), "");
 
@@ -98,15 +98,14 @@ fn numbers_give_way_as_the_row_narrows() {
     vm.apply(&E::BatchStarted { total: 5 });
     started(&mut vm, "Frog Quest", 2, 5);
     progress(&mut vm, 12 << 20, Some(40 << 20), 1_258_291.2);
-    // "2/5 Frog Quest" takes 14 characters, the gap 2.
-    let full = "12.0 / 40.0 MB \u{b7} 1.2 MB/s \u{b7} 3 queued";
-    assert_eq!(vm.numbers(16 + full.chars().count()), full);
-    assert_eq!(
-        vm.numbers(16 + full.chars().count() - 1),
-        "12.0 / 40.0 MB \u{b7} 1.2 MB/s"
-    );
-    assert_eq!(vm.numbers(30), "12.0 / 40.0 MB");
-    assert_eq!(vm.numbers(29), "30%");
+    // Four of the batch and the three behind it.
+    assert_eq!(vm.running_label(), "7 left \u{b7} Frog Quest");
+    // The label takes 19 characters, the gap 2.
+    let full = "12.0 / 40.0 MB \u{b7} 1.2 MB/s";
+    assert_eq!(vm.numbers(21 + full.chars().count()), full);
+    assert_eq!(vm.numbers(21 + full.chars().count() - 1), "12.0 / 40.0 MB");
+    assert_eq!(vm.numbers(35), "12.0 / 40.0 MB");
+    assert_eq!(vm.numbers(34), "30%");
     assert_eq!(vm.numbers(5), "30%", "the name is cut last, by the view");
 }
 

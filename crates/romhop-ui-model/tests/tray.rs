@@ -31,14 +31,17 @@ fn tooltip_shows_download_progress_and_sync() {
         index: 2,
         total: 5,
     }));
-    assert_eq!(vm.tooltip(), "romhop: Downloading Zelda (2/5) - sync watching");
+    assert_eq!(vm.tooltip(), "romhop: Downloading Zelda \u{b7} 4 left - sync watching");
     assert!(vm.on_event(&AppEvent::Download(DownloadEvent::Progress {
         rom_id: 1,
         done: 43,
         total: Some(100),
         bytes_per_sec: 1.0,
     })));
-    assert_eq!(vm.tooltip(), "romhop: Downloading Zelda (2/5) 43% - sync watching");
+    assert_eq!(
+        vm.tooltip(),
+        "romhop: Downloading Zelda 43% \u{b7} 4 left - sync watching"
+    );
     assert!(vm.on_event(&AppEvent::Download(DownloadEvent::BatchFinished {
         completed: 5,
         skipped: 0,

@@ -1,6 +1,6 @@
 //! Tray menu entries, actions and tooltip (TASK-072.23). Text and state here; the Linux tray in
 //! `romhop_gui::platform` only draws entries and calls [`action_events`] on a click.
-use crate::events::{AppEvent, DownloadEvent, Route, SyncEvent, SyncState};
+use crate::events::{AppEvent, DownloadEvent, QueueEvent, Route, SyncEvent, SyncState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
@@ -32,6 +32,8 @@ struct Running {
 pub struct TrayVm {
     sync: Option<SyncState>,
     download: Option<Running>,
+    /// Games in the queue, the running one included.
+    pending: usize,
 }
 
 impl TrayVm {
@@ -43,6 +45,7 @@ impl TrayVm {
         let before = (self.sync_running(), self.tooltip());
         match event {
             AppEvent::Sync(SyncEvent::State(s)) => self.sync = Some(*s),
+            AppEvent::Queue(QueueEvent::Changed { pending, .. }) => self.pending = *pending,
             AppEvent::Download(DownloadEvent::ItemStarted { name, index, total, .. }) => {
                 self.download = Some(Running {
                     name: name.clone(),
@@ -62,6 +65,9 @@ impl TrayVm {
             _ => {}
         }
         before != (self.sync_running(), self.tooltip())
+    }
+    pub fn sync_state(&self) -> Option<SyncState> {
+        self.sync
     }
     /// Adopt the sync state the sync indicator holds (its vm sees `Stopped`, restarts and toggles that
     /// `SyncEvent::State` alone misses). Returns true when the state changed.
@@ -87,7 +93,7 @@ impl TrayVm {
             entry(TrayAction::Quit, "Quit"),
         ]
     }
-    /// Hover text: "Downloading X (2/5) 43%" while a download runs, plus sync status; idle text otherwise.
+    /// Hover text: "Downloading X 43% · 4 left" while a download runs, plus sync status; idle text otherwise.
     pub fn tooltip(&self) -> String {
         let sync = match self.sync.unwrap_or(SyncState::Off) {
             SyncState::Off => "sync off",
@@ -99,10 +105,11 @@ impl TrayVm {
         match &self.download {
             Some(run) => {
                 let pct = run.percent.map(|p| format!(" {p}%")).unwrap_or_default();
-                format!(
-                    "romhop: Downloading {} ({}/{}){pct} - {sync}",
-                    run.name, run.index, run.total
-                )
+                let left = match (run.total + 1).saturating_sub(run.index).max(self.pending) {
+                    0 | 1 => String::new(),
+                    n => format!(" \u{b7} {n} left"),
+                };
+                format!("romhop: Downloading {}{pct}{left} - {sync}", run.name)
             }
             None => format!("romhop: idle - {sync}"),
         }

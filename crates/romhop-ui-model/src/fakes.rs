@@ -155,6 +155,8 @@ pub struct FakeDownloads {
     pub queued: Mutex<Vec<Rom>>,
     /// `run_queue` leaves the queue as it is, as if the app quit before the first item settled.
     pub quit_before_download: AtomicBool,
+    /// How often `run_queue` was called.
+    pub runs: AtomicUsize,
     pub barrier: Mutex<bool>,
 }
 
@@ -166,6 +168,7 @@ impl Default for FakeDownloads {
             calls: Mutex::default(),
             queued: Mutex::default(),
             quit_before_download: AtomicBool::new(false),
+            runs: AtomicUsize::new(0),
             barrier: Mutex::default(),
         }
     }
@@ -244,6 +247,7 @@ impl DownloadService for FakeDownloads {
     }
     /// Runs the queued roms as one batch, then `UpdateBarrierReached` if a barrier was queued.
     fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
+        self.runs.fetch_add(1, Ordering::SeqCst);
         if self.quit_before_download.load(Ordering::SeqCst) {
             return DownloadSummary::default();
         }

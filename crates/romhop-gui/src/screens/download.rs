@@ -16,8 +16,10 @@ pub struct DownloadBar {
     pub ui: Ui,
     vm: DownloadVm,
     selected: Vec<Rom>,
-    /// Token of the running batch; `None` when idle.
+    /// Token of the running queue; `None` when idle.
     cancel: Option<CancelToken>,
+    /// Games were added to the running queue; its run may end without having seen them.
+    added_while_running: bool,
 }
 
 impl DownloadBar {
@@ -27,6 +29,7 @@ impl DownloadBar {
             vm: DownloadVm::new(),
             selected: Vec::new(),
             cancel: None,
+            added_while_running: false,
         };
         bar.resume_queue(cx);
         bar
@@ -51,7 +54,7 @@ impl DownloadBar {
         run_bg(
             cx,
             move || svc.run_queue(&events, &token),
-            |this, summary, _cx| {
+            |this, summary, cx| {
                 // The service's own BatchFinished may still sit in the channel; settle now anyway.
                 this.cancel = None;
                 if this.vm.is_running() {
@@ -61,6 +64,16 @@ impl DownloadBar {
                         failed: summary.failed,
                         cancelled: summary.cancelled,
                     });
+                }
+                // Once per addition, so a queue that cannot run (server down) does not loop.
+                if std::mem::take(&mut this.added_while_running)
+                    && !summary.cancelled
+                    && this.ui.services.downloads.queue_snapshot().pending > 0
+                {
+                    this.vm.apply(&DownloadEvent::BatchStarted {
+                        total: this.ui.services.downloads.queue_snapshot().pending,
+                    });
+                    this.run_queue(cx);
                 }
             },
         );
@@ -89,18 +102,21 @@ impl DownloadBar {
                 if let Some(line) = self.vm.apply(ev) {
                     self.ui.events.activity(ActivityKind::Error, line);
                 }
-                if matches!(ev, DownloadEvent::BatchFinished { .. }) {
-                    self.cancel = None;
-                }
             }
             _ => return,
         }
         cx.notify();
     }
 
-    /// Start one batch. Ignored while a batch runs or when `roms` is empty.
+    /// Queue `roms` and run the queue; a running one picks them up after its current batch.
     fn start(&mut self, roms: Vec<Rom>, cx: &mut Context<Self>) {
-        if roms.is_empty() || self.vm.is_running() || self.cancel.is_some() {
+        if roms.is_empty() {
+            return;
+        }
+        if self.vm.is_running() || self.cancel.is_some() {
+            self.added_while_running = true;
+            self.ui.services.downloads.enqueue(roms, &self.ui.events);
+            cx.notify();
             return;
         }
         // Flip to running now so a double click cannot start a second batch.

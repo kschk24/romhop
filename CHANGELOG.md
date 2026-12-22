@@ -214,6 +214,8 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. The family is picked in Settings from preview cards (or `romhop config set theme espresso`) and applies on Save; each follows the light/dark/system setting.
 
 - **Rust GUI redesign (TASK-077, TASK-073)**: every screen has the new look and works by keyboard.
+- Rust GUI: Download on the detail panel while another download runs now adds the game to the queue instead of doing nothing.
+- Rust GUI: the download footer and tray tooltip show how many games are left instead of a batch position like 2/5.
   - New theme tokens (control, strong border, hover, focus and scrim colors, a small radius, two more type sizes) in all three families; every text and edge pair is contrast-tested.
   - JetBrains Mono (SIL OFL 1.1) ships with the GUI and is used everywhere, with ligatures off; the license text is added to the AppImage and Windows packages.
   - Buttons and checkboxes are reachable with Tab and work with Enter and Space; keyboard focus shows a ring. A checkbox label is part of the click target, search fields have a clear button, and busy indicators stand still when the desktop asks for reduced motion.
