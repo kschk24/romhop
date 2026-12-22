@@ -720,5 +720,94 @@ fn downloads_screenshots() {
             capture(&mut cx, "light");
             cx.update(|cx| cx.set_global(Theme::moss_dark()));
         }
+        // A row taken from the fourth place to the second, then keyboard focus on a row of each list.
+        for theme in [Theme::moss_dark(), Theme::moss_light()] {
+            let light = theme.bg == Theme::moss_light().bg;
+            let name = |shot: &str| format!("{shot}{}", if light { "-light" } else { "" });
+            cx.update(|cx| cx.set_global(theme));
+            // The list keeps its scroll position: one short enough to reset it, then the queue.
+            let mut short = mockup_queue();
+            short.waiting = short.waiting[..1].into();
+            short.finished = [].into();
+            show(&mut cx, short, Route::Downloads, false);
+            capture(&mut cx, &name("drag"));
+            show(&mut cx, mockup_queue(), Route::Downloads, false);
+            // Activating moves the pointer away: before the drag, not after it.
+            cx.update_window(window, |_, window, _| window.activate_window())
+                .unwrap();
+            settle(&mut cx);
+            cx.update_window(window, |_, window, cx| {
+                drag(window, cx, (300., 467.), (330., 372.));
+            })
+            .unwrap();
+            capture(&mut cx, &name("drag"));
+            cx.update_window(window, |_, window, cx| {
+                window.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx);
+            })
+            .unwrap();
+            settle(&mut cx);
+            // Away from the rows, so none is hovered.
+            cx.update_window(window, |_, window, cx| {
+                let release = gpui::MouseUpEvent {
+                    position: gpui::point(px(5.), px(5.)),
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::MouseUp(release), cx);
+                let away = gpui::MouseMoveEvent {
+                    position: gpui::point(px(5.), px(5.)),
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::MouseMove(away), cx);
+            })
+            .unwrap();
+            // The drag left the focus on the dragged row: two up is a game in the middle. "Clear" is a tab
+            // stop before "Finished" only while its header is drawn.
+            for (shot, keys) in [("focus", "up up"), ("focus-finished", "tab")] {
+                for key in keys.split_whitespace() {
+                    press_key(&mut cx, window, key);
+                }
+                let on_clear = |cx: &mut HeadlessAppContext| {
+                    cx.update_window(window, |root, window, cx| {
+                        window.draw(cx).clear(cx);
+                        let shell = root.downcast::<Shell>().unwrap();
+                        shell.read(cx).downloads.read(cx).ring_on(window).is_none()
+                    })
+                    .unwrap()
+                };
+                if on_clear(&mut cx) {
+                    press_key(&mut cx, window, "tab");
+                }
+                capture(&mut cx, &name(shot));
+            }
+        }
+        cx.update(|cx| cx.set_global(Theme::moss_dark()));
+    }
+}
+
+fn press_key(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, key: &'static str) {
+    let key = Keystroke::parse(key).unwrap();
+    cx.update_window(window, |_, window, cx| window.dispatch_keystroke(key, cx))
+        .unwrap();
+    cx.advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+}
+
+fn drag(window: &mut Window, cx: &mut App, from: (f32, f32), to: (f32, f32)) {
+    let at = |(x, y): (f32, f32)| gpui::point(px(x), px(y));
+    let down = gpui::MouseDownEvent {
+        position: at(from),
+        button: gpui::MouseButton::Left,
+        click_count: 1,
+        ..Default::default()
+    };
+    window.dispatch_event(PlatformInput::MouseDown(down), cx);
+    for position in [(from.0, from.1 - 8.), to] {
+        window.draw(cx).clear(cx);
+        let moved = gpui::MouseMoveEvent {
+            position: at(position),
+            pressed_button: Some(gpui::MouseButton::Left),
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseMove(moved), cx);
     }
 }
