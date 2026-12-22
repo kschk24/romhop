@@ -31,6 +31,7 @@ pub struct RealPaths {
     pub platform_names_path: PathBuf,
     /// Covers and the last library list; names in `romhop_core::paths`.
     pub cache_dir: PathBuf,
+    pub log_dir: PathBuf,
 }
 
 impl RealPaths {
@@ -41,6 +42,7 @@ impl RealPaths {
             mapping_cache_path: paths::mapping_cache_path(),
             platform_names_path: paths::platform_names_path(),
             cache_dir: paths::cache_dir(),
+            log_dir: paths::log_dir(),
         }
     }
 }
@@ -93,6 +95,7 @@ pub(crate) fn svc_err(e: Error) -> ServiceError {
 }
 
 pub(crate) fn svc_err_ref(e: &Error) -> ServiceError {
+    log::warn!("{e}");
     ServiceError(failure::describe(e))
 }
 

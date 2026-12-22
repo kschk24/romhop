@@ -348,6 +348,12 @@ impl SettingsService for FakeSettings {
     fn detect_roms_root(&self) -> Option<PathBuf> {
         self.esde_roms_root.clone()
     }
+    fn log_dir(&self) -> PathBuf {
+        PathBuf::from("/fake/log")
+    }
+    fn export_logs(&self, _dest: &std::path::Path) -> ServiceResult<()> {
+        Ok(())
+    }
 }
 
 #[derive(Default)]

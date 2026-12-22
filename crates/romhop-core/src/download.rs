@@ -376,6 +376,7 @@ pub fn download_batch(
             on_event(BatchEvent::ItemCancelled { rom });
             continue;
         }
+        log::info!("download {}/{total} started: {} (rom {})", i + 1, rom.name, rom.id);
         on_event(BatchEvent::ItemStarted {
             rom,
             index: i + 1,
@@ -392,6 +393,7 @@ pub fn download_batch(
                 None => settings.roms_root.join(&system).join(&rom.fs_name),
             };
             sum.skipped += 1;
+            log::info!("rom {} already local: {}", rom.id, path.display());
             on_event(BatchEvent::AlreadyLocal { rom, path });
             continue;
         }
@@ -413,6 +415,7 @@ pub fn download_batch(
         match result {
             Ok(path) => {
                 sum.downloaded += 1;
+                log::info!("rom {} downloaded to {}", rom.id, path.display());
                 on_event(BatchEvent::ItemFinished { rom, path });
             }
             Err(Error::Cancelled) if item.is_some() && !opts.cancel.is_some_and(|c| c.is_cancelled()) => {
@@ -425,10 +428,12 @@ pub fn download_batch(
             }
             Err(error) => {
                 sum.failed += 1;
+                log::warn!("rom {} failed: {error}", rom.id);
                 on_event(BatchEvent::ItemFailed { rom, error: &error });
             }
         }
     }
     cache.save()?;
+    log::info!("download batch done: {sum:?}");
     Ok(sum)
 }

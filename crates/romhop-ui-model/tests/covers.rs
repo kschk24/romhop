@@ -62,6 +62,7 @@ fn covers_load_from_absolute_url_cover_and_local_path() {
         mapping_cache_path: dir.path().join("data/mapping_cache.json"),
         platform_names_path: dir.path().join("data/platform_names.json"),
         cache_dir: dir.path().join("cache"),
+        log_dir: Default::default(),
     };
     let svc = services_with(paths, Arc::new(MemoryTokens::new(Some("good"))));
     let mut s = svc.settings.load();

@@ -261,6 +261,62 @@ impl SettingsView {
         cx.notify();
     }
 
+    fn open_logs(&mut self, cx: &mut Context<Self>) {
+        let ui = self.ui.clone();
+        run_bg(
+            cx,
+            move || ui.platform.open_folder(&ui.services.settings.log_dir()),
+            |this, result, _| {
+                if let Err(e) = result {
+                    this.ui
+                        .events
+                        .activity(ActivityKind::Error, format!("Opening the log folder failed: {e}"));
+                }
+            },
+        );
+    }
+
+    /// Asks for the destination, writes the zip, then shows its folder.
+    fn export_logs(&mut self, cx: &mut Context<Self>) {
+        let home = std::env::home_dir().unwrap_or_default();
+        let desktop = home.join("Desktop");
+        let start = if desktop.is_dir() { desktop } else { home };
+        let picked = cx.prompt_for_new_path(&start, Some(vm::EXPORT_LOGS_NAME));
+        cx.spawn(async move |this, cx| {
+            let result = picked.await;
+            this.update(cx, |this, cx| {
+                let dest = match result {
+                    Ok(Ok(Some(dest))) => dest,
+                    Ok(Err(e)) => {
+                        let text = format!("Choosing a file failed: {e}");
+                        return this.ui.events.activity(ActivityKind::Error, text);
+                    }
+                    // Cancelled.
+                    _ => return,
+                };
+                let ui = this.ui.clone();
+                run_bg(
+                    cx,
+                    move || {
+                        ui.services.settings.export_logs(&dest).map_err(|e| e.0)?;
+                        // The zip is written; failing to show it is not an error.
+                        if let Some(dir) = dest.parent() {
+                            let _ = ui.platform.open_folder(dir);
+                        }
+                        Ok::<_, String>(())
+                    },
+                    |this, result, _| {
+                        if let Err(e) = result {
+                            this.ui.events.activity(ActivityKind::Error, e);
+                        }
+                    },
+                );
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// "Browse…": the system's folder picker.
     fn browse(&mut self, key: &'static str, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
@@ -445,6 +501,10 @@ impl SettingsView {
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::UpdateCheckRequested)));
         let wizard = Button::new("settings-setup", vm::WIZARD_LABEL)
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))));
+        let open_logs = Button::new("settings-open-logs", vm::OPEN_LOGS_LABEL)
+            .on_click(cx.listener(|this, _, _, cx| this.open_logs(cx)));
+        let export_logs = Button::new("settings-export-logs", vm::EXPORT_LOGS_LABEL)
+            .on_click(cx.listener(|this, _, _, cx| this.export_logs(cx)));
         div()
             .flex_none()
             .flex()
@@ -455,6 +515,8 @@ impl SettingsView {
             .child(tool(upload, vm::UPLOAD_HELP))
             .child(tool(updates, vm::UPDATES_HELP))
             .child(tool(wizard, vm::WIZARD_HELP))
+            .child(tool(open_logs, vm::OPEN_LOGS_HELP))
+            .child(tool(export_logs, vm::EXPORT_LOGS_HELP))
     }
 
     fn render_save_bar(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {

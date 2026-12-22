@@ -99,6 +99,7 @@ pub fn watch_and_push(
             .map_err(|e| Error::Config(format!("cannot watch {}: {e}", dir.display())))?;
     }
 
+    log::info!("watching for saves: {existing:?}");
     let mut seen = Seen::new();
 
     // Debounce: a path is pushed once no event for it arrived for `opts.debounce`.
@@ -111,6 +112,7 @@ pub fn watch_and_push(
             Ok(Ok(event)) => {
                 let now = Instant::now();
                 for path in event.paths {
+                    log::debug!("changed: {}", path.display());
                     pending.insert(path, now);
                 }
             }
@@ -167,12 +169,16 @@ fn push_one(
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            log::info!("pushed {file_name}");
             on_event(SyncEvent::Pushed { file_name });
         }
         Ok(false) => {}
-        Err(e) => on_event(SyncEvent::Failed {
-            path: path.to_path_buf(),
-            message: e.to_string(),
-        }),
+        Err(e) => {
+            log::warn!("push of {} failed: {e}", path.display());
+            on_event(SyncEvent::Failed {
+                path: path.to_path_buf(),
+                message: e.to_string(),
+            });
+        }
     }
 }

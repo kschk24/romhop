@@ -125,6 +125,10 @@ pub trait SettingsService: Send + Sync {
     /// ROMs folder from ES-DE (`romhop_core::esde_cfg`), `None` when ES-DE is not installed. Wizard/Settings
     /// pre-fill `roms_root` with it only while that is unset.
     fn detect_roms_root(&self) -> Option<PathBuf>;
+    /// Folder of the diagnostic log, created if missing.
+    fn log_dir(&self) -> PathBuf;
+    /// Zip the log files to `dest`.
+    fn export_logs(&self, dest: &std::path::Path) -> ServiceResult<()>;
 }
 
 pub trait SyncService: Send + Sync {

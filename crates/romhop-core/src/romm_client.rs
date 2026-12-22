@@ -37,6 +37,7 @@ impl RommClient {
     /// Agent does NOT turn HTTP status into errors (`http_status_as_error(false)`): callers map status to `Error::Http`.
     /// Trailing `/` of `base_url` is trimmed. Empty `token` sends no Authorization header.
     pub fn new(base_url: &str, token: &str) -> Self {
+        crate::diag::register(base_url, token);
         RommClient {
             agent: agent(IO_TIMEOUT),
             complete_timeout: COMPLETE_TIMEOUT,
@@ -50,6 +51,7 @@ impl RommClient {
         self.complete_timeout = complete;
     }
     pub fn set_token(&mut self, token: &str) {
+        crate::diag::register("", token);
         self.token = token.to_string();
     }
     /// `base_url + path`.
@@ -157,8 +159,12 @@ impl RommClient {
         if let Some(header) = self.auth_header() {
             req = req.header("Authorization", header.as_str());
         }
-        let mut resp = req.call().map_err(map_ureq_error)?;
+        let mut resp = req.call().map_err(|e| {
+            log::debug!("GET {path} failed: {e}");
+            map_ureq_error(e)
+        })?;
         let status = resp.status().as_u16();
+        log::debug!("GET {path} -> {status}");
         if status >= 400 {
             // Agent may return error statuses as Ok, so check here; keep a short body snippet.
             let body = resp

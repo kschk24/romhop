@@ -68,6 +68,7 @@ fn env(token: Option<&str>) -> Env {
         mapping_cache_path: dir.path().join("data/mapping_cache.json"),
         platform_names_path: dir.path().join("data/platform_names.json"),
         cache_dir: dir.path().join("cache"),
+        log_dir: Default::default(),
     };
     let svc = services_with(paths.clone(), Arc::new(MemoryTokens::new(token)));
     Env { dir, paths, svc }

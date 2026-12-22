@@ -3,6 +3,7 @@ pub mod cancel;
 pub mod config;
 pub mod connect;
 pub mod cover_cache;
+pub mod diag;
 pub mod download;
 pub mod download_queue;
 pub mod error;

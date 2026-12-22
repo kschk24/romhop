@@ -485,10 +485,12 @@ pub fn load_settings(path: &Path) -> Settings {
         return default_settings();
     }
     let Some(ini) = read_ini(path) else {
+        log::warn!("unreadable settings, using defaults: {}", path.display());
         // The next save overwrites `path`, so keep the user's file (best effort).
         let _ = std::fs::copy(path, path.with_extension("ini.bak"));
         return default_settings();
     };
+    log::debug!("settings loaded from {}", path.display());
     let mut s = default_settings();
     for spec in schema() {
         let Some(opts) = ini.get(spec.category) else {

@@ -4,6 +4,7 @@ title: 'A: AppImage installer with preflight check'
 status: To Do
 assignee: []
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-22 13:11'
 labels:
   - rust-cutover
 dependencies:
@@ -33,3 +34,9 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 - [ ] #5 The AppImage starts on Ubuntu 22.04
 - [ ] #6 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From TASK-084.03: uninstall must also remove romhop_core::paths::log_dir() (Linux: ~/.local/state/romhop/log).
+<!-- SECTION:NOTES:END -->

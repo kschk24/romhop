@@ -133,3 +133,23 @@ fn cache_and_data_files_stay_where_installs_have_them() {
         PathBuf::from("/d/upload_session.json")
     );
 }
+
+#[test]
+fn log_dir_follows_platformdirs_user_log_dir() {
+    use romhop_core::paths::{Env, Os, log_dir_for};
+    let mut env = Env {
+        home: "/home/u".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        log_dir_for(Os::Linux, &env),
+        std::path::Path::new("/home/u/.local/state/romhop/log")
+    );
+    env.xdg_state_home = Some("/state".into());
+    assert_eq!(log_dir_for(Os::Linux, &env), std::path::Path::new("/state/romhop/log"));
+    env.local_app_data = Some("/local".into());
+    assert_eq!(
+        log_dir_for(Os::Windows, &env),
+        std::path::Path::new("/local/romhop/romhop/Logs")
+    );
+}

@@ -5319,6 +5319,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "log",
  "romhop-cli",
  "romhop-core",
  "romhop-gui",
@@ -5347,7 +5348,9 @@ dependencies = [
 name = "romhop-core"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "keyring",
+ "log",
  "md5",
  "notify",
  "percent-encoding",
@@ -5381,6 +5384,7 @@ name = "romhop-ui-model"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "log",
  "romhop-core",
  "serde_json",
  "tempfile",

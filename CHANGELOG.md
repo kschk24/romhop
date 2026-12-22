@@ -247,6 +247,8 @@ All notable changes to romhop are documented here. Format loosely follows
   - The save conflict dialog says that the RomM save replaces the local file for good, and Esc keeps the local save. Remove has a red button and starts with focus on Cancel.
 
 
+- **Rust app: diagnostic log (TASK-084.03).** CLI and GUI write a rotating log (1 MB x 5) with API token, RomM host and home path redacted. `-v`/`--verbose` or the Debug log setting adds detail; `-v` also prints it. Settings, Tools: Open log folder and Export logs.
+
 ## [v0.1.4] — 2026-06-17
 
 ### Added

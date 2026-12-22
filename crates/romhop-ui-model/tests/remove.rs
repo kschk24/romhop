@@ -25,6 +25,7 @@ fn removes_files_and_cache_entry_and_keeps_saves_unless_asked() {
         mapping_cache_path: dir.path().join("data/mapping_cache.json"),
         platform_names_path: dir.path().join("data/platform_names.json"),
         cache_dir: dir.path().join("cache"),
+        log_dir: Default::default(),
     };
     let svc = services_with(paths.clone(), Arc::new(MemoryTokens::new(None)));
     let mut s = svc.settings.load();

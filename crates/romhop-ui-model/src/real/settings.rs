@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use romhop_core::config::{self, Settings};
 use romhop_core::connect::{self, SaveError};
+use romhop_core::diag;
 use romhop_core::retroarch_cfg;
 use romhop_core::romm_client::RommClient;
 
@@ -20,7 +21,9 @@ impl SettingsService for RealSettings {
     }
 
     fn save(&self, settings: &Settings) -> ServiceResult<()> {
-        config::save_settings(settings, &self.0.paths.settings_path).map_err(svc_err)
+        config::save_settings(settings, &self.0.paths.settings_path).map_err(svc_err)?;
+        diag::apply_settings(settings);
+        Ok(())
     }
 
     fn has_token(&self) -> bool {
@@ -28,11 +31,23 @@ impl SettingsService for RealSettings {
     }
 
     fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<()> {
-        connect::save_connection(settings, &self.0.paths.settings_path, token, |t| self.0.tokens.set(t)).map_err(|e| {
-            match e {
+        connect::save_connection(settings, &self.0.paths.settings_path, token, |t| self.0.tokens.set(t)).map_err(
+            |e| match e {
                 SaveError::Token(e) | SaveError::Settings(e) => svc_err(e),
-            }
-        })
+            },
+        )?;
+        diag::apply_settings(settings);
+        Ok(())
+    }
+
+    fn log_dir(&self) -> std::path::PathBuf {
+        // Opening a missing folder fails; a failure to create it shows up there.
+        let _ = std::fs::create_dir_all(&self.0.paths.log_dir);
+        self.0.paths.log_dir.clone()
+    }
+
+    fn export_logs(&self, dest: &std::path::Path) -> ServiceResult<()> {
+        diag::export_logs(&self.0.paths.log_dir, dest).map_err(svc_err)
     }
 
     fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()> {

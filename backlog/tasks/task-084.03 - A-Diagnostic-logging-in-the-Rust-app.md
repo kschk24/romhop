@@ -1,9 +1,11 @@
 ---
 id: TASK-084.03
 title: 'A: Diagnostic logging in the Rust app'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-22 13:10'
 labels:
   - rust-cutover
 dependencies: []
@@ -24,8 +26,24 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 CLI and GUI write a rotating log file with the API token redacted
-- [ ] #2 CLI -v shows detailed output
+- [x] #1 CLI and GUI write a rotating log file with the API token redacted
+- [x] #2 CLI -v shows detailed output
 - [ ] #3 Settings has a detailed-logging toggle, Open log folder and Export logs
-- [ ] #4 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
+- [x] #4 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. romhop-core: paths::log_dir (platformdirs user_log_dir); new diag module: log-crate logger, rotating file (1 MB x 5), redaction (token, Bearer, RomM host, home), stderr only with -v, level switch, export_logs zip
+2. Instrument core seams: settings load, RomM requests, download, sync watch, pull conflicts
+3. CLI: global -v; bin initialises logging for CLI and GUI, logs top-level errors and panics
+4. UI: SettingsService log_dir/export_logs; Open log folder + Export logs in the Tools section; debug toggle applies on save
+5. Tests, CHANGELOG Unreleased
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implemented: romhop_core::diag (own logger on the log facade), paths::log_dir, core seams instrumented, CLI -v, Settings Tools buttons. Verified: workspace tests + clippy (Linux and windows-gnu), CLI run with isolated XDG dirs. AC 3 open until the user has clicked Open log folder / Export logs in the GUI. Python purged the log dir on uninstall; Rust has no uninstall yet (see TASK-084.06).
+<!-- SECTION:NOTES:END -->

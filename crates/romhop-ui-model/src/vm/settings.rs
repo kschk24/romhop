@@ -168,6 +168,11 @@ pub const UPLOAD_LABEL: &str = "Upload local games";
 pub const UPLOAD_HELP: &str = "Adds games to RomM that it does not have yet.";
 pub const UPDATES_LABEL: &str = "Check for updates";
 pub const UPDATES_HELP: &str = "Looks for a new romhop version now.";
+pub const OPEN_LOGS_LABEL: &str = "Open log folder";
+pub const OPEN_LOGS_HELP: &str = "Log files to attach to a bug report.";
+pub const EXPORT_LOGS_LABEL: &str = "Export logs…";
+pub const EXPORT_LOGS_HELP: &str = "Saves all log files as one zip.";
+pub const EXPORT_LOGS_NAME: &str = "romhop-logs.zip";
 pub const WIZARD_LABEL: &str = "Run setup wizard";
 pub const WIZARD_HELP: &str = "Connection and folders, step by step.";
 

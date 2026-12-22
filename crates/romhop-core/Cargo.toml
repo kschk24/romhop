@@ -4,7 +4,9 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+chrono = "0.4.46"
 keyring = "4.2.0"
+log = "0.4"
 md5 = "0.8.1"
 notify = "9.0.1"
 percent-encoding = "2.3.2"

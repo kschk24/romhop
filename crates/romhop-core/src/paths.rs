@@ -31,6 +31,8 @@ pub struct Env {
     pub xdg_config_home: Option<OsString>,
     /// `$XDG_DATA_HOME`, raw value.
     pub xdg_data_home: Option<OsString>,
+    /// `$XDG_STATE_HOME`, raw value.
+    pub xdg_state_home: Option<OsString>,
     /// `$XDG_CACHE_HOME`, raw value.
     pub xdg_cache_home: Option<OsString>,
     /// `%LOCALAPPDATA%`, raw value.
@@ -45,6 +47,7 @@ impl Env {
         Env {
             xdg_config_home: std::env::var_os("XDG_CONFIG_HOME"),
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
+            xdg_state_home: std::env::var_os("XDG_STATE_HOME"),
             xdg_cache_home: std::env::var_os("XDG_CACHE_HOME"),
             local_app_data: std::env::var_os("LOCALAPPDATA"),
             home: std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")),
@@ -108,6 +111,18 @@ pub fn cache_dir_for(os: Os, env: &Env) -> PathBuf {
     }
 }
 
+/// Log dir for `os` given `env` (platformdirs `user_log_dir`): Linux `$XDG_STATE_HOME|~/.local/state/romhop/log`,
+/// Windows `%LOCALAPPDATA%\romhop\romhop\Logs`.
+pub fn log_dir_for(os: Os, env: &Env) -> PathBuf {
+    match os {
+        Os::Linux => xdg_value(&env.xdg_state_home)
+            .unwrap_or_else(|| env.home.join(".local/state"))
+            .join(APP)
+            .join("log"),
+        Os::Windows => data_dir_for(os, env).join("Logs"),
+    }
+}
+
 /// `<config_dir>/settings.ini` for an explicit platform and env.
 pub fn settings_path_for(os: Os, env: &Env) -> PathBuf {
     config_dir_for(os, env).join("settings.ini")
@@ -116,6 +131,11 @@ pub fn settings_path_for(os: Os, env: &Env) -> PathBuf {
 /// Path-only helper shared by the data-file accessors.
 fn data_file(os: Os, env: &Env, name: &str) -> PathBuf {
     data_dir_for(os, env).join(name)
+}
+
+/// romhop log dir for the current platform.
+pub fn log_dir() -> PathBuf {
+    log_dir_for(Os::current(), &Env::from_process())
 }
 
 /// `<config_dir>/settings.ini`

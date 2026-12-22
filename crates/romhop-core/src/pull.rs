@@ -162,6 +162,7 @@ pub fn pull_games(
                             Some(cb) => cb(&item, &target, mtime),
                             None => false,
                         };
+                        log::info!("pull conflict for {}: take remote = {take}", target.display());
                         if !take {
                             summary.kept += 1;
                             continue;
@@ -182,6 +183,7 @@ pub fn pull_games(
                     Err(e) => {
                         // One unwritable file must not abort the run.
                         summary.failed += 1;
+                        log::warn!("pull could not write {}: {e}", target.display());
                         if let Some(cb) = opts.on_error.as_mut() {
                             cb(&target, &e);
                         }
@@ -190,5 +192,6 @@ pub fn pull_games(
             }
         }
     }
+    log::info!("pull done: {summary:?}");
     Ok(summary)
 }
