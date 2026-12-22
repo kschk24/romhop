@@ -351,6 +351,26 @@ impl Render for Cards {
     }
 }
 
+/// The narrowest control column of the settings form, at a 1080 px window.
+struct NarrowCards;
+
+impl Render for NarrowCards {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let options = [("moss", "Moss"), ("charcoal", "Charcoal"), ("espresso", "Espresso")];
+        div().w(px(314.)).flex().child(ThemeCards::new("cards", options, 0))
+    }
+}
+
+#[gpui::test]
+fn theme_cards_wrap_instead_of_overflowing(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Theme::moss_dark()));
+    let (_, cx) = cx.add_window_view(|_, _| NarrowCards);
+    for card in ["theme-card-moss", "theme-card-charcoal", "theme-card-espresso"] {
+        let bounds = cx.debug_bounds(card).expect(card);
+        assert!(bounds.right() <= px(314.), "{card} ends at {:?}", bounds.right());
+    }
+}
+
 #[gpui::test]
 fn theme_cards_are_one_tab_stop_and_arrows_move(cx: &mut TestAppContext) {
     cx.update(|cx| {

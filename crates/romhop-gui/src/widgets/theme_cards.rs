@@ -86,6 +86,7 @@ impl RenderOnce for ThemeCards {
             let on_click = on_change.clone();
             div()
                 .id(("theme-card", i))
+                .debug_selector(|| format!("theme-card-{family}"))
                 .flex_none()
                 .w(px(120.))
                 .h(px(80.))
@@ -122,7 +123,11 @@ impl RenderOnce for ThemeCards {
         let cards: Vec<_> = cards.collect();
         div()
             .id(self.id)
+            // Cards go to a second line in a narrow settings column.
+            .flex_1()
+            .min_w_0()
             .flex()
+            .flex_wrap()
             .gap_3()
             .track_focus(&focus)
             .role(Role::RadioGroup)
