@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AppContext as _, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point,
-    TestAppContext, VisualTestContext, point, px, size,
+    AppContext as _, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point, ScrollDelta,
+    ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
 };
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
@@ -364,6 +364,14 @@ fn alt_up_down_and_home_move_the_focused_row(cx: &mut TestAppContext) {
     assert_eq!(focused(&view, cx), row(5));
     cx.simulate_keystrokes("down down up home end up");
     assert_eq!(focused(&view, cx), row(3));
+    // A held Alt+Home moves nothing: each repeat would put another game on the card.
+    cx.simulate_event(KeyDownEvent {
+        keystroke: Keystroke::parse("alt-home").unwrap(),
+        is_held: true,
+        prefer_character_input: false,
+    });
+    settle(cx);
+    assert_eq!(waiting(&fakes), [5, 2, 3, 4]);
 }
 
 #[gpui::test]
@@ -630,4 +638,77 @@ fn a_stalled_download_shows_zero_speed(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_millis(1100));
     cx.run_until_parked();
     assert_eq!(now(cx), "0.0 MB/s");
+}
+
+#[gpui::test]
+fn a_row_that_leaves_without_a_ring_takes_the_cursor_with_it(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    // A click focuses the row without a ring.
+    let at = center(cx, "row-Game(2)");
+    cx.simulate_click(at, Modifiers::default());
+    fakes.downloads.set_state(running(2, 4));
+    settle(cx);
+    cx.simulate_keystrokes("delete alt-down alt-home");
+    settle(cx);
+    assert_eq!(calls(&fakes), [""; 0]);
+    cx.simulate_keystrokes("down");
+    assert_eq!(focused(&view, cx), row(3));
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(waiting(&fakes), [4]);
+}
+
+#[gpui::test]
+fn another_screen_or_a_dialog_ends_the_drag(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let above = edge_of(cx, 2, true);
+    drag(cx, 4, above);
+    cx.update_entity(&shell, |shell, cx| shell.navigate(Route::Settings, cx));
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    release(cx, above);
+    cx.update_entity(&shell, |shell, cx| shell.navigate(Route::Downloads, cx));
+    settle(cx);
+    drag(cx, 4, above);
+    cx.update_entity(&shell, |shell, cx| {
+        shell.open_dialog(romhop_ui_model::DialogRequest::WhatsNew, cx)
+    });
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    release(cx, above);
+    assert_eq!(calls(&fakes), [""; 0]);
+}
+
+#[gpui::test]
+fn a_drop_in_a_scrolled_list_lands_under_the_pointer(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 60);
+    let position = center(cx, "downloads-list");
+    cx.simulate_event(ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-400.))),
+        ..Default::default()
+    });
+    settle(cx);
+    assert_eq!(cx.read_entity(&view, |view, _| view.scrolled()), 400.);
+    let above = edge_of(cx, 13, true);
+    drag(cx, 15, above);
+    release(cx, above);
+    settle(cx);
+    assert_eq!(waiting(&fakes)[9..14], [11, 12, 15, 13, 14]);
+}
+
+#[gpui::test]
+fn opening_the_screen_reads_the_queue_as_it_is(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    fakes.downloads.set_state(paused(3));
+    let (shell, _ui, cx) = shell(cx, &fakes);
+    let view = cx.read_entity(&shell, |shell, _| shell.downloads.clone());
+    // No time passes, so the event of this change is not handled yet.
+    fakes.downloads.set_state(paused(5));
+    cx.update_entity(&shell, |shell, cx| shell.navigate(Route::Downloads, cx));
+    cx.read_entity(&view, |view, _| assert_eq!(view.vm().waiting_rows().len(), 4));
 }

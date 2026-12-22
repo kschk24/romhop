@@ -360,6 +360,9 @@ impl Shell {
         if route == Route::Downloads && self.route != Route::Downloads {
             self.before_downloads = self.route;
         }
+        if route == Route::Downloads && self.route != Route::Downloads {
+            self.downloads.update(cx, |d, cx| d.open(cx));
+        }
         if self.route == Route::Downloads && route != Route::Downloads {
             self.downloads.update(cx, |d, _| d.leave());
         }
@@ -501,6 +504,10 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.manage_focus(window, cx);
+        // Another screen or a dialog over the list: a row can no longer be dropped there.
+        if self.route != Route::Downloads || self.dialog.is_some() {
+            self.downloads.update(cx, |d, cx| d.end_drag(window, cx));
+        }
         let t = theme(cx);
         let w = f32::from(window.viewport_size().width);
         // A bar or panel of the frame.

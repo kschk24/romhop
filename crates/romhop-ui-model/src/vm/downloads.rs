@@ -181,7 +181,7 @@ impl DownloadsVm {
         Self::default()
     }
 
-    /// `true`: the rows changed.
+    /// `true`: rows came, went or changed places.
     pub fn apply(&mut self, state: &Arc<DownloadsState>) -> bool {
         self.state = Some(state.clone());
         self.rebuild()
@@ -308,6 +308,28 @@ impl DownloadsVm {
         self.waiting.iter().position(|r| r.id == entry)
     }
 
+    /// Whether the row of `entry` has "Move to top".
+    pub fn can_move_to_top(&self, entry: EntryId) -> bool {
+        self.waiting.iter().any(|r| r.id == entry && r.to_top)
+    }
+
+    /// The rom id which "Try again" on the finished row `key` would try; `None`: the row did not fail.
+    pub fn retry_of(&self, key: RowKey) -> Option<i64> {
+        self.finished
+            .iter()
+            .find(|r| r.key() == key && r.failed())
+            .map(|r| r.rom_id)
+    }
+
+    /// Items of the list that "Up next" takes, its header included; 0 while it is left out.
+    pub fn up_next_items(&self) -> usize {
+        if self.waiting.is_empty() {
+            0
+        } else {
+            self.waiting.len() + 1
+        }
+    }
+
     /// The gap before which the dragged row would land (0 is above the first row) while the pointer is
     /// over `row`; rows past the end mean below the last. `None`: the dragged entry left "Up next".
     pub fn drop_gap(&self, dragged: EntryId, row: usize, lower_half: bool) -> Option<usize> {
@@ -352,11 +374,7 @@ impl DownloadsVm {
 
     /// Every row and the "Finished" header with its place in the list, the "Up next" header being 0.
     pub fn slots(&self) -> impl Iterator<Item = (RowKey, usize)> + '_ {
-        let upper = if self.waiting.is_empty() {
-            0
-        } else {
-            self.waiting.len() + 1
-        };
+        let upper = self.up_next_items();
         let waiting = self.waiting.iter().map(|r| RowKey::Waiting(r.id)).zip(1..);
         let header = (!self.finished.is_empty()).then_some((RowKey::FinishedHeader, upper));
         let finished = self.finished.iter().map(FinishedRow::key).zip(upper + 1..);
@@ -410,6 +428,7 @@ impl DownloadsVm {
         if same {
             return false;
         }
+        let before: Vec<_> = self.slots().collect();
         self.built = Some(Built {
             waiting: state.waiting.clone(),
             finished: state.finished.clone(),
@@ -468,7 +487,7 @@ impl DownloadsVm {
         // Stable: newest first within each half.
         finished.sort_by_key(|r| !r.failed());
         self.finished = finished;
-        true
+        !self.slots().eq(before)
     }
 
     /// The card of the front entry while nothing runs. `None`: no entry belongs on the card.

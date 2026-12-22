@@ -1,6 +1,6 @@
 //! Gallery tile and download row motion: which changes move, and where something is mid-way.
 //! Positions are px relative to the top left corner of the grid or list viewport.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::time::Duration;
 
@@ -124,17 +124,22 @@ pub fn progress(elapsed: Duration) -> f32 {
 pub struct Transition<K = i64> {
     motion: Motion,
     from: Vec<Placed<K>>,
+    /// Place of each id in `from`, so a long list costs no search per row.
+    index: HashMap<K, usize>,
 }
 
 impl<K: Copy + Eq + Hash> Transition<K> {
     /// `None` when there is nothing to animate.
     pub fn new(motion: Motion, from: Vec<Placed<K>>) -> Option<Self> {
-        (motion != Motion::Instant).then_some(Self { motion, from })
+        (motion != Motion::Instant).then(|| {
+            let index = from.iter().enumerate().map(|(at, f)| (f.id, at)).collect();
+            Self { motion, from, index }
+        })
     }
 
     /// The tile `id` whose slot is at `(x, y)`, at progress `p`.
     pub fn shift(&self, id: K, (x, y): (f32, f32), p: f32) -> Shift {
-        match self.from.iter().find(|f| f.id == id) {
+        match self.index.get(&id).map(|at| self.from[*at]) {
             Some(f) if self.motion != Motion::Fade => Shift {
                 dx: (f.x - x) * (1. - p),
                 dy: (f.y - y) * (1. - p),
