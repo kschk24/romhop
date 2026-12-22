@@ -160,8 +160,9 @@ pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
 /// Ends of a download after which a later attempt can continue the partial file.
 fn keeps_partial(e: &Error) -> bool {
     match e {
-        Error::Network(_) | Error::Paused => true,
-        Error::Http { status, .. } => (500..600).contains(status),
+        Error::Network(_) | Error::Paused | Error::InsufficientScope { .. } => true,
+        // A rejected token (401, 403) is fixed in Settings; the file on the server is still the same.
+        Error::Http { status, .. } => matches!(status, 401 | 403 | 500..600),
         Error::Io { source, .. } => source.kind() == ErrorKind::StorageFull,
         _ => false,
     }
@@ -532,6 +533,11 @@ mod tests {
         for e in [
             Error::Network("reset".into()),
             Error::Paused,
+            http(401),
+            http(403),
+            Error::InsufficientScope {
+                scope: "roms.read".into(),
+            },
             http(500),
             http(503),
             disk_full,
@@ -539,7 +545,7 @@ mod tests {
             assert!(keeps_partial(&e), "{e:?}");
         }
         let denied = Error::io("Big.gba.part", std::io::ErrorKind::PermissionDenied.into());
-        for e in [Error::Cancelled, http(404), denied] {
+        for e in [Error::Cancelled, http(400), http(404), http(416), denied] {
             assert!(!keeps_partial(&e), "{e:?}");
         }
     }

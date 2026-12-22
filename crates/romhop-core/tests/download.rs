@@ -514,19 +514,32 @@ fn http_status_line_has_the_reason_phrase() {
 
 // ---- pause, keep rule, discard ----
 
-#[test]
-fn server_error_on_resume_keeps_the_part() {
+/// Answers a resume request with `status` and expects both partial files untouched.
+fn assert_resume_answer_keeps_the_part(status: u16) {
     let dir = tempfile::tempdir().unwrap();
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let base = format!("http://{}", server.server_addr().to_ip().unwrap());
     std::thread::spawn(move || {
-        let _ = server.recv().unwrap().respond(tiny_http::Response::empty(502));
+        let _ = server.recv().unwrap().respond(tiny_http::Response::empty(status));
     });
     put_part(dir.path(), "gba", "Big.gba", &[1u8; 40], "\"e1\"", 100);
     let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
-    assert!(matches!(res, Err(Error::Http { status: 502, .. })), "got {res:?}");
+    assert!(
+        matches!(res, Err(Error::Http { status: s, .. }) if s == status),
+        "got {res:?}"
+    );
     assert_eq!(std::fs::read(dir.path().join("gba/Big.gba.part")).unwrap(), [1u8; 40]);
     assert!(dir.path().join("gba/Big.gba.part.json").exists());
+}
+
+#[test]
+fn server_error_on_resume_keeps_the_part() {
+    assert_resume_answer_keeps_the_part(502);
+}
+
+#[test]
+fn rejected_token_on_resume_keeps_the_part() {
+    assert_resume_answer_keeps_the_part(401);
 }
 
 #[test]
