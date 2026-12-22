@@ -166,13 +166,13 @@ impl DownloadManager {
             if inner.problem != Some(Problem::Unreachable) {
                 return;
             }
+            if matches!(&answer, Ok(Ok(()))) || matches!(&answer, Ok(Err(error)) if token_rejected(error)) {
+                inner.outage = None;
+            }
             // Saved meanwhile: the next ping connects with the new settings.
             let current = inner.saved_settings == saved_settings;
             match answer {
-                Ok(Ok(())) => {
-                    inner.problem = None;
-                    inner.outage = None;
-                }
+                Ok(Ok(())) => inner.problem = None,
                 Ok(Err(error)) if current && token_rejected(&error) => inner.problem = Some(Problem::TokenRejected),
                 Err(missing) if current => inner.problem = Some(Problem::LoginMissing(missing)),
                 _ => {
@@ -389,8 +389,11 @@ impl DownloadManager {
             )
         };
         // This may ping, so the tokens are read again after it: a command can arrive meanwhile.
+        let mut answered = false;
         let problem = match &result {
-            Err(error) if !job.cancel.is_cancelled() && !(stopping() && broken(error)) => problem_of(error, client),
+            Err(error) if !job.cancel.is_cancelled() && !(stopping() && broken(error)) => {
+                problem_of(error, client, &mut answered)
+            }
             _ => None,
         };
         // Not `job.game`: a looked-up game has its file names only here.
@@ -410,6 +413,9 @@ impl DownloadManager {
             // Measured in a folder that may not be the one any more: then `run` measures again.
             let measured = (job.saved_settings == inner.saved_settings)
                 .then(|| (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
+            if answered {
+                inner.outage = None;
+            }
             let (id, switch_to) = (running.game.rom.id, running.switch_to);
             match result {
                 _ if cancelled => {
@@ -464,11 +470,12 @@ impl DownloadManager {
                     }
                 },
             }
-            // "Download now": the chosen game goes ahead of the one it stopped, if it still follows it.
+            // "Download now": the game that stopped for it goes behind the first one waiting. That is the chosen
+            // one, or what was moved above it since. With the chosen game gone, the stopped one goes on.
             if inner.problem.is_none()
-                && switch_to.is_some()
+                && switch_to.is_some_and(|chosen| inner.position(chosen).is_some())
                 && inner.entries.first().map(QueueEntry::id) == Some(EntryId::Game(id))
-                && inner.entries.get(1).map(QueueEntry::id) == switch_to
+                && inner.entries.len() > 1
             {
                 inner.entries.swap(0, 1);
             }
@@ -502,8 +509,9 @@ fn token_rejected(error: &Error) -> bool {
 }
 
 /// The problem that would hit every game, or `None` if `error` is this game's own. A network error or HTTP 5xx
-/// only counts if a ping fails too.
-fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
+/// only counts if a ping fails too. `answered` is set when RomM did answer, which ends an outage.
+fn problem_of(error: &Error, client: Option<&RommClient>, answered: &mut bool) -> Option<Problem> {
+    *answered = token_rejected(error) || matches!(error, Error::Http { status: 404, .. });
     Some(match error {
         _ if token_rejected(error) => Problem::TokenRejected,
         Error::Io { source, .. } if source.kind() == ErrorKind::StorageFull => Problem::DiskFull,
@@ -511,8 +519,14 @@ fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
         Error::OtherServer => Problem::OtherServer,
         Error::RomsRoot(issue) => Problem::RomsRoot(issue.clone()),
         Error::Network(_) | Error::Http { status: 500..600, .. } => match client.map(RommClient::ping) {
-            Some(Ok(())) => return None,
-            Some(Err(error)) if token_rejected(&error) => Problem::TokenRejected,
+            Some(Ok(())) => {
+                *answered = true;
+                return None;
+            }
+            Some(Err(error)) if token_rejected(&error) => {
+                *answered = true;
+                Problem::TokenRejected
+            }
             _ => Problem::Unreachable,
         },
         _ => return None,

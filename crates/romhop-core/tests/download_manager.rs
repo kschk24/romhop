@@ -1655,3 +1655,39 @@ fn download_now_does_nothing_for_the_update_the_running_game_and_a_stopped_queue
     env.manager.download_now(game(2));
     assert_eq!(waiting(&env.manager.state()), [game(1), game(2)]);
 }
+
+#[test]
+fn a_game_moved_to_the_top_during_the_switch_runs_before_the_stopped_one() {
+    let env = three_with_the_first_stalled();
+    env.manager.download_now(game(2));
+    env.manager.move_to_top(game(3));
+    env.server.release(1);
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 3, 1, 2]);
+}
+
+#[test]
+fn an_answer_from_romm_ends_the_outage() {
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.advance(600);
+    pinged(&env, 2);
+    // Game 1 is answered with a 404, then the server is gone again.
+    env.server.set(|b| {
+        b.down = false;
+        b.status.insert(1, 404);
+        b.status.insert(2, 502);
+        b.ping_status = Some(503);
+    });
+    env.manager.retry_problem();
+    env.until_state("unreachable again", |s| {
+        s.finished.len() == 1 && stopped_by(Problem::Unreachable)(s)
+    });
+    let pings = env.server.set(|b| b.pings);
+    pinged(&env, pings);
+    env.advance(5);
+    pinged(&env, pings + 1);
+}
