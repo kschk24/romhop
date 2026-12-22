@@ -149,9 +149,6 @@ impl Render for UpdateBanner {
             .items_center()
             .gap_2()
             .p_2()
-            .bg(t.panel)
-            .border_b_1()
-            .border_color(t.border)
             .text_color(t.text)
             .child(self.vm.message());
         match state {

@@ -1,18 +1,20 @@
-//! App shell: one window, header nav (Library / Settings / Activity), main area per [`Route`],
-//! bottom bar (download bar + sync indicator), update banner on top, toast overlay, and the dialog
-//! host (dimmed backdrop + one dialog). Drains the event channel every 50 ms on the UI thread and
+//! App shell: one window in the stripe frame (`frame`), tabs (Library / Settings / Activity), main
+//! area per [`Route`], footer (download bar, lamp, sync), update banner in the header, toasts and
+//! the dialog host. Drains the event channel every 50 ms on the UI thread and
 //! hands each event to every screen's `on_event`; handles `OpenDialog`, `CloseDialog`, `Navigate`,
 //! `PullRequested` (`screens::conflict::start_pull`), `SettingsSaved` (re-resolves the theme),
 //! `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the window quits.
 use std::time::Duration;
 
-use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::*};
+use gpui::{AnyView, Context, Entity, FontWeight, IntoElement, Render, Role, Window, div, prelude::*, px};
+use romhop_ui_model::vm::layout;
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
 use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route};
 
 use crate::Ui;
+use crate::frame;
 use crate::platform::Tray;
 use crate::screens::{
     activity::{ActivityLogView, ToastHost},
@@ -30,7 +32,7 @@ use crate::screens::{
     wizard::WizardDialog,
 };
 use crate::theme::{Theme, text_root, theme};
-use crate::widgets::{Button, ButtonKind};
+use crate::widgets::{Button, focus};
 
 /// The dialog currently shown. Dialogs get events too (upload progress).
 pub enum ActiveDialog {
@@ -206,74 +208,134 @@ impl Shell {
         cx.notify();
     }
 
-    fn nav(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        route: Route,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        Button::new(id, label)
-            .kind(if self.route == route {
-                ButtonKind::Primary
-            } else {
-                ButtonKind::Secondary
-            })
+    /// One of the three route tabs. The active one runs down into the content panel, which is
+    /// painted after it.
+    fn tab(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let t = theme(cx);
+        let (label, route, fill, fg) = [
+            ("Library", Route::Library, t.olive, t.on_olive),
+            ("Settings", Route::Settings, t.yellow, t.ink),
+            ("Activity", Route::ActivityLog, t.orange, t.ink),
+        ][index];
+        let active = self.route == route;
+        let height = if active {
+            layout::TAB_ACTIVE_BOTTOM - layout::TAB_TOP
+        } else {
+            layout::TAB_H
+        };
+        div()
+            .id(("tab", index))
+            .absolute()
+            .left(px(layout::TAB_X + index as f32 * layout::TAB_STEP))
+            .top(px(layout::TAB_TOP))
+            .w(px(layout::TAB_W))
+            .h(px(height))
+            .rounded(px(t.radius_sm))
+            .bg(fill)
+            .text_color(fg)
+            .text_size(px(t.font_size_sm))
+            .when(active, |s| s.font_weight(FontWeight::BOLD))
+            .when(!active, |s| s.hover(|s| s.h(px(layout::TAB_H + 3.))))
+            .cursor_pointer()
+            .tab_index(0)
+            .focus_visible(move |s| s.shadow(focus::ring(&t, t.panel)))
+            .role(Role::Tab)
+            .aria_label(label)
+            .aria_selected(active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.route = route;
                 cx.notify();
             }))
+            .child(
+                div()
+                    .h(px(layout::TAB_H))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(label),
+            )
     }
 }
 
 impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
-        let main = match self.route {
-            Route::Library => div()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .child(div().flex_1().min_w_0().overflow_hidden().child(self.gallery.clone()))
-                .children(self.detail.read(cx).is_open().then(|| self.detail.clone())),
-            Route::Settings => div().flex_1().min_h_0().child(self.settings.clone()),
-            Route::ActivityLog => div().flex_1().min_h_0().child(self.activity_log.clone()),
-        };
-        let header = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_2()
-            .border_b_1()
-            .border_color(t.border)
-            .child(
-                div()
-                    .text_color(t.accent)
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .mr_4()
-                    .child("romhop"),
-            )
-            .child(self.nav("nav-library", "Library", Route::Library, cx))
-            .child(self.nav("nav-settings", "Settings", Route::Settings, cx))
-            .child(self.nav("nav-activity", "Activity", Route::ActivityLog, cx))
-            .child(div().flex_1())
-            .child(
+        let w = f32::from(window.viewport_size().width);
+        // A bar or panel of the frame.
+        let panel = || div().bg(t.panel).rounded(px(t.radius));
+        let bar = |left: f32, width: f32, height: f32| panel().absolute().left(px(left)).w(px(width)).h(px(height));
+        let bars = [
+            bar(56., w - 78.67, 40.).top(px(12.)),
+            bar(layout::SIDE, layout::content_width(w), 36.).top(px(60.)),
+            bar(22.67, w - 78.67, 40.).bottom(px(12.)),
+        ];
+        // The tab, banner and footer groups cover the window so their children can be placed in it;
+        // they have no hitbox of their own.
+        let group = |order: isize| div().absolute().inset_0().tab_group().tab_index(order);
+        let tabs = group(1)
+            .child(self.tab(0, cx))
+            .child(self.tab(1, cx))
+            .child(self.tab(2, cx))
+            .child(div().absolute().right(px(layout::SIDE + 4.)).top(px(64.)).child(
                 Button::new("open-upload", "Upload…").on_click(cx.listener(|this, _, _, cx| {
                     this.open_dialog(DialogRequest::Upload, cx);
                 })),
-            );
-        let bottom = div()
+            ));
+        let banner = group(2).child(
+            div()
+                .absolute()
+                .left(px(layout::BANNER_X))
+                .right(px(layout::SIDE))
+                .top(px(12.))
+                .h(px(40.))
+                .flex()
+                .items_center()
+                .justify_end()
+                .overflow_hidden()
+                .child(self.update.clone()),
+        );
+        // `occlude`: the active tab behind the panel must not get its clicks.
+        let main_panel = |view: AnyView| panel().flex_1().min_w_0().overflow_hidden().occlude().child(view);
+        let content = div()
+            .tab_group()
+            .tab_index(3)
+            .absolute()
+            .left(px(layout::SIDE))
+            .right(px(layout::SIDE))
+            .top(px(layout::CONTENT_TOP))
+            .bottom(px(layout::CONTENT_BOTTOM))
             .flex()
-            .items_center()
-            .gap_3()
-            .px_3()
-            .py_2()
-            .border_t_1()
-            .border_color(t.border)
-            .child(div().flex_1().child(self.download.clone()))
-            .child(self.lamp.clone())
-            .child(self.sync.clone());
+            .gap(px(layout::PANEL_GAP));
+        let content =
+            match self.route {
+                Route::Library => content.child(main_panel(self.gallery.clone().into())).children(
+                    self.detail.read(cx).is_open().then(|| {
+                        panel()
+                            .flex_none()
+                            .w(px(layout::PANEL_W))
+                            .overflow_hidden()
+                            .occlude()
+                            .child(self.detail.clone())
+                    }),
+                ),
+                Route::Settings => content.child(main_panel(self.settings.clone().into())),
+                Route::ActivityLog => content.child(main_panel(self.activity_log.clone().into())),
+            };
+        let footer = group(4).child(
+            div()
+                .absolute()
+                .left(px(layout::SIDE))
+                .bottom(px(12.))
+                .w(px(layout::footer_right(w) - layout::SIDE))
+                .h(px(40.))
+                .flex()
+                .items_center()
+                .gap_3()
+                .overflow_hidden()
+                .child(div().flex_1().min_w_0().overflow_hidden().child(self.download.clone()))
+                .child(self.lamp.clone())
+                .child(self.sync.clone()),
+        );
         let dialog = self.dialog.as_ref().map(|d| {
             div()
                 .absolute()
@@ -285,17 +347,19 @@ impl Render for Shell {
                 .occlude()
                 .child(d.view())
         });
+        // Paint order (spec §5.1): background, bars, tabs, panels, footer, banner, toasts, scrim,
+        // dialog, stripes.
         text_root(div(), cx)
             .relative()
             .size_full()
-            .flex()
-            .flex_col()
             .bg(t.bg)
-            .child(self.update.clone())
-            .child(header)
-            .child(main)
-            .child(bottom)
+            .children(bars)
+            .child(tabs)
+            .child(content)
+            .child(footer)
+            .child(banner)
             .child(self.toasts.clone())
             .children(dialog)
+            .child(frame::stripes(&t))
     }
 }

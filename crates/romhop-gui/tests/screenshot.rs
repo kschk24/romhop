@@ -1,0 +1,92 @@
+//! Renders the app with fake data into PNGs without opening a window, to compare against
+//! docs/design/screens. Ignored by default (needs a GPU):
+//! `ROMHOP_SHOTS=/tmp/shots cargo test -p romhop-gui --test screenshot -- --ignored`
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{AppContext as _, HeadlessAppContext, px, size};
+use romhop_gui::Ui;
+use romhop_gui::platform::NullPlatform;
+use romhop_gui::shell::Shell;
+use romhop_gui::theme::{Theme, load_fonts};
+use romhop_ui_model::fakes::Fakes;
+use romhop_ui_model::{DialogRequest, Route};
+
+struct Shot {
+    name: &'static str,
+    width: f32,
+    height: f32,
+    theme: Theme,
+    route: Route,
+    dialog: Option<DialogRequest>,
+}
+
+#[test]
+#[ignore = "writes screenshots; needs a GPU"]
+fn screenshots() {
+    let dir = PathBuf::from(std::env::var("ROMHOP_SHOTS").expect("set ROMHOP_SHOTS to an output folder"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let shot = |name, width, height, theme, route| Shot {
+        name,
+        width,
+        height,
+        theme,
+        route,
+        dialog: None,
+    };
+    let shots = [
+        shot("library", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("library-light", 1280., 800., Theme::moss_light(), Route::Library),
+        shot("library-min", 820., 600., Theme::moss_dark(), Route::Library),
+        shot("settings", 1280., 800., Theme::moss_dark(), Route::Settings),
+        Shot {
+            dialog: Some(DialogRequest::Upload),
+            ..shot("dialog", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Upload),
+            ..shot("dialog-min", 820., 600., Theme::moss_dark(), Route::Library)
+        },
+    ];
+    for s in shots {
+        let text = gpui_platform::current_platform(true).text_system();
+        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
+        let (events, rx) = romhop_ui_model::channel();
+        let ui = Ui {
+            services: Fakes::new().services(),
+            events,
+            platform: Arc::new(NullPlatform),
+        };
+        cx.update(|cx| {
+            load_fonts(cx);
+            romhop_gui::widgets::focus::bind_keys(cx);
+            cx.set_global(s.theme);
+            cx.set_global(ui.clone());
+        });
+        let window = cx
+            .open_window(size(px(s.width), px(s.height)), |_, cx| {
+                cx.new(|cx| {
+                    let mut shell = Shell::new(ui, rx, None, cx);
+                    shell.route = s.route;
+                    if let Some(d) = s.dialog {
+                        shell.open_dialog(d, cx);
+                    }
+                    shell
+                })
+            })
+            .unwrap();
+        // Let loads finish and the shell drain its events.
+        for _ in 0..5 {
+            cx.advance_clock(Duration::from_millis(100));
+            cx.run_until_parked();
+        }
+        // Toasts expire by the wall clock.
+        std::thread::sleep(Duration::from_millis(4100));
+        cx.update_window(window.into(), |_, window, _| window.refresh())
+            .unwrap();
+        cx.run_until_parked();
+        let image = cx.capture_screenshot(window.into()).unwrap();
+        image.save(dir.join(format!("{}.png", s.name))).unwrap();
+    }
+}

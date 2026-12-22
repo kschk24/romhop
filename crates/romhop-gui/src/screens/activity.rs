@@ -157,7 +157,6 @@ impl Render for ActivityLogView {
             .size_full()
             .p_4()
             .gap_1()
-            .bg(t.bg)
             .text_size(px(t.font_size))
             .text_color(t.text)
             .child(div().text_color(t.text_dim).pb_2().child("Activity"))

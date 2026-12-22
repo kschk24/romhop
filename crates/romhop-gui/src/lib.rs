@@ -8,6 +8,7 @@
 //!
 //! Blocking service calls go through [`run_bg`]. Screens talk to each other only via `ui.events`.
 pub mod covers;
+pub mod frame;
 pub mod notify;
 pub mod platform;
 pub mod screens;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Bounds, Context, Global, QuitMode, WindowBounds, WindowHandle, WindowOptions, px, size};
 pub use romhop_ui_model as model;
+use romhop_ui_model::vm::layout;
 use romhop_ui_model::{AppEvent, AppServices, EventReceiver, EventSink};
 
 use crate::shell::Shell;
@@ -159,6 +161,7 @@ pub fn show_window(cx: &mut App) {
         .open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(layout::MIN_W), px(layout::MIN_H))),
                 app_id: Some("romhop".into()),
                 ..Default::default()
             },

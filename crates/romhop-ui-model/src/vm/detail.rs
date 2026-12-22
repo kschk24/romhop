@@ -31,10 +31,9 @@ pub struct DetailVm {
 /// Description lines shown while collapsed.
 pub const SUMMARY_MAX_LINES: usize = 10;
 /// Rough characters per wrapped line at `PANEL_W`; used to decide if the toggle is needed.
-const CHARS_PER_LINE: usize = 38;
+const CHARS_PER_LINE: usize = 32;
 
-/// Fixed panel width in px.
-pub const PANEL_W: f32 = 320.;
+pub use super::layout::PANEL_W;
 
 /// Summary text while the detail fetch runs (Python "Loading details…").
 pub const LOADING_TEXT: &str = "Loading details\u{2026}";

@@ -690,7 +690,6 @@ impl Render for GalleryView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(t.bg)
             .text_color(t.text)
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)))
             .child(bar)

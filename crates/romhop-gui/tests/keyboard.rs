@@ -3,9 +3,14 @@ use gpui::{
     AppContext as _, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render,
     ScrollHandle, TestAppContext, VisualTestContext, Window, div, point, prelude::*, px,
 };
+use romhop_gui::Ui;
+use romhop_gui::platform::NullPlatform;
+use romhop_gui::shell::Shell;
 use romhop_gui::theme::Theme;
 use romhop_gui::widgets::text_input::TextInput;
 use romhop_gui::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollbar, Segmented, focus};
+use romhop_ui_model::Route;
+use romhop_ui_model::fakes::Fakes;
 
 #[derive(Default)]
 struct Page {
@@ -232,4 +237,30 @@ fn a_click_outside_closes_the_menu(cx: &mut TestAppContext) {
     cx.simulate_click(point(px(20.), px(14.)), none);
     cx.simulate_click(point(px(600.), px(600.)), none);
     cx.read(|cx| assert!(!menu.read(cx).is_open(), "a click outside closes"));
+}
+
+#[gpui::test]
+fn the_route_tabs_are_the_first_tab_stops(cx: &mut TestAppContext) {
+    let (events, rx) = romhop_ui_model::channel();
+    let ui = Ui {
+        services: Fakes::new().services(),
+        events,
+        platform: std::sync::Arc::new(NullPlatform),
+    };
+    cx.update(|cx| {
+        cx.set_global(Theme::moss_dark());
+        cx.set_global(ui.clone());
+        focus::bind_keys(cx);
+    });
+    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(ui, rx, None, cx));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+
+    press(cx, "tab");
+    press(cx, "tab");
+    press(cx, "enter");
+    cx.read(|cx| assert_eq!(shell.read(cx).route, Route::Settings));
+    press(cx, "shift-tab");
+    press(cx, "space");
+    cx.read(|cx| assert_eq!(shell.read(cx).route, Route::Library));
 }

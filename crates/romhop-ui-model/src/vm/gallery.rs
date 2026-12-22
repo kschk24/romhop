@@ -255,14 +255,10 @@ pub fn columns_for_width(width: f32) -> usize {
     (((usable + GAP) / (TILE_W + GAP)).floor() as usize).max(1)
 }
 
-/// Columns for a gallery in a window `window_w` px wide. While the detail panel is shown it takes
-/// `PANEL_W` off the right, so the grid must fit in what is left.
+/// Columns for a gallery in a window `window_w` px wide: the grid lives in the main content panel,
+/// which is narrower while the detail panel is shown.
 pub fn gallery_columns(window_w: f32, panel_open: bool) -> usize {
-    columns_for_width(if panel_open {
-        window_w - super::detail::PANEL_W
-    } else {
-        window_w
-    })
+    columns_for_width(super::layout::main_width(window_w, panel_open))
 }
 
 /// Rows needed for `count` tiles at `cols` columns.
@@ -322,19 +318,17 @@ mod width_tests {
     use super::*;
 
     #[test]
-    fn panel_takes_space_from_the_grid() {
-        let w = 1200.;
-        assert!(gallery_columns(w, true) < gallery_columns(w, false));
-        assert_eq!(gallery_columns(w, false), columns_for_width(w));
-        assert_eq!(gallery_columns(w, true), columns_for_width(w - 320.));
-    }
-
-    #[test]
-    fn grid_never_wider_than_space_left() {
-        for w in [300., 700., 1024., 1200., 1920.] {
-            let cols = gallery_columns(w, true);
-            let used = 2. * PAD + cols as f32 * TILE_W + (cols - 1) as f32 * GAP;
-            assert!(cols == 1 || used <= w - 320., "w={w} cols={cols}");
+    fn the_last_column_fits_at_the_reference_widths() {
+        for (w, closed, open) in [(820., 4, 2), (1080., 5, 3), (1280., 6, 5), (1920., 10, 9)] {
+            assert_eq!(
+                (gallery_columns(w, false), gallery_columns(w, true)),
+                (closed, open),
+                "w={w}"
+            );
+            for (cols, side) in [(closed, false), (open, true)] {
+                let used = 2. * PAD + cols as f32 * TILE_W + (cols - 1) as f32 * GAP;
+                assert!(used <= super::super::layout::main_width(w, side), "w={w} cols={cols}");
+            }
         }
     }
 

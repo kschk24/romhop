@@ -410,7 +410,6 @@ impl Render for SettingsView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(t.bg)
             .text_color(t.text)
             .text_size(px(t.font_size))
             .child(scroll)

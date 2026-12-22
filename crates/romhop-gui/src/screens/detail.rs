@@ -185,7 +185,6 @@ impl Render for DetailPanel {
             .flex_none()
             .w(px(PANEL_W))
             .h_full()
-            .bg(t.panel)
             .text_color(t.text);
 
         // Scrolling body; the action buttons stay pinned below it (same pattern as Settings).

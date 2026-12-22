@@ -20,6 +20,7 @@ pub mod vm {
     pub mod detail;
     pub mod download;
     pub mod gallery;
+    pub mod layout;
     pub mod menu;
     pub mod notify;
     pub mod remove;
@@ -27,6 +28,7 @@ pub mod vm {
     pub mod scroll;
     pub mod selection;
     pub mod settings;
+    pub mod svg_path;
     pub mod sync;
     pub mod tray;
     pub mod update;
