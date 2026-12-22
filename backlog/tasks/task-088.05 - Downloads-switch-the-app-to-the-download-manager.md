@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 22:17'
+updated_date: '2026-12-22 22:45'
 labels:
   - rust-gui
   - downloads-view
@@ -30,11 +30,17 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Footer, tray and update banner show every state of the manager, paused and stopped included
-- [ ] #2 Games selected while a download runs can be added from the footer
-- [ ] #3 While the queue is paused or stopped, the banner offers Update at once and the queue is kept
-- [ ] #4 After a failed queued install the games go on, and a later successful retry waits for Restart now
-- [ ] #5 The old queue runner, its events and item_cancel are gone from the code
-- [ ] #6 CHANGELOG.md Unreleased has an entry
+- [x] #1 Footer, tray and update banner show every state of the manager, paused and stopped included
+- [x] #2 Games selected while a download runs can be added from the footer
+- [x] #3 While the queue is paused or stopped, the banner offers Update at once and the queue is kept
+- [x] #4 After a failed queued install the games go on, and a later successful retry waits for Restart now
+- [x] #5 The old queue runner, its events and item_cancel are gone from the code
+- [x] #6 CHANGELOG.md Unreleased has an entry
 - [ ] #7 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Built and reviewed (a181220..228b35a). Only the full test run is open; it happens once at the end of the plan.
+<!-- SECTION:NOTES:END -->

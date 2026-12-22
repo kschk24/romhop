@@ -1,9 +1,11 @@
 ---
 id: TASK-088.06
 title: 'Downloads screen: queue, progress and finished games'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 21:16'
+updated_date: '2026-12-22 22:45'
 labels:
   - rust-gui
   - downloads-view
