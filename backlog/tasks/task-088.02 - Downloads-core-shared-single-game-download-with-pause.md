@@ -1,11 +1,11 @@
 ---
 id: TASK-088.02
 title: 'Downloads core: shared single-game download with pause'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 21:30'
+updated_date: '2026-12-22 21:35'
 labels:
   - rust-gui
   - downloads-view
@@ -29,10 +29,16 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Pausing a single-file game keeps the partial file and the next attempt continues with a Range request; a bundle starts over
-- [ ] #2 HTTP 5xx and a full disk keep a resumable partial file; cancel still deletes it
-- [ ] #3 The partial file of a removed game can be deleted through one core function
-- [ ] #4 download_batch uses the shared function and the CLI download tests pass unchanged
-- [ ] #5 check_core_rule.sh guards the new function
-- [ ] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+- [x] #1 Pausing a single-file game keeps the partial file and the next attempt continues with a Range request; a bundle starts over
+- [x] #2 HTTP 5xx and a full disk keep a resumable partial file; cancel still deletes it
+- [x] #3 The partial file of a removed game can be deleted through one core function
+- [x] #4 download_batch uses the shared function and the CLI download tests pass unchanged
+- [x] #5 check_core_rule.sh guards the new function
+- [x] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+One shared core function downloads a single game for the CLI and the coming download manager. Pausing keeps the partial file; so do server errors, a rejected token and a full disk. Cancel still deletes it. Commits 915d84a, 6dc7913; 615 tests pass; reviewed.
+<!-- SECTION:FINAL_SUMMARY:END -->

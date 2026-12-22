@@ -1,9 +1,11 @@
 ---
 id: TASK-088.03
 title: 'Downloads core: queue file version 2'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 21:16'
+updated_date: '2026-12-22 21:35'
 labels:
   - rust-gui
   - downloads-view
