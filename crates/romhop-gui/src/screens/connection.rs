@@ -1,7 +1,8 @@
 //! RomM connection lamp in the bottom bar (TASK-072.16). Logic: `romhop_ui_model::vm::connection`.
 use gpui::{Context, IntoElement, Render, Role, Task, Window, div, prelude::*, px};
+use romhop_ui_model::vm::activity::url_host;
 use romhop_ui_model::vm::connection::{
-    POLL_INTERVAL, PollGate, activity_line, host_of, label, lamp_class, tooltip as lamp_text,
+    POLL_INTERVAL, PollGate, activity_line, label, lamp_class, tooltip as lamp_text,
 };
 use romhop_ui_model::vm::layout;
 use romhop_ui_model::{ActivityKind, AppEvent, ConnectionState, Route};
@@ -85,7 +86,7 @@ impl ConnectionLamp {
             return;
         }
         let old = std::mem::replace(&mut self.settled, self.state.clone());
-        if let Some(line) = activity_line(&old, &self.state, host_of(&self.romm_url)) {
+        if let Some(line) = activity_line(&old, &self.state, &url_host(&self.romm_url).unwrap_or_default()) {
             let kind = if matches!(self.state, ConnectionState::Error(_)) {
                 ActivityKind::Error
             } else {

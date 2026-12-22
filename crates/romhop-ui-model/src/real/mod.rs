@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use romhop_core::config::{self, Settings};
+use romhop_core::connect::{self, LoginMissing};
 use romhop_core::error::Error;
 use romhop_core::http_error;
 use romhop_core::platform_names::PlatformNames;
@@ -124,17 +125,13 @@ impl Shared {
     /// Current settings plus a client with the current token.
     pub fn connect(&self) -> ServiceResult<(Settings, RommClient)> {
         let settings = self.settings();
-        if settings.romm_url.is_empty() {
-            return Err(ServiceError(
-                "RomM URL not set. Open Settings or run the setup wizard.".into(),
-            ));
-        }
-        let Some(token) = self.tokens.get().filter(|t| !t.is_empty()) else {
-            return Err(ServiceError(
-                "No API token stored. Open Settings or run the setup wizard.".into(),
-            ));
-        };
-        let client = RommClient::new(&settings.romm_url, &token);
+        let client = connect::connect(&settings, || self.tokens.get()).map_err(|missing| {
+            let what = match missing {
+                LoginMissing::Url => "RomM URL not set",
+                LoginMissing::Token => "No API token stored",
+            };
+            ServiceError(format!("{what}. Open Settings or run the setup wizard."))
+        })?;
         Ok((settings, client))
     }
 

@@ -1,6 +1,7 @@
 //! romhop core: no GUI/CLI dependencies, sync (no async runtime). See docs/superpowers/specs/2026-11-30-rust-rewrite-design.md.
 pub mod cancel;
 pub mod config;
+pub mod connect;
 pub mod download;
 pub mod download_queue;
 pub mod error;

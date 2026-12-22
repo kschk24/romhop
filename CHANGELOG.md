@@ -150,6 +150,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust core: kept resume files (`.part`, `.part.json`) are no longer listed as local games or offered for upload, and an upload whose scan failed no longer caches the game as rom 0, which sent saves to the wrong place; old rom 0 entries are dropped. The upload message now says to scan in RomM, then run `romhop scan`.
 - Rust core: downloading a multi-disc game no longer loads the whole bundle into memory, so large games fit on a Steam Deck. A broken bundle leaves no half-written game and does not damage an existing one.
 - Rust GUI: the Upload dialog and the scan result upload no longer hang on loading (platform names were locked twice on one thread), which could also freeze the gallery (TASK-086).
+- Rust: an empty stored token counts as not logged in for the CLI as well as the GUI, and URL credentials no longer show in the GUI connection tooltip or activity log (TASK-076.04).
 
 ### Changed
 

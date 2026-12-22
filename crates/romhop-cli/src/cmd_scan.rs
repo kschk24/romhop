@@ -2,6 +2,7 @@ use std::io::{BufRead, IsTerminal, Write};
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
+use romhop_core::connect;
 use romhop_core::error::Error;
 use romhop_core::local_index::MatchResult;
 use romhop_core::mapping_cache::MappingCache;
@@ -129,13 +130,9 @@ fn scan(
     Ok(result)
 }
 
-/// Client from settings + keyring token. Checks the URL first so an unconfigured setup never touches the keyring.
+/// Logged-in client from settings + keyring token, `None` when either is missing.
 pub(crate) fn client_for(settings: &Settings) -> Option<RommClient> {
-    if settings.romm_url.is_empty() {
-        return None;
-    }
-    let tok = token::get_token()?;
-    Some(RommClient::new(&settings.romm_url, &tok))
+    connect::connect(settings, token::get_token).ok()
 }
 
 /// Summary line, unmatched games, and basename collisions (the Python `_run_scan` output).

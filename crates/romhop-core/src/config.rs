@@ -5,7 +5,6 @@ use std::collections::HashMap;
 
 use crate::error::{Error, Result};
 use crate::model::Overrides;
-use crate::token;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -593,10 +592,6 @@ pub fn roms_root_problem(roms_root: &Path) -> Option<String> {
         ));
     }
     None
-}
-
-pub fn is_configured(settings: &Settings) -> bool {
-    !settings.romm_url.is_empty() && token::get_token().is_some_and(|t| !t.is_empty())
 }
 
 /// Set one schema key from a CLI string (`config set`). Paths accept `~`. Err(Config(msg)) on unknown key / bad number.

@@ -120,12 +120,6 @@ fn migrates_legacy_json_and_ini_wins() {
 }
 
 #[test]
-fn is_configured_needs_url() {
-    // empty url short-circuits before the keyring is touched
-    assert!(!is_configured(&default_settings()));
-}
-
-#[test]
 fn roms_root_checks() {
     let d = tempfile::tempdir().unwrap();
     assert!(roms_root_problem(&d.path().join("roms")).is_none());

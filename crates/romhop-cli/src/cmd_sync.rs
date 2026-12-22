@@ -8,8 +8,8 @@ use romhop_core::CancelToken;
 use romhop_core::config::{self, Settings};
 use romhop_core::romm_client::RommClient;
 use romhop_core::sync_watch::{self, SyncEvent};
-use romhop_core::token;
 
+use crate::cmd_scan::client_for;
 use crate::{Ctx, http_error};
 
 #[derive(Args, Debug)]
@@ -23,13 +23,6 @@ pub fn run(_args: SyncArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write)
         return Ok(1);
     };
     watch_saves(&settings, &client, ctx, out, err)
-}
-
-fn client_for(settings: &Settings) -> Option<RommClient> {
-    match token::get_token() {
-        Some(t) if !settings.romm_url.is_empty() => Some(RommClient::new(&settings.romm_url, &t)),
-        _ => None,
-    }
 }
 
 /// Watch saves + states dirs and report events. Split from `run` so tests can pass a client pointed at a fake server.

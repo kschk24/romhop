@@ -9,8 +9,8 @@ use romhop_core::mapping_cache::MappingCache;
 use romhop_core::model::Rom;
 use romhop_core::platform_names::{PlatformNames, display_name};
 use romhop_core::romm_client::RommClient;
-use romhop_core::token;
 
+use crate::cmd_scan::client_for;
 use crate::{Ctx, http_error};
 
 #[derive(Args, Debug)]
@@ -27,14 +27,10 @@ pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
     if let Some(code) = check_roms_root(&settings, err)? {
         return Ok(code);
     }
-    let token = match token::get_token() {
-        Some(t) if !settings.romm_url.is_empty() => t,
-        _ => {
-            writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
-            return Ok(1);
-        }
+    let Some(client) = client_for(&settings) else {
+        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+        return Ok(1);
     };
-    let client = RommClient::new(&settings.romm_url, &token);
     download_names(&args.name, &settings, &client, ctx, out, err)
 }
 

@@ -9,8 +9,8 @@ use romhop_core::config::{self, Settings};
 use romhop_core::mapping_cache::{MappingCache, RomEntry};
 use romhop_core::pull::{PullItem, PullOptions, pull_games};
 use romhop_core::romm_client::RommClient;
-use romhop_core::token;
 
+use crate::cmd_scan::client_for;
 use crate::{Ctx, http_error};
 
 #[derive(Args, Debug)]
@@ -32,12 +32,9 @@ pub fn run(args: PullArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
         return Ok(2);
     }
     let settings = config::load_settings(&ctx.settings_path);
-    let client = match token::get_token() {
-        Some(t) if !settings.romm_url.is_empty() => RommClient::new(&settings.romm_url, &t),
-        _ => {
-            writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
-            return Ok(1);
-        }
+    let Some(client) = client_for(&settings) else {
+        writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
+        return Ok(1);
     };
     pull_entries(&args, &settings, &client, ctx, out, err, &mut read_yes)
 }

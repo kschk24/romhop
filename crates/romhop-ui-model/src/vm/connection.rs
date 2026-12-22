@@ -1,6 +1,7 @@
 //! Connection lamp logic (TASK-072.16). Reuses `vm::sync::StatusClass` for the colors.
 use std::time::Duration;
 
+use super::activity::url_host;
 use super::sync::StatusClass;
 use crate::events::ConnectionState;
 
@@ -27,17 +28,9 @@ pub fn label(state: &ConnectionState) -> &'static str {
     }
 }
 
-/// Host part of a url (`https://romm.example.com/x` -> `romm.example.com`).
-pub fn host_of(url: &str) -> &str {
-    let url = url.trim();
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    rest.split('/').next().unwrap_or("")
-}
-
 /// Tooltip / label: host of `romm_url` plus the state ("romm.example.com: connected", last error when failed).
 pub fn tooltip(romm_url: &str, state: &ConnectionState) -> String {
-    let host = host_of(romm_url);
-    let host = if host.is_empty() { "RomM" } else { host };
+    let host = url_host(romm_url).unwrap_or_else(|| "RomM".into());
     match state {
         ConnectionState::Unknown => format!("{host}: not checked yet"),
         ConnectionState::Checking => format!("{host}: checking..."),
@@ -88,5 +81,16 @@ pub fn activity_line(old: &ConnectionState, new: &ConnectionState, host: &str) -
         ConnectionState::Unknown => None,
         ConnectionState::Ok => Some(format!("Connected to {host}")),
         ConnectionState::Error(e) => Some(format!("Connection to {host} failed: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod credential_tests {
+    use super::*;
+
+    #[test]
+    fn tooltip_never_shows_url_credentials() {
+        let text = tooltip("https://user:s3cret@romm.lan/path", &ConnectionState::Ok);
+        assert_eq!(text, "romm.lan: connected");
     }
 }

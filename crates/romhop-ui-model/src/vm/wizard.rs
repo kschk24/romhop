@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use romhop_core::config::Settings;
+use romhop_core::connect;
 
 use super::activity::{connected_line, url_host};
 use crate::services::{RetroarchDetect, ServiceResult, SettingsService};
@@ -66,11 +67,10 @@ pub enum NextAction {
     Ignored,
 }
 
-/// Auto-launch at startup when the connection is incomplete: `!config::is_configured(settings) || !has_token`.
-/// (`is_configured` reads the keyring itself; here `has_token` comes from `SettingsService::has_token`,
-/// so only the URL half is checked on `settings`.)
+/// Auto-launch at startup when the connection is incomplete (core `connect::check`; `has_token` comes
+/// from `SettingsService::has_token`, so the keyring is not read here).
 pub fn should_auto_launch(settings: &Settings, has_token: bool) -> bool {
-    settings.romm_url.trim().is_empty() || !has_token
+    connect::check(&settings.romm_url, has_token).is_err()
 }
 
 /// Empty or the cwd placeholder `"."` (Python wizard skips it).
