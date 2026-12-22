@@ -1,6 +1,6 @@
 //! Rom download into the ES-DE layout. Port of `download.py`.
 use std::fs;
-use std::io::{Cursor, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use crate::cancel::CancelToken;
 use crate::config::{Settings, roms_root_problem};
 use crate::error::{Error, Result};
 use crate::fsutil::{base_name, safe_component};
-use crate::library::{norm, write_game};
+use crate::library::{GameWriter, norm};
 use crate::local_index::index_local_library;
 use crate::mapping_cache::{MappingCache, seed_entry};
 use crate::model::{Overrides, Rom};
@@ -131,11 +131,13 @@ fn is_multi_disc_head(rom: &Rom, head: &[u8]) -> bool {
     head.starts_with(b"PK")
 }
 
-/// Flatten a zip into (basename, data), dropping RomM's own `.m3u` and `noload.txt` (rebuilt by `write_game`).
-fn zip_to_files(payload: Vec<u8>) -> Result<Vec<(String, Vec<u8>)>> {
+/// Extract a server bundle from disk, one entry at a time, dropping RomM's own `.m3u` and `noload.txt`
+/// (rebuilt by [`GameWriter`]). Returns the written `.m3u` and the disc file names.
+fn extract_bundle(part: &Path, roms_root: &Path, system: &str, game_name: &str) -> Result<(PathBuf, Vec<String>)> {
     let bad = |e: zip::result::ZipError| Error::Config(format!("invalid zip bundle: {e}"));
-    let mut archive = zip::ZipArchive::new(Cursor::new(payload)).map_err(bad)?;
-    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let file = fs::File::open(part).map_err(|e| Error::io(part, e))?;
+    let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(bad)?;
+    let mut writer = GameWriter::new(roms_root, system, game_name)?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(bad)?;
         if entry.is_dir() {
@@ -145,20 +147,14 @@ fn zip_to_files(payload: Vec<u8>) -> Result<Vec<(String, Vec<u8>)>> {
         if name.to_lowercase().ends_with(".m3u") || name == NOLOAD {
             continue;
         }
-        let mut data = Vec::new();
-        entry
-            .read_to_end(&mut data)
-            .map_err(|e| Error::Config(format!("invalid zip bundle: {e}")))?;
-        match files.iter_mut().find(|(n, _)| *n == name) {
-            Some(slot) => slot.1 = data,
-            None => files.push((name, data)),
-        }
+        writer.add(&name, &mut entry)?;
     }
-    Ok(files)
+    let names = writer.names().to_vec();
+    Ok((writer.finish()?, names))
 }
 
 /// Stream to `<system>/<name>.part`, then finalize (rename single file / extract multi-disc bundle via
-/// `library::write_game`), add a `mapping_cache::seed_entry` and save the cache. Cancel -> Err(Cancelled), `.part` removed.
+/// `library::GameWriter`), add a `mapping_cache::seed_entry` and save the cache. Cancel -> Err(Cancelled), `.part` removed.
 /// Returns the final path (single file) or the .m3u path.
 pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -> Result<PathBuf> {
     if let Some(problem) = roms_root_problem(opts.roms_root) {
@@ -314,10 +310,7 @@ fn download_and_finalize(
     };
 
     let (written, cache_files) = if multi {
-        let payload = fs::read(part).map_err(|e| Error::io(part, e))?;
-        let files = zip_to_files(payload)?;
-        let names: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
-        (write_game(roms_root, system, game_name, &files)?, names)
+        extract_bundle(part, roms_root, system, game_name)?
     } else {
         let target = system_dir.join(file_name);
         fs::rename(part, &target).map_err(|e| Error::io(&target, e))?;

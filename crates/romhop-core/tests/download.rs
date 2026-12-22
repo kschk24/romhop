@@ -504,3 +504,22 @@ fn unsafe_server_names_fail_before_touching_disk() {
         );
     }
 }
+
+#[test]
+fn corrupt_bundle_leaves_no_partial_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, content) in [("FF7 (Disc 1).cue", "CUE1"), ("FF7 (Disc 2).cue", "CUE2")] {
+        w.start_file(name, stored).unwrap();
+        w.write_all(content.as_bytes()).unwrap();
+    }
+    let mut payload = w.finish().unwrap().into_inner();
+    let at = payload.windows(4).position(|b| b == b"CUE2").unwrap();
+    payload[at] = b'X'; // CRC mismatch in the second entry, after the first was extracted
+    let r = rom(9, "psx", "FF7.cue", "FF7", false);
+    let err = run(&r, payload, dir.path(), &mut cache, None, None).unwrap_err();
+    assert!(err.to_string().contains("invalid zip bundle"), "{err}");
+    assert_eq!(std::fs::read_dir(dir.path().join("psx")).unwrap().count(), 0);
+}

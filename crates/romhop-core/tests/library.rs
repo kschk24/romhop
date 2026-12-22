@@ -1,6 +1,6 @@
 use std::fs;
 
-use romhop_core::library::{build_m3u, candidate_basenames, local_game_dir, norm, write_game, write_single_file};
+use romhop_core::library::{GameWriter, build_m3u, candidate_basenames, local_game_dir, norm, write_single_file};
 use romhop_core::{Error, Overrides, Rom};
 use tempfile::tempdir;
 
@@ -10,6 +10,19 @@ fn names(v: &[&str]) -> Vec<String> {
 
 fn files(pairs: &[(&str, &[u8])]) -> Vec<(String, Vec<u8>)> {
     pairs.iter().map(|(n, d)| (n.to_string(), d.to_vec())).collect()
+}
+
+fn write_game(
+    root: &std::path::Path,
+    system: &str,
+    game: &str,
+    files: &[(String, Vec<u8>)],
+) -> romhop_core::Result<std::path::PathBuf> {
+    let mut writer = GameWriter::new(root, system, game)?;
+    for (name, data) in files {
+        writer.add(name, &mut data.as_slice())?;
+    }
+    writer.finish()
 }
 
 #[test]
@@ -120,7 +133,7 @@ fn write_game_rejects_file_keys_without_basename() {
         let err = write_game(tmp.path(), "psx", "Game", &files(&[(bad, b"X")])).unwrap_err();
         assert!(matches!(err, Error::UnsafeName(_)), "{bad:?} -> {err:?}");
     }
-    assert!(!tmp.path().join("psx").exists());
+    assert_eq!(fs::read_dir(tmp.path().join("psx")).unwrap().count(), 0); // nothing left behind
 }
 
 #[test]
@@ -209,4 +222,50 @@ fn local_game_dir_not_downloaded_or_no_root() {
     let r = rom("Sonic.md", "Sonic", "genesis");
     assert_eq!(local_game_dir(&r, Some(tmp.path()), &Overrides::new()), None);
     assert_eq!(local_game_dir(&r, None, &Overrides::new()), None);
+}
+
+#[test]
+fn unfinished_game_leaves_existing_one_untouched() {
+    let tmp = tempdir().unwrap();
+    let m3u = write_game(tmp.path(), "psx", "Game", &files(&[("Game.cue", b"OLD")])).unwrap();
+    let mut writer = GameWriter::new(tmp.path(), "psx", "Game").unwrap();
+    writer.add("Game.cue", &mut &b"NEW"[..]).unwrap();
+    drop(writer);
+    assert_eq!(fs::read(tmp.path().join("psx/Game/Game.cue")).unwrap(), b"OLD");
+    assert_eq!(fs::read_to_string(m3u).unwrap(), "Game/Game.cue\n");
+    assert_eq!(fs::read_dir(tmp.path().join("psx")).unwrap().count(), 2); // folder + m3u, no staging
+}
+
+#[test]
+fn rewriting_a_game_replaces_discs_and_keeps_other_files() {
+    let tmp = tempdir().unwrap();
+    write_game(tmp.path(), "psx", "Game", &files(&[("Game.cue", b"OLD")])).unwrap();
+    fs::write(tmp.path().join("psx/Game/Game.srm"), b"SAVE").unwrap();
+    write_game(tmp.path(), "psx", "Game", &files(&[("Game.cue", b"NEW")])).unwrap();
+    assert_eq!(fs::read(tmp.path().join("psx/Game/Game.cue")).unwrap(), b"NEW");
+    assert_eq!(fs::read(tmp.path().join("psx/Game/Game.srm")).unwrap(), b"SAVE");
+    assert_eq!(fs::read_dir(tmp.path().join("psx")).unwrap().count(), 2);
+}
+
+/// Records the largest buffer it was asked to fill.
+struct Probe(usize, usize);
+
+impl std::io::Read for Probe {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.1 = self.1.max(buf.len());
+        let n = buf.len().min(self.0);
+        self.0 -= n;
+        Ok(n)
+    }
+}
+
+#[test]
+fn game_data_is_copied_in_small_chunks() {
+    let tmp = tempdir().unwrap();
+    let mut probe = Probe(4 << 20, 0);
+    let mut writer = GameWriter::new(tmp.path(), "psx", "Big").unwrap();
+    writer.add("Big.bin", &mut probe).unwrap();
+    writer.finish().unwrap();
+    assert!(probe.1 <= 64 * 1024, "asked for {} bytes", probe.1);
+    assert_eq!(fs::metadata(tmp.path().join("psx/Big/Big.bin")).unwrap().len(), 4 << 20);
 }

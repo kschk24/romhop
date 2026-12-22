@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use romhop_core::config::default_settings;
-use romhop_core::library::{write_game, write_single_file};
+use romhop_core::library::{GameWriter, write_single_file};
 use romhop_core::mapping_cache::{MappingCache, seed_entry};
 use romhop_core::model::Rom;
 use romhop_core::remove_local::{RemoveOptions, remove_local};
@@ -58,13 +58,10 @@ fn removes_single_file_and_multi_disc_and_cache_entry_keeps_saves_by_default() {
     let other = rom(3, "Other.sfc", false);
     write_single_file(&e.settings.roms_root, "snes", "Zelda.sfc", b"x").unwrap();
     write_single_file(&e.settings.roms_root, "snes", "Other.sfc", b"x").unwrap();
-    write_game(
-        &e.settings.roms_root,
-        "snes",
-        "Disc Game",
-        &[("a.cue".into(), b"1".to_vec()), ("a.bin".into(), b"2".to_vec())],
-    )
-    .unwrap();
+    let mut disc_game = GameWriter::new(&e.settings.roms_root, "snes", "Disc Game").unwrap();
+    disc_game.add("a.cue", &mut &b"1"[..]).unwrap();
+    disc_game.add("a.bin", &mut &b"2"[..]).unwrap();
+    disc_game.finish().unwrap();
     for r in [&flat, &multi, &other] {
         e.cache.add(seed_entry(r.id, "snes", &r.fs_name_no_ext, &r.file_names));
     }

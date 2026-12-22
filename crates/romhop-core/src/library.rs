@@ -3,10 +3,11 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::fsutil::{base_name, safe_component};
+use crate::fsutil::{base_name, safe_component, write_atomic};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 
@@ -14,6 +15,7 @@ use crate::platform_map::esde_system_for_slug;
 /// (avoids invalid raw .bin track entries, matches RomM's own m3u logic).
 const DESCRIPTOR_EXTS: &[&str] = &[".cue", ".gdi", ".ccd", ".m3u8", ".chd", ".iso", ".pbp"];
 const NOLOAD_SENTINEL: &str = "noload.txt";
+const COPY_CHUNK: usize = 64 * 1024;
 
 /// Match key: whitespace-collapse + casefold ONLY (`(Rev 1)`/`(USA)` stay distinct).
 ///
@@ -136,34 +138,91 @@ fn basename(name: &str) -> Result<String> {
     Ok(base.to_owned())
 }
 
-/// `<roms_root>/<system>/<game_name>/` files + `<game_name>.m3u` + `noload.txt`; returns the .m3u path.
-/// Err(UnsafeName) for empty/`.`/`..`/names with separators; every file key is reduced to its basename.
-pub fn write_game(roms_root: &Path, system: &str, game_name: &str, files: &[(String, Vec<u8>)]) -> Result<PathBuf> {
-    if !safe_component(game_name) {
-        return Err(Error::UnsafeName(game_name.to_string()));
-    }
-    // Validate all keys before touching the disk. Same basename: later data wins, first position kept (dict semantics).
-    let mut safe: Vec<(String, &[u8])> = Vec::new();
-    for (name, data) in files {
-        let base = basename(name)?;
-        match safe.iter_mut().find(|(n, _)| *n == base) {
-            Some(slot) => slot.1 = data,
-            None => safe.push((base, data)),
+/// Builds `<roms_root>/<system>/<game_name>/` files + `<game_name>.m3u` + `noload.txt`.
+///
+/// Files are streamed into a staging folder next to the target and only moved into place by
+/// [`finish`](Self::finish), so dropping the writer (a failed extraction) leaves an existing game untouched.
+/// The staging name ends in `.part`, which `local_index` ignores if a killed process leaves it behind.
+pub struct GameWriter {
+    system_dir: PathBuf,
+    game_name: String,
+    staging: PathBuf,
+    names: Vec<String>,
+}
+
+impl GameWriter {
+    /// Err(UnsafeName) for empty/`.`/`..`/names with separators, before anything touches the disk.
+    pub fn new(roms_root: &Path, system: &str, game_name: &str) -> Result<Self> {
+        if !safe_component(game_name) {
+            return Err(Error::UnsafeName(game_name.to_string()));
         }
+        let system_dir = roms_root.join(system);
+        let staging = system_dir.join(format!("{game_name}.staging.part"));
+        if staging.exists() {
+            fs::remove_dir_all(&staging).map_err(|e| Error::io(&staging, e))?;
+        }
+        fs::create_dir_all(&staging).map_err(|e| Error::io(&staging, e))?;
+        Ok(Self {
+            system_dir,
+            game_name: game_name.to_owned(),
+            staging,
+            names: Vec::new(),
+        })
     }
-    let system_dir = roms_root.join(system);
-    let game_dir = system_dir.join(game_name);
-    fs::create_dir_all(&game_dir).map_err(|e| Error::io(&game_dir, e))?;
-    for (name, data) in &safe {
-        let path = game_dir.join(name);
-        fs::write(&path, data).map_err(|e| Error::io(&path, e))?;
+
+    /// Copy one file in; the name is reduced to its basename. A repeated name replaces the data and keeps its
+    /// first position (dict semantics).
+    pub fn add(&mut self, name: &str, data: &mut dyn Read) -> Result<()> {
+        let name = basename(name)?;
+        let path = self.staging.join(&name);
+        let mut out = fs::File::create(&path).map_err(|e| Error::io(&path, e))?;
+        let mut buf = vec![0u8; COPY_CHUNK];
+        loop {
+            // Not `io::copy`: a bad source and a full disk need different errors.
+            let n = match data.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(Error::Config(format!("invalid zip bundle: {name}: {e}"))),
+            };
+            out.write_all(&buf[..n]).map_err(|e| Error::io(&path, e))?;
+        }
+        if !self.names.contains(&name) {
+            self.names.push(name);
+        }
+        Ok(())
     }
-    let noload = game_dir.join(NOLOAD_SENTINEL);
-    fs::write(&noload, b"").map_err(|e| Error::io(&noload, e))?;
-    let names: Vec<String> = safe.iter().map(|(n, _)| n.clone()).collect();
-    let m3u_path = system_dir.join(format!("{game_name}.m3u"));
-    fs::write(&m3u_path, build_m3u(game_name, &names)).map_err(|e| Error::io(&m3u_path, e))?;
-    Ok(m3u_path)
+
+    /// File names added so far (without `noload.txt`).
+    pub fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// Move the files into place and write the `.m3u`; returns its path. An existing game folder keeps
+    /// files that are not part of this game (saves some cores put next to the discs).
+    pub fn finish(self) -> Result<PathBuf> {
+        let noload = self.staging.join(NOLOAD_SENTINEL);
+        fs::write(&noload, b"").map_err(|e| Error::io(&noload, e))?;
+        let game_dir = self.system_dir.join(&self.game_name);
+        if game_dir.is_dir() {
+            for name in self.names.iter().map(String::as_str).chain([NOLOAD_SENTINEL]) {
+                let target = game_dir.join(name);
+                fs::rename(self.staging.join(name), &target).map_err(|e| Error::io(&target, e))?;
+            }
+        } else {
+            fs::rename(&self.staging, &game_dir).map_err(|e| Error::io(&game_dir, e))?;
+        }
+        let m3u_path = self.system_dir.join(format!("{}.m3u", self.game_name));
+        write_atomic(&m3u_path, build_m3u(&self.game_name, &self.names).as_bytes())?;
+        Ok(m3u_path)
+    }
+}
+
+impl Drop for GameWriter {
+    fn drop(&mut self) {
+        // Already gone when `finish` renamed the whole folder.
+        let _ = fs::remove_dir_all(&self.staging);
+    }
 }
 
 /// Folder (or system dir) holding the game on disk, None if absent.

@@ -246,6 +246,8 @@ fn partial_downloads_are_not_listed() {
     touch(d.path().join("psx/Game/disc1.bin"), b"x");
     touch(d.path().join("psx/Game/disc2.bin.part"), b"x");
     touch(d.path().join("psx/Game/disc2.bin.part.json"), b"{}");
+    // staging folder of an extraction that was killed
+    touch(d.path().join("psx/Other.staging.part/disc1.bin"), b"x");
 
     let games = index_local_library(d.path(), &none(), None);
 
