@@ -579,30 +579,17 @@ impl DownloadsVm {
 
 /// The curve of the speed history in an area `w` by `h` px, from its top left corner. The right edge is
 /// now and the width is five minutes, so a shorter history starts further right. `peak` touches the top.
-/// Of the samples in one pixel column only the highest and the lowest are kept.
+/// One point per sample.
 pub fn graph_points(samples: &[u64], peak: u64, w: f32, h: f32) -> Vec<(f32, f32)> {
     if samples.is_empty() || peak == 0 {
         return vec![(0., h), (w, h)];
     }
     let step = w / (SPEED_SAMPLES - 1) as f32;
     let newest = samples.len() - 1;
-    let points: Vec<(f32, f32)> = samples
+    samples
         .iter()
         .enumerate()
         .map(|(i, &s)| (w - (newest - i) as f32 * step, h - h * (s as f32 / peak as f32)))
-        .collect();
-    // The newest sample sits on the right edge, which belongs to the last column.
-    let column = |x: f32| (x as usize).min((w as usize).saturating_sub(1));
-    points
-        .chunk_by(|a, b| column(a.0) == column(b.0))
-        .flat_map(|in_column| {
-            let by_height = |a: &usize, b: &usize| in_column[*a].1.total_cmp(&in_column[*b].1);
-            // Of equal ones the first and the last: a flat stretch keeps both its ends.
-            let highest = (0..in_column.len()).min_by(by_height).unwrap_or(0);
-            let lowest = (0..in_column.len()).max_by(by_height).unwrap_or(0);
-            let second = (highest != lowest).then(|| in_column[highest.max(lowest)]);
-            std::iter::once(in_column[highest.min(lowest)]).chain(second)
-        })
         .collect()
 }
 

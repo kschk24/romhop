@@ -332,22 +332,6 @@ fn the_peak_touches_the_top_and_a_short_history_starts_on_the_right() {
 }
 
 #[test]
-fn many_samples_keep_peaks_and_stops_at_two_points_a_column() {
-    let mut samples = vec![50; 300];
-    samples[101] = 100;
-    samples[202] = 0;
-    for w in [200., 100.] {
-        let points = graph_points(&samples, 100, w, 56.);
-        assert!(points.iter().all(|(x, _)| (-0.01..=w).contains(x)));
-        assert_eq!(points.last(), Some(&(w, 28.)));
-        assert!(points.iter().any(|p| p.1 == 0.) && points.iter().any(|p| p.1 == 56.));
-        assert!(points.is_sorted_by(|a, b| a.0 < b.0));
-        let columns = points.chunk_by(|a, b| (a.0 as u32).min(w as u32 - 1) == (b.0 as u32).min(w as u32 - 1));
-        assert!(columns.into_iter().all(|c| c.len() <= 2), "{w}");
-    }
-}
-
-#[test]
 fn platform_names_are_asked_once_and_replace_the_servers() {
     let mut v = vm(state(Some(Phase::Downloading), vec![entry(2)], Halt::None));
     assert_eq!(v.unnamed_platforms(), ["ps2"]);
