@@ -87,8 +87,8 @@ fn wizard_library_selection_download_sync() {
     let mut bar = DownloadVm::new();
     bar.set_selected_ids(gallery.selected_roms().iter().map(|r| r.id).collect());
     assert!(bar.can_start());
-    svc.downloads
-        .download(gallery.selected_roms(), &sink, &CancelToken::new());
+    svc.downloads.enqueue(gallery.selected_roms(), &sink);
+    svc.downloads.run_queue(&sink, &CancelToken::new());
     let mut activity = ActivityVm::new();
     let mut saw_running = false;
     for ev in rx.drain() {

@@ -87,6 +87,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust GUI: the scrollbar of a long filter menu no longer covers the counts.
 - Rust GUI: the maximize button shows a diamond (restore) while the window is maximized.
 - Rust GUI: the library appears at once from the last launch and refreshes in the background; a refresh keeps the selection, and a failed one keeps the list. Fetching the library takes about half as long (TASK-081).
+- Rust GUI: downloads interrupted by quitting resume at the next start; cancelled ones do not. A setup error (e.g. a bad ROMs folder) keeps them queued and shows the failure. An update queued during a download now installs after it (TASK-082).
 - Rust GUI tray: "Stop sync" / "Start sync" did nothing (nobody handled `SyncToggleRequested`); the sync indicator now toggles sync from the tray menu.
 - Rust GUI tray (Linux): the AppIndicator backend has no tooltips, so download progress and sync state now show as a disabled first line in the tray menu; the tray icon colour, menu and that line follow the sync indicator (Stop/Off now turns the icon grey).
 

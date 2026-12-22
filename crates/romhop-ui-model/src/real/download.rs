@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,13 +20,19 @@ pub struct RealDownloads {
     /// The queue file already had roms when this service was built (= left over from a previous run); the first
     /// `run_queue` reports it once.
     restored: AtomicBool,
+    /// Games enqueued since the start, so running them needs no (slow) server list.
+    known: Mutex<HashMap<i64, Rom>>,
 }
 
 impl RealDownloads {
     pub(super) fn new(shared: Arc<Shared>) -> Self {
         let path = paths::sibling_data_file(&shared.paths.mapping_cache_path, "download_queue.json");
         let restored = AtomicBool::new(DownloadQueue::load(&path).is_ok_and(|q| q.pending_roms() > 0));
-        Self { shared, restored }
+        Self {
+            shared,
+            restored,
+            known: Mutex::default(),
+        }
     }
 }
 
@@ -92,6 +99,22 @@ impl RealDownloads {
         }
     }
 
+    /// The queued games, if every one of them was enqueued since the start.
+    fn known_queue(&self) -> Option<Vec<Rom>> {
+        let ids: Vec<i64> = with_queue(&self.queue_path(), |q| {
+            q.items()
+                .iter()
+                .filter_map(|i| match i {
+                    QueueItem::Rom { rom_id, .. } => Some(*rom_id),
+                    QueueItem::UpdateBarrier => None,
+                })
+                .collect()
+        })
+        .0;
+        let known = lock(&self.known);
+        ids.iter().map(|id| known.get(id).cloned()).collect()
+    }
+
     fn emit_changed(events: &EventSink, counts: QueueCounts) {
         events.emit(AppEvent::Queue(QueueEvent::Changed {
             pending: counts.pending,
@@ -102,6 +125,7 @@ impl RealDownloads {
 
 impl DownloadService for RealDownloads {
     fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
+        lock(&self.known).extend(roms.iter().map(|r| (r.id, r.clone())));
         let (_, counts) = with_queue(&self.queue_path(), |q| {
             let fresh: Vec<Rom> = roms
                 .into_iter()
@@ -126,6 +150,9 @@ impl DownloadService for RealDownloads {
             restored,
             cancel,
             &mut || {
+                if let Some(roms) = self.known_queue() {
+                    return Ok(roms);
+                }
                 self.shared
                     .connect()
                     .map_err(|e| e.0)
@@ -169,8 +196,9 @@ impl DownloadService for RealDownloads {
         let (_, counts) = with_queue(&self.queue_path(), |q| q.clear());
         Self::emit_changed(events, counts);
     }
-    fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
-        self.run_roms(roms, events, cancel, |_| {})
+    fn drop_batch(&self, events: &EventSink) {
+        let (_, counts) = with_queue(&self.queue_path(), |q| q.drop_before_barrier());
+        Self::emit_changed(events, counts);
     }
 }
 

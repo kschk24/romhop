@@ -4,7 +4,8 @@ use std::thread;
 
 use romhop_core::{CancelToken, Rom};
 use romhop_ui_model::real::{MemoryTokens, RealPaths, services_with};
-use romhop_ui_model::{AppEvent, AppServices, DownloadEvent, channel};
+use romhop_ui_model::services::{DownloadService, DownloadSummary};
+use romhop_ui_model::{AppEvent, AppServices, DownloadEvent, EventSink, channel};
 
 const ROM_BYTES: &[u8] = b"GBROMDATA";
 
@@ -155,15 +156,12 @@ fn download_emits_batch_events_writes_file_and_marks_downloaded() {
     configure(&e, &base);
     let roms = e.svc.library.list_roms().unwrap();
     let (sink, rx) = channel();
-    let sum = e
-        .svc
-        .downloads
-        .download(vec![roms[0].clone()], &sink, &CancelToken::new());
+    let sum = fetch(&*e.svc.downloads, vec![roms[0].clone()], &sink, &CancelToken::new());
     assert_eq!((sum.completed, sum.failed, sum.cancelled), (1, 0, false));
 
     let events = rx.drain();
     assert!(matches!(
-        events.first(),
+        events.iter().find(|ev| matches!(ev, AppEvent::Download(_))),
         Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 1 }))
     ));
     assert!(matches!(
@@ -206,10 +204,12 @@ fn download_skips_already_local_game_and_maps_it() {
     std::fs::write(&local, b"MY OWN COPY").unwrap();
 
     let (sink, rx) = channel();
-    let sum = e
-        .svc
-        .downloads
-        .download(vec![roms[0].clone(), roms[1].clone()], &sink, &CancelToken::new());
+    let sum = fetch(
+        &*e.svc.downloads,
+        vec![roms[0].clone(), roms[1].clone()],
+        &sink,
+        &CancelToken::new(),
+    );
     assert_eq!(
         (sum.completed, sum.skipped, sum.failed, sum.cancelled),
         (1, 1, 0, false)
@@ -238,7 +238,7 @@ fn download_skips_already_local_game_and_maps_it() {
 }
 
 #[test]
-fn download_cancel_ends_batch_cancelled() {
+fn a_cancelled_run_starts_no_batch() {
     let base = fake_romm();
     let e = env(Some("good"));
     configure(&e, &base);
@@ -246,18 +246,12 @@ fn download_cancel_ends_batch_cancelled() {
     let cancel = CancelToken::new();
     cancel.cancel();
     let (sink, rx) = channel();
-    let sum = e.svc.downloads.download(roms[..2].to_vec(), &sink, &cancel);
+    let sum = fetch(&*e.svc.downloads, roms[..2].to_vec(), &sink, &cancel);
     assert!(sum.cancelled);
     assert_eq!(sum.completed, 0);
-    let events = rx.drain();
-    assert!(matches!(
-        events.first(),
-        Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 2 }))
-    ));
-    assert!(matches!(
-        events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished { cancelled: true, .. }))
-    ));
+    // Cancelled before anything ran: the games stay queued and no batch starts.
+    assert_eq!(e.svc.downloads.queue_snapshot().pending, 2);
+    assert!(!rx.drain().iter().any(|ev| matches!(ev, AppEvent::Download(_))));
 }
 
 #[test]
@@ -275,7 +269,7 @@ fn download_without_roms_root_fails_each_item_but_finishes_batch() {
         ..Rom::default()
     };
     let (sink, rx) = channel();
-    let sum = e.svc.downloads.download(vec![rom], &sink, &CancelToken::new());
+    let sum = fetch(&*e.svc.downloads, vec![rom], &sink, &CancelToken::new());
     assert_eq!(sum.failed, 1);
     let events = rx.drain();
     assert!(
@@ -360,4 +354,10 @@ fn sync_without_dirs_stops_with_error_and_runs_until_cancel_with_dirs() {
         evs.last(),
         Some(AppEvent::Sync(SyncEvent::Stopped { error: None }))
     ));
+}
+
+/// Queue `roms` and run the queue, as the footer does.
+fn fetch(svc: &dyn DownloadService, roms: Vec<Rom>, sink: &EventSink, cancel: &CancelToken) -> DownloadSummary {
+    svc.enqueue(roms, sink);
+    svc.run_queue(sink, cancel)
 }

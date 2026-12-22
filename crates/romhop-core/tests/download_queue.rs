@@ -117,3 +117,42 @@ fn run_reports_restored_and_keeps_queue_when_listing_fails() {
     assert_eq!(events[1], QueueRunEvent::ResolveFailed("down".into()));
     assert_eq!(DownloadQueue::load(&path).unwrap().pending_roms(), 1);
 }
+
+#[test]
+fn a_batch_that_settles_nothing_ends_the_run_and_keeps_the_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    with_queue(&path, |q| q.push_roms(&[rom(1, "A")]));
+    let mut calls = 0;
+    let sum = run(
+        &path,
+        false,
+        &CancelToken::new(),
+        &mut || Ok(vec![rom(1, "A")]),
+        // A setup error (bad ROMs folder): every item fails, none is settled.
+        &mut |_, _| {
+            calls += 1;
+            assert!(calls < 3, "the same batch is run again and again");
+            batch(0)
+        },
+        &mut |_| {},
+    );
+    assert_eq!((calls, sum.downloaded), (1, 0));
+    assert_eq!(with_queue(&path, |_| ()).1.pending, 1);
+}
+
+#[test]
+fn dropping_the_batch_keeps_the_update_barrier_and_what_is_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    with_queue(&path, |q| {
+        q.push_roms(&[rom(1, "A"), rom(2, "B")]);
+        q.push_update_barrier();
+        q.push_roms(&[rom(3, "C")]);
+        q.drop_before_barrier();
+    });
+    with_queue(&path, |q| {
+        assert_eq!(q.items().first(), Some(&QueueItem::UpdateBarrier));
+        assert_eq!(q.pending_roms(), 1);
+    });
+}

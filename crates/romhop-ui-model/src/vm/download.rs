@@ -44,6 +44,8 @@ pub struct DownloadVm {
     result: Option<Outcome>,
     cancelling: bool,
     queue_pending: usize,
+    /// Items of the running batch not yet finished, the current one included.
+    batch_left: usize,
     selected_ids: Vec<i64>,
     downloaded: BTreeSet<i64>,
 }
@@ -56,7 +58,8 @@ impl DownloadVm {
     /// Folds one event in. A failed item returns the line for the activity log.
     pub fn apply(&mut self, event: &DownloadEvent) -> Option<String> {
         match event {
-            DownloadEvent::BatchStarted { .. } => {
+            DownloadEvent::BatchStarted { total } => {
+                self.batch_left = *total;
                 self.running = true;
                 self.cancelling = false;
                 self.item = None;
@@ -69,6 +72,7 @@ impl DownloadVm {
                 index,
                 total,
             } => {
+                self.batch_left = (*total + 1).saturating_sub(*index);
                 self.item = Some((*rom_id, name.clone(), *index, *total));
                 self.bytes = None;
             }
@@ -137,7 +141,8 @@ impl DownloadVm {
     pub fn numbers(&self, max_chars: usize) -> String {
         let room = max_chars.saturating_sub(self.running_label().chars().count() + 2);
         let fits = |s: &String| s.chars().count() <= room;
-        let queued = (self.queue_pending > 0).then(|| format!("{} queued", self.queue_pending));
+        let waiting = self.waiting();
+        let queued = (waiting > 0).then(|| format!("{waiting} queued"));
         let Some((done, total, rate)) = self.bytes else {
             return queued.filter(fits).unwrap_or_default();
         };
@@ -169,6 +174,12 @@ impl DownloadVm {
         self.result.clone()
     }
 
+    /// Queued games the running batch does not already cover (all of them while idle).
+    fn waiting(&self) -> usize {
+        self.queue_pending
+            .saturating_sub(if self.running { self.batch_left } else { 0 })
+    }
+
     /// Games waiting although no batch runs (it was cancelled).
     pub fn queued_left(&self) -> Option<String> {
         (!self.running && self.queue_pending > 0)
@@ -182,7 +193,7 @@ impl DownloadVm {
     }
 
     pub fn cancel_all_visible(&self) -> bool {
-        self.queue_pending > 0
+        self.waiting() > 0
     }
 
     /// Cancel all clicked: also asks the running batch to stop. Returns whether the batch was told to cancel.

@@ -68,6 +68,11 @@ impl DownloadQueue {
         self.items
             .retain(|i| !matches!(i, QueueItem::Rom { rom_id, .. } if *rom_id == id));
     }
+    /// Drop every rom ahead of the update barrier (the running batch).
+    pub fn drop_before_barrier(&mut self) {
+        let end = self.items.iter().position(|i| *i == QueueItem::UpdateBarrier);
+        self.items.drain(..end.unwrap_or(self.items.len()));
+    }
     pub fn items(&self) -> &[QueueItem] {
         &self.items
     }
@@ -201,7 +206,9 @@ pub fn run(
         if roms.is_empty() {
             continue;
         }
+        let mut settled = false;
         let sum = download(roms, &mut |id| {
+            settled = true;
             let (_, counts) = with_queue(path, |q| pop_rom(q, id));
             on_event(QueueRunEvent::Changed(counts));
         });
@@ -210,6 +217,10 @@ pub fn run(
         total.failed += sum.failed;
         if sum.cancelled {
             total.cancelled = true;
+            return total;
+        }
+        // A setup error settles nothing: the same batch would run forever. It stays queued for later.
+        if !settled {
             return total;
         }
     }

@@ -36,6 +36,10 @@ fn rom(id: i64) -> Rom {
     Rom {
         id,
         name: format!("Game {id}"),
+        platform_slug: "gb".into(),
+        fs_name: format!("Game {id}.gb"),
+        fs_name_no_ext: format!("Game {id}"),
+        file_names: vec![format!("Game {id}.gb")],
         ..Rom::default()
     }
 }
@@ -61,6 +65,12 @@ fn env(base: &str) -> Env {
     std::fs::create_dir_all(&s.roms_root).unwrap();
     svc.settings.save(&s).unwrap();
     Env { dir, paths, svc }
+}
+
+/// The same files behind new services, as after quitting the app.
+fn restart(e: Env) -> Env {
+    let svc = services_with(e.paths.clone(), Arc::new(MemoryTokens::new(Some("good"))));
+    Env { svc, ..e }
 }
 
 fn queue_events(events: &[AppEvent]) -> Vec<QueueEvent> {
@@ -143,6 +153,8 @@ fn failed_and_missing_items_leave_the_queue_and_connection_errors_keep_it() {
     let e = env(&base);
     let (sink, rx) = channel();
     e.svc.downloads.enqueue(vec![rom(3), rom(1)], &sink); // 3 is not on the server
+    // Only a queue from an earlier run is checked against the server's list.
+    let e = restart(e);
     let sum = e.svc.downloads.run_queue(&sink, &CancelToken::new());
     assert_eq!((sum.completed, sum.failed), (1, 1));
     assert_eq!(e.svc.downloads.queue_snapshot().pending, 0);
@@ -155,6 +167,7 @@ fn failed_and_missing_items_leave_the_queue_and_connection_errors_keep_it() {
     // Server unreachable: nothing is dropped.
     let down = env("http://127.0.0.1:1");
     down.svc.downloads.enqueue(vec![rom(1)], &sink);
+    let down = restart(down);
     let sum = down.svc.downloads.run_queue(&sink, &CancelToken::new());
     assert_eq!((sum.completed, sum.failed), (0, 0));
     assert_eq!(down.svc.downloads.queue_snapshot().pending, 1);
@@ -165,4 +178,39 @@ fn failed_and_missing_items_leave_the_queue_and_connection_errors_keep_it() {
     let sum = down.svc.downloads.run_queue(&sink, &cancel);
     assert!(sum.cancelled);
     assert_eq!(down.svc.downloads.queue_snapshot().pending, 1);
+}
+
+#[test]
+fn games_just_enqueued_download_without_listing_the_server() {
+    // No list endpoint here: only downloads are served.
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let _ = if req.url().contains("/content/") {
+                req.respond(tiny_http::Response::from_data(b"GBROMDATA".to_vec()))
+            } else {
+                req.respond(tiny_http::Response::empty(500))
+            };
+        }
+    });
+    let e = env(&base);
+    let (sink, _rx) = channel();
+    e.svc.downloads.enqueue(vec![rom(1)], &sink);
+    let sum = e.svc.downloads.run_queue(&sink, &CancelToken::new());
+    assert_eq!(sum.completed, 1);
+    assert_eq!(e.svc.downloads.queue_snapshot().pending, 0);
+}
+
+#[test]
+fn cancelling_drops_the_batch_but_not_the_queued_update() {
+    let e = env("http://127.0.0.1:1");
+    let (sink, rx) = channel();
+    e.svc.downloads.enqueue(vec![rom(1), rom(2)], &sink);
+    e.svc.downloads.enqueue_update(&sink);
+    rx.drain();
+    e.svc.downloads.drop_batch(&sink);
+    let snap = e.svc.downloads.queue_snapshot();
+    assert_eq!((snap.pending, snap.update_queued), (0, true));
+    assert_eq!(queue_events(&rx.drain()).len(), 1);
 }

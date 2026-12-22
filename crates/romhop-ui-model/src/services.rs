@@ -98,17 +98,18 @@ pub trait DownloadService: Send + Sync {
     fn enqueue(&self, roms: Vec<Rom>, events: &EventSink);
     /// Add an update barrier behind everything queued (no-op if one exists). Emits `QueueEvent::Changed`.
     fn enqueue_update(&self, events: &EventSink);
-    /// Drain the persisted queue (blocks). At startup the download bar calls it when `queue_snapshot().pending > 0`
+    /// Drain the persisted queue (blocks), one batch at a time: `AppEvent::Download(..)` for every step
+    /// (`BatchStarted` first, `BatchFinished` last, also on cancel) plus `ActivityKind::DownloadDone` per
+    /// finished game (an already-local game counts as skipped: `ItemFinished` + an activity line). The rate
+    /// limit is read live from settings by the impl. At startup the download bar calls it when `queue_snapshot().pending > 0`
     /// (emits `QueueEvent::Restored` first). Stops at an update barrier with `QueueEvent::UpdateBarrierReached`
     /// (the barrier is removed from the queue before the event). `cancel` stops the whole run.
     fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
     fn queue_snapshot(&self) -> QueueSnapshot;
+    /// Drop the running batch, i.e. everything ahead of a queued update (Cancel); emits `QueueEvent::Changed`.
+    fn drop_batch(&self, events: &EventSink);
     /// Drop every queued item (Cancel all); emits `QueueEvent::Changed`.
     fn clear_queue(&self, events: &EventSink);
-    /// Download `roms` one after the other, emitting `AppEvent::Download(..)` for every step
-    /// (`BatchStarted` first, `BatchFinished` last, also on cancel) plus `ActivityKind::DownloadDone`
-    /// per finished game (an already-local game counts as skipped: `ItemFinished` + an activity line). Rate limit is read live from settings by the impl. `cancel` stops the whole batch.
-    fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
 }
 
 /// RetroArch install found on this machine (wizard pre-fills saves/states dirs).

@@ -11,7 +11,7 @@ use crate::widgets::progress::progress_bar;
 use crate::widgets::tooltip::truncated;
 use crate::{Ui, run_bg};
 
-/// Footer: Download (N) and Remove, progress with Cancel, the result of the last batch. Handles `SelectionChanged`, `DownloadRequested`, `Download(..)`. Runs `services.downloads.download` via `run_bg` with its own `CancelToken`.
+/// Footer: Download (N) and Remove, progress with Cancel, the result of the last batch. Handles `SelectionChanged`, `DownloadRequested`, `Download(..)`. Enqueues and runs `services.downloads.run_queue` via `run_bg` with its own `CancelToken`.
 pub struct DownloadBar {
     pub ui: Ui,
     vm: DownloadVm,
@@ -98,9 +98,11 @@ impl DownloadBar {
         self.cancel = Some(token.clone());
         let svc = self.ui.services.downloads.clone();
         let events = self.ui.events.clone();
+        // Persisted before anything runs: quitting from here on resumes at the next start.
+        svc.enqueue(roms, &events);
         run_bg(
             cx,
-            move || svc.download(roms, &events, &token),
+            move || svc.run_queue(&events, &token),
             |this, summary, _cx| {
                 // The service's own BatchFinished may still sit in the channel; settle now anyway.
                 this.cancel = None;
@@ -122,6 +124,8 @@ impl DownloadBar {
             if let Some(token) = &self.cancel {
                 token.cancel();
             }
+            // Cancelled games must not come back at the next start.
+            self.ui.services.downloads.drop_batch(&self.ui.events);
             cx.notify();
         }
     }
@@ -211,7 +215,9 @@ impl DownloadBar {
                 .text_size(px(t.font_size_sm))
                 .text_color(color)
         };
-        if let Some(line) = vm.queued_left() {
+        // A failure says more than "N queued": it is why they are still queued.
+        let failed = vm.result().is_some_and(|o| o.failed);
+        if let Some(line) = vm.queued_left().filter(|_| !failed) {
             row = row.child(text(line, t.text_dim)).child(self.cancel_all_button(cx));
         } else if let Some(o) = vm.result() {
             if o.failed {
@@ -222,7 +228,8 @@ impl DownloadBar {
                         |this, _, _, _cx| {
                             this.ui.events.emit(AppEvent::Navigate(Route::ActivityLog));
                         },
-                    )));
+                    )))
+                    .children(vm.queued_left().map(|_| self.cancel_all_button(cx)));
             } else {
                 row = row.child(text(o.text, t.text_dim).ml_1());
             }

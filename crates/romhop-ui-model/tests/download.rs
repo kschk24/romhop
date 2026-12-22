@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use romhop_ui_model::fakes::{FakeDownloads, sample_roms};
+use romhop_ui_model::services::DownloadSummary;
 use romhop_ui_model::vm::download::DownloadVm;
-use romhop_ui_model::{AppEvent, CancelToken, DownloadEvent as E, DownloadService, channel};
+use romhop_ui_model::{AppEvent, CancelToken, DownloadEvent as E, DownloadService, EventSink, Rom, channel};
 
 fn started(vm: &mut DownloadVm, name: &str, index: usize, total: usize) {
     vm.apply(&E::ItemStarted {
@@ -89,8 +90,9 @@ fn running_row_has_position_bytes_and_speed() {
 #[test]
 fn numbers_give_way_as_the_row_narrows() {
     let mut vm = DownloadVm::new();
+    // Items 2 to 5 of the batch and three games behind it.
     vm.apply_queue(&romhop_ui_model::QueueEvent::Changed {
-        pending: 3,
+        pending: 7,
         update_queued: false,
     });
     vm.apply(&E::BatchStarted { total: 5 });
@@ -211,7 +213,7 @@ fn fake_service_events_drive_vm_and_cancel_stops_batch() {
     let (sink, rx) = channel();
     let roms: Vec<_> = sample_roms().into_iter().take(3).collect();
 
-    let summary = svc.download(roms.clone(), &sink, &CancelToken::new());
+    let summary = fetch(&*svc, roms.clone(), &sink, &CancelToken::new());
     assert_eq!((summary.completed, summary.failed, summary.cancelled), (2, 1, false));
     let mut vm = DownloadVm::new();
     vm.set_selected_ids(vec![1, 2, 3]);
@@ -226,7 +228,7 @@ fn fake_service_events_drive_vm_and_cancel_stops_batch() {
     // Pre-cancelled: nothing runs, batch still finishes (cancelled, no error).
     let cancel = CancelToken::new();
     cancel.cancel();
-    let summary = svc.download(roms, &sink, &cancel);
+    let summary = fetch(&*svc, roms, &sink, &cancel);
     assert!(summary.cancelled);
     assert_eq!(summary.completed, 0);
     let mut saw_item = false;
@@ -238,4 +240,24 @@ fn fake_service_events_drive_vm_and_cancel_stops_batch() {
     }
     assert!(!saw_item);
     assert_eq!(result(&vm), ("Download cancelled".into(), false));
+}
+
+#[test]
+fn the_running_batch_does_not_count_as_queued() {
+    use romhop_ui_model::QueueEvent;
+    let mut vm = DownloadVm::new();
+    // The queue holds the batch itself until each item settles.
+    vm.apply_queue(&QueueEvent::Changed {
+        pending: 2,
+        update_queued: false,
+    });
+    vm.apply(&E::BatchStarted { total: 2 });
+    assert!(!vm.cancel_all_visible());
+    assert_eq!(vm.numbers(80), "");
+}
+
+/// Queue `roms` and run the queue, as the footer does.
+fn fetch(svc: &dyn DownloadService, roms: Vec<Rom>, sink: &EventSink, cancel: &CancelToken) -> DownloadSummary {
+    svc.enqueue(roms, sink);
+    svc.run_queue(sink, cancel)
 }

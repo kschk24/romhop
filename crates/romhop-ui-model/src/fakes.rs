@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use romhop_core::config::{Settings, default_settings};
@@ -149,10 +149,12 @@ pub struct FakeDownloads {
     pub item_bytes: u64,
     /// These ids emit `ItemFailed` instead of finishing.
     pub fail_ids: Mutex<BTreeSet<i64>>,
-    /// Rom ids of every `download` call.
+    /// Rom ids of every batch run.
     pub calls: Mutex<Vec<Vec<i64>>>,
-    /// Persisted-queue stand-in: queued rom ids and whether an update barrier is queued.
-    pub queued: Mutex<Vec<i64>>,
+    /// Persisted-queue stand-in: queued roms and whether an update barrier is queued.
+    pub queued: Mutex<Vec<Rom>>,
+    /// `run_queue` leaves the queue as it is, as if the app quit before the first item settled.
+    pub quit_before_download: AtomicBool,
     pub barrier: Mutex<bool>,
 }
 
@@ -163,6 +165,7 @@ impl Default for FakeDownloads {
             fail_ids: Mutex::default(),
             calls: Mutex::default(),
             queued: Mutex::default(),
+            quit_before_download: AtomicBool::new(false),
             barrier: Mutex::default(),
         }
     }
@@ -176,46 +179,9 @@ impl FakeDownloads {
             update_queued: s.update_queued,
         }));
     }
-}
 
-impl DownloadService for FakeDownloads {
-    fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
-        lock(&self.queued).extend(roms.iter().map(|r| r.id));
-        self.emit_changed(events);
-    }
-    fn enqueue_update(&self, events: &EventSink) {
-        *lock(&self.barrier) = true;
-        self.emit_changed(events);
-    }
-    /// Reports every queued id as completed, then `UpdateBarrierReached` if a barrier was queued.
-    fn run_queue(&self, events: &EventSink, _cancel: &CancelToken) -> DownloadSummary {
-        let ids: Vec<i64> = std::mem::take(&mut *lock(&self.queued));
-        let barrier = std::mem::take(&mut *lock(&self.barrier));
-        events.emit(AppEvent::Queue(QueueEvent::Changed {
-            pending: 0,
-            update_queued: false,
-        }));
-        if barrier {
-            events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached));
-        }
-        DownloadSummary {
-            completed: ids.len(),
-            ..DownloadSummary::default()
-        }
-    }
-    fn queue_snapshot(&self) -> QueueSnapshot {
-        QueueSnapshot {
-            pending: lock(&self.queued).len(),
-            update_queued: *lock(&self.barrier),
-        }
-    }
-    fn clear_queue(&self, events: &EventSink) {
-        lock(&self.queued).clear();
-        *lock(&self.barrier) = false;
-        self.emit_changed(events);
-    }
     /// Checks `cancel` before each item; once set, emits `BatchFinished { cancelled: true }`.
-    fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
+    fn run_batch(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
         lock(&self.calls).push(roms.iter().map(|r| r.id).collect());
         let total = roms.len();
         let mut sum = DownloadSummary::default();
@@ -264,6 +230,53 @@ impl DownloadService for FakeDownloads {
             cancelled: sum.cancelled,
         }));
         sum
+    }
+}
+
+impl DownloadService for FakeDownloads {
+    fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
+        lock(&self.queued).extend(roms);
+        self.emit_changed(events);
+    }
+    fn enqueue_update(&self, events: &EventSink) {
+        *lock(&self.barrier) = true;
+        self.emit_changed(events);
+    }
+    /// Runs the queued roms as one batch, then `UpdateBarrierReached` if a barrier was queued.
+    fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
+        if self.quit_before_download.load(Ordering::SeqCst) {
+            return DownloadSummary::default();
+        }
+        let roms = std::mem::take(&mut *lock(&self.queued));
+        let barrier = std::mem::take(&mut *lock(&self.barrier));
+        let sum = if roms.is_empty() {
+            DownloadSummary::default()
+        } else {
+            self.run_batch(roms, events, cancel)
+        };
+        events.emit(AppEvent::Queue(QueueEvent::Changed {
+            pending: 0,
+            update_queued: false,
+        }));
+        if barrier {
+            events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached));
+        }
+        sum
+    }
+    fn queue_snapshot(&self) -> QueueSnapshot {
+        QueueSnapshot {
+            pending: lock(&self.queued).len(),
+            update_queued: *lock(&self.barrier),
+        }
+    }
+    fn drop_batch(&self, events: &EventSink) {
+        lock(&self.queued).clear();
+        self.emit_changed(events);
+    }
+    fn clear_queue(&self, events: &EventSink) {
+        lock(&self.queued).clear();
+        *lock(&self.barrier) = false;
+        self.emit_changed(events);
     }
 }
 
