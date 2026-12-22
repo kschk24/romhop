@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 
 use romhop_core::config;
 use romhop_core::download::{BatchEvent, BatchOptions, DownloadBatchSummary, RateLimitSource, download_batch};
-use romhop_core::download_queue::{self, DownloadQueue, QueueCounts, QueueItem, QueueRunEvent, with_queue};
-use romhop_core::library_cache;
+use romhop_core::download_queue::{self, DownloadQueue, QueueCounts, QueueRunEvent, resolve_queue, with_queue};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::paths;
 use romhop_core::{CancelToken, Rom};
@@ -104,37 +103,12 @@ impl RealDownloads {
         }
     }
 
-    /// The queued games, if every one of them was enqueued since the start.
-    fn known_queue(&self) -> Option<Vec<Rom>> {
-        let ids = self.queued_ids();
-        let known = lock(&self.known);
-        ids.iter().map(|id| known.get(id).cloned()).collect()
-    }
-
-    /// The queued games from the last library list, if it has every one of them.
-    fn cached_queue(&self, url: &str) -> Option<Vec<Rom>> {
-        let roms = library_cache::load(&self.shared.library_cache_path(), url)?;
-        self.queued_ids()
-            .iter()
-            .map(|id| roms.iter().find(|r| r.id == *id).cloned())
-            .collect()
-    }
-
     fn token(&self, rom_id: i64) -> CancelToken {
         lock(&self.tokens).entry(rom_id).or_default().clone()
     }
 
     fn queued_ids(&self) -> Vec<i64> {
-        with_queue(&self.queue_path(), |q| {
-            q.items()
-                .iter()
-                .filter_map(|i| match i {
-                    QueueItem::Rom { rom_id, .. } => Some(*rom_id),
-                    QueueItem::UpdateBarrier => None,
-                })
-                .collect()
-        })
-        .0
+        with_queue(&self.queue_path(), |q| q.rom_ids()).0
     }
 
     fn emit_changed(events: &EventSink, counts: QueueCounts) {
@@ -150,17 +124,7 @@ impl DownloadService for RealDownloads {
         lock(&self.known).extend(roms.iter().map(|r| (r.id, r.clone())));
         // Queued again: an earlier Cancel no longer applies.
         lock(&self.tokens).retain(|id, _| !roms.iter().any(|r| r.id == *id));
-        let (_, counts) = with_queue(&self.queue_path(), |q| {
-            let fresh: Vec<Rom> = roms
-                .into_iter()
-                .filter(|r| {
-                    !q.items()
-                        .iter()
-                        .any(|i| matches!(i, QueueItem::Rom { rom_id, .. } if *rom_id == r.id))
-                })
-                .collect();
-            q.push_roms(&fresh);
-        });
+        let (_, counts) = with_queue(&self.queue_path(), |q| q.push_roms(&roms));
         Self::emit_changed(events, counts);
     }
     fn enqueue_update(&self, events: &EventSink) {
@@ -174,17 +138,12 @@ impl DownloadService for RealDownloads {
             restored,
             cancel,
             &mut || {
-                if let Some(roms) = self.known_queue() {
-                    return Ok(roms);
-                }
-                let (settings, client) = self.shared.connect().map_err(|e| e.0)?;
-                // A full listing takes seconds, so a restored queue starts from the last one.
-                if let Some(roms) = self.cached_queue(&settings.romm_url) {
-                    // Offline every item would fail and leave the queue: keep it instead.
-                    client.ping().map_err(|e| svc_err(e).0)?;
-                    return Ok(roms);
-                }
-                client.list_roms(None).map_err(|e| svc_err(e).0)
+                // A copy: enqueue must not wait while the lookup talks to the server.
+                let known = lock(&self.known).clone();
+                resolve_queue(&self.queue_path(), &known, &self.shared.library_cache_path(), || {
+                    self.shared.connect()
+                })
+                .map_err(|e| e.0)
             },
             &mut |roms, settled| {
                 let s = self.run_roms(roms, events, cancel, settled);

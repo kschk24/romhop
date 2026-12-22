@@ -1,13 +1,17 @@
 //! Persistent download queue (TASK-072.26). JSON in the data dir, written atomically after every change.
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
 use crate::cancel::CancelToken;
+use crate::config::Settings;
 use crate::download::DownloadBatchSummary;
 use crate::error::{Error, Result};
+use crate::library_cache;
 use crate::model::Rom;
+use crate::romm_client::RommClient;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QueueItem {
@@ -46,11 +50,27 @@ impl DownloadQueue {
         std::fs::write(&tmp, serde_json::to_vec_pretty(&self.items)?).map_err(|e| Error::io(&tmp, e))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| Error::io(&self.path, e))
     }
+    /// Append the roms; one that is already queued stays where it is.
     pub fn push_roms(&mut self, roms: &[Rom]) {
-        self.items.extend(roms.iter().map(|r| QueueItem::Rom {
-            rom_id: r.id,
-            name: r.name.clone(),
-        }));
+        let mut queued: HashSet<i64> = self.rom_ids().into_iter().collect();
+        for rom in roms {
+            if queued.insert(rom.id) {
+                self.items.push(QueueItem::Rom {
+                    rom_id: rom.id,
+                    name: rom.name.clone(),
+                });
+            }
+        }
+    }
+    /// Ids of every queued rom, front first, behind a barrier too.
+    pub fn rom_ids(&self) -> Vec<i64> {
+        self.items
+            .iter()
+            .filter_map(|i| match i {
+                QueueItem::Rom { rom_id, .. } => Some(*rom_id),
+                QueueItem::UpdateBarrier => None,
+            })
+            .collect()
     }
     /// `false` if a barrier is already queued.
     pub fn push_update_barrier(&mut self) -> bool {
@@ -107,6 +127,37 @@ pub fn with_queue<T>(path: &Path, f: impl FnOnce(&mut DownloadQueue) -> T) -> (T
         update_queued: q.has_barrier(),
     };
     (out, counts)
+}
+
+/// The queued games as full `Rom`s, from the cheapest source that has every one of them:
+/// 1. `known` (games enqueued since the start), without connecting;
+/// 2. the last library list at `library_cache_path`, once the server answers a ping (offline every item would fail
+///    and leave the queue);
+/// 3. the full server list.
+///
+/// `Err` keeps the queue for a later run.
+pub fn resolve_queue<E: From<Error>>(
+    queue_path: &Path,
+    known: &HashMap<i64, Rom>,
+    library_cache_path: &Path,
+    connect: impl FnOnce() -> std::result::Result<(Settings, RommClient), E>,
+) -> std::result::Result<Vec<Rom>, E> {
+    let ids = with_queue(queue_path, |q| q.rom_ids()).0;
+    if let Some(roms) = ids.iter().map(|id| known.get(id).cloned()).collect() {
+        return Ok(roms);
+    }
+    let (settings, client) = connect()?;
+    // A full listing takes seconds, so a restored queue starts from the last one.
+    let cached = library_cache::load(library_cache_path, &settings.romm_url).and_then(|roms| {
+        ids.iter()
+            .map(|id| roms.iter().find(|r| r.id == *id).cloned())
+            .collect()
+    });
+    if let Some(roms) = cached {
+        client.ping()?;
+        return Ok(roms);
+    }
+    Ok(client.list_roms(None)?)
 }
 
 /// Runs one batch; calls the given `settled(rom_id)` per settled item.
