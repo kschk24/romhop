@@ -252,7 +252,6 @@ fn the_running_batch_does_not_count_as_queued() {
         update_queued: false,
     });
     vm.apply(&E::BatchStarted { total: 2 });
-    assert!(!vm.cancel_all_visible());
     assert_eq!(vm.numbers(80), "");
 }
 
@@ -260,4 +259,24 @@ fn the_running_batch_does_not_count_as_queued() {
 fn fetch(svc: &dyn DownloadService, roms: Vec<Rom>, sink: &EventSink, cancel: &CancelToken) -> DownloadSummary {
     svc.enqueue(roms, sink);
     svc.run_queue(sink, cancel)
+}
+
+#[test]
+fn cancel_covers_one_game_and_is_offered_again_for_the_next() {
+    let mut vm = DownloadVm::new();
+    let queued = |pending| romhop_ui_model::QueueEvent::Changed {
+        pending,
+        update_queued: false,
+    };
+    vm.apply_queue(&queued(2));
+    vm.apply(&E::BatchStarted { total: 2 });
+    assert!(vm.cancel_all_visible(), "Cancel only drops one of the two");
+    assert_eq!(vm.current_id(), None);
+    started(&mut vm, "A", 1, 2);
+    assert_eq!(vm.current_id(), Some(1));
+    assert!(vm.request_cancel());
+    vm.apply_queue(&queued(1));
+    started(&mut vm, "B", 2, 2);
+    assert!(vm.can_cancel());
+    assert!(!vm.cancel_all_visible(), "Cancel does the same for the last game");
 }

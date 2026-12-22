@@ -68,11 +68,6 @@ impl DownloadQueue {
         self.items
             .retain(|i| !matches!(i, QueueItem::Rom { rom_id, .. } if *rom_id == id));
     }
-    /// Drop every rom ahead of the update barrier (the running batch).
-    pub fn drop_before_barrier(&mut self) {
-        let end = self.items.iter().position(|i| *i == QueueItem::UpdateBarrier);
-        self.items.drain(..end.unwrap_or(self.items.len()));
-    }
     pub fn items(&self) -> &[QueueItem] {
         &self.items
     }

@@ -46,6 +46,7 @@ pub struct DownloadVm {
     queue_pending: usize,
     /// Items of the running batch not yet finished, the current one included.
     batch_left: usize,
+    update_queued: bool,
     selected_ids: Vec<i64>,
     downloaded: BTreeSet<i64>,
 }
@@ -72,6 +73,8 @@ impl DownloadVm {
                 index,
                 total,
             } => {
+                // The next game: Cancel applies to it anew.
+                self.cancelling = false;
                 self.batch_left = (*total + 1).saturating_sub(*index);
                 self.item = Some((*rom_id, name.clone(), *index, *total));
                 self.bytes = None;
@@ -123,8 +126,9 @@ impl DownloadVm {
 
     /// Queue state from `AppEvent::Queue`.
     pub fn apply_queue(&mut self, event: &QueueEvent) {
-        if let QueueEvent::Changed { pending, .. } = event {
+        if let QueueEvent::Changed { pending, update_queued } = event {
             self.queue_pending = *pending;
+            self.update_queued = *update_queued;
         }
     }
 
@@ -193,12 +197,18 @@ impl DownloadVm {
     }
 
     pub fn cancel_all_visible(&self) -> bool {
-        self.waiting() > 0
+        if self.running {
+            // Cancel takes one entry, so this is for when there is more than that.
+            self.queue_pending > 1 || self.update_queued && !self.cancelling
+        } else {
+            self.queue_pending > 0
+        }
     }
 
     /// Cancel all clicked: also asks the running batch to stop. Returns whether the batch was told to cancel.
     pub fn request_cancel_all(&mut self) -> bool {
         self.queue_pending = 0;
+        self.update_queued = false;
         self.request_cancel()
     }
 
@@ -260,8 +270,13 @@ impl DownloadVm {
         format!("Download ({})", self.selected_ids.len())
     }
 
-    /// Cancel clicked: the view sets the batch's `CancelToken`; the button then shows "Cancelling…"
-    /// and is disabled until `BatchFinished`. Returns false when there is nothing to cancel.
+    /// The game being downloaded, once known.
+    pub fn current_id(&self) -> Option<i64> {
+        self.item.as_ref().map(|(id, ..)| *id)
+    }
+
+    /// Cancel clicked: the view cancels the current game; the button then shows "Cancelling…" and is
+    /// disabled until the next game starts or `BatchFinished`. Returns false when there is nothing to cancel.
     pub fn request_cancel(&mut self) -> bool {
         if !self.running || self.cancelling {
             return false;

@@ -120,26 +120,21 @@ impl DownloadBar {
     }
 
     fn cancel_batch(&mut self, cx: &mut Context<Self>) {
+        let current = self.vm.current_id();
         if self.vm.request_cancel() {
-            if let Some(token) = &self.cancel {
-                token.cancel();
-            }
-            // Cancelled games must not come back at the next start.
-            self.ui.services.downloads.drop_batch(&self.ui.events);
+            self.ui.services.downloads.cancel_item(current, &self.ui.events);
             cx.notify();
         }
     }
 
-    /// Stop the running batch and drop everything queued.
+    /// Stop the running batch and drop everything queued, a waiting update too.
     fn cancel_all(&mut self, cx: &mut Context<Self>) {
-        if self.vm.request_cancel_all()
-            && let Some(token) = &self.cancel
-        {
+        self.vm.request_cancel_all();
+        // Batch token first: the game in flight must end as part of a cancelled batch.
+        if let Some(token) = &self.cancel {
             token.cancel();
         }
-        let svc = self.ui.services.downloads.clone();
-        let events = self.ui.events.clone();
-        run_bg(cx, move || svc.clear_queue(&events), |_, _, _| {});
+        self.ui.services.downloads.clear_queue(&self.ui.events);
         cx.notify();
     }
 }

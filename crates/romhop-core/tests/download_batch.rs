@@ -75,6 +75,7 @@ fn opts(cancel: Option<&CancelToken>) -> BatchOptions<'_> {
     BatchOptions {
         rate_limit_kbps: fixed_limit(0),
         cancel,
+        item_cancel: None,
     }
 }
 
@@ -180,4 +181,28 @@ fn cancel_mid_item_reports_cancelled_not_failed() {
     // Cancel fires after ItemStarted: the item's stream is dropped on the first chunk.
     assert!(sum.cancelled);
     assert_eq!((sum.downloaded, sum.failed), (0, 0));
+}
+
+#[test]
+fn a_cancelled_game_is_passed_over_and_the_batch_goes_on() {
+    let mut e = env();
+    let cancelled = CancelToken::new();
+    cancelled.cancel();
+    let token = |id: i64| if id == 1 { cancelled.clone() } else { CancelToken::new() };
+    let roms = [rom(1, "Skipped"), rom(2, "Kept")];
+    let mut passed = Vec::new();
+    let opts = BatchOptions {
+        item_cancel: Some(&token),
+        ..opts(None)
+    };
+    let sum = download_batch(&roms, &e.client, &e.settings, &mut e.cache, opts, &mut |ev| {
+        if let BatchEvent::ItemCancelled { rom } = ev {
+            passed.push(rom.id);
+        }
+    })
+    .unwrap();
+    assert_eq!((sum.downloaded, sum.cancelled), (1, false));
+    assert_eq!(passed, [1]);
+    assert!(e.settings.roms_root.join("gb/Kept.gb").exists());
+    assert!(!e.settings.roms_root.join("gb/Skipped.gb").exists());
 }

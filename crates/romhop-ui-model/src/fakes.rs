@@ -269,8 +269,15 @@ impl DownloadService for FakeDownloads {
             update_queued: *lock(&self.barrier),
         }
     }
-    fn drop_batch(&self, events: &EventSink) {
-        lock(&self.queued).clear();
+    fn cancel_item(&self, rom_id: Option<i64>, events: &EventSink) {
+        {
+            let mut queued = lock(&self.queued);
+            match rom_id {
+                Some(id) => queued.retain(|r| r.id != id),
+                None if !queued.is_empty() => drop(queued.remove(0)),
+                None => {}
+            }
+        }
         self.emit_changed(events);
     }
     fn clear_queue(&self, events: &EventSink) {

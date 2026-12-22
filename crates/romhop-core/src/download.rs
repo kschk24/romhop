@@ -357,6 +357,10 @@ pub enum BatchEvent<'a> {
         error: &'a Error,
         message: String,
     },
+    /// This game alone was cancelled; the batch goes on.
+    ItemCancelled {
+        rom: &'a Rom,
+    },
     /// The cancel token fired; the rest of the batch is dropped.
     Cancelled,
 }
@@ -373,6 +377,9 @@ pub struct DownloadBatchSummary {
 pub struct BatchOptions<'a> {
     pub rate_limit_kbps: RateLimitSource,
     pub cancel: Option<&'a CancelToken>,
+    /// Token of one rom id: cancelling it passes over that game only. It replaces `cancel` while the game
+    /// downloads, so stopping the whole batch has to cancel both.
+    pub item_cancel: Option<&'a dyn Fn(i64) -> CancelToken>,
 }
 
 /// Download `roms` one after the other. An already-local game (same file name in the ES-DE layout) is mapped for
@@ -393,6 +400,11 @@ pub fn download_batch(
             sum.cancelled = true;
             on_event(BatchEvent::Cancelled);
             break;
+        }
+        let item = opts.item_cancel.map(|token| token(rom.id));
+        if item.as_ref().is_some_and(|c| c.is_cancelled()) {
+            on_event(BatchEvent::ItemCancelled { rom });
+            continue;
         }
         on_event(BatchEvent::ItemStarted {
             rom,
@@ -424,7 +436,7 @@ pub fn download_batch(
                 overrides: &settings.platform_overrides,
                 is_multi_file: None,
                 on_progress: Some(&mut progress),
-                cancel: opts.cancel,
+                cancel: item.as_ref().or(opts.cancel),
                 rate_limit_kbps: opts.rate_limit_kbps.clone(),
             },
         );
@@ -432,6 +444,9 @@ pub fn download_batch(
             Ok(path) => {
                 sum.downloaded += 1;
                 on_event(BatchEvent::ItemFinished { rom, path });
+            }
+            Err(Error::Cancelled) if item.is_some() && !opts.cancel.is_some_and(|c| c.is_cancelled()) => {
+                on_event(BatchEvent::ItemCancelled { rom });
             }
             Err(Error::Cancelled) => {
                 sum.cancelled = true;

@@ -106,8 +106,9 @@ pub trait DownloadService: Send + Sync {
     /// (the barrier is removed from the queue before the event). `cancel` stops the whole run.
     fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
     fn queue_snapshot(&self) -> QueueSnapshot;
-    /// Drop the running batch, i.e. everything ahead of a queued update (Cancel); emits `QueueEvent::Changed`.
-    fn drop_batch(&self, events: &EventSink);
+    /// Cancel one game (`None` = the front of the queue, i.e. the running one): it leaves the queue and the
+    /// run moves on to the next entry. Emits `QueueEvent::Changed`.
+    fn cancel_item(&self, rom_id: Option<i64>, events: &EventSink);
     /// Drop every queued item (Cancel all); emits `QueueEvent::Changed`.
     fn clear_queue(&self, events: &EventSink);
 }

@@ -203,14 +203,54 @@ fn games_just_enqueued_download_without_listing_the_server() {
 }
 
 #[test]
-fn cancelling_drops_the_batch_but_not_the_queued_update() {
-    let e = env("http://127.0.0.1:1");
+fn cancelling_the_running_game_moves_on_to_the_next_entry_and_then_the_update() {
+    // The content of game 1 is held back until it has been cancelled.
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    let (asked, when_asked) = std::sync::mpsc::channel();
+    let (go, when_go) = std::sync::mpsc::channel::<()>();
+    thread::spawn(move || {
+        for req in server.incoming_requests() {
+            if req.url().starts_with("/api/roms/1/content/") {
+                asked.send(()).unwrap();
+                when_go.recv().unwrap();
+            }
+            let _ = req.respond(tiny_http::Response::from_data(b"GBROMDATA".to_vec()));
+        }
+    });
+    let e = env(&base);
     let (sink, rx) = channel();
     e.svc.downloads.enqueue(vec![rom(1), rom(2)], &sink);
     e.svc.downloads.enqueue_update(&sink);
-    rx.drain();
-    e.svc.downloads.drop_batch(&sink);
+    let (svc, run_sink) = (e.svc.downloads.clone(), sink.clone());
+    let run = thread::spawn(move || svc.run_queue(&run_sink, &CancelToken::new()));
+    when_asked.recv().unwrap();
+    e.svc.downloads.cancel_item(Some(1), &sink);
+    go.send(()).unwrap();
+
+    let sum = run.join().unwrap();
+    assert_eq!((sum.completed, sum.cancelled), (1, false));
+    assert!(!e.dir.path().join("roms/gb/Game 1.gb").exists());
+    assert!(e.dir.path().join("roms/gb/Game 2.gb").exists());
+    assert_eq!(
+        queue_events(&rx.drain()).last(),
+        Some(&QueueEvent::UpdateBarrierReached)
+    );
+}
+
+#[test]
+fn cancelling_the_only_game_reads_as_cancelled_and_the_update_starts() {
+    let e = env("http://127.0.0.1:1");
+    let (sink, rx) = channel();
+    e.svc.downloads.enqueue(vec![rom(1)], &sink);
+    e.svc.downloads.enqueue_update(&sink);
+    // Without a game id yet ("Starting download…") the front of the queue is meant.
+    e.svc.downloads.cancel_item(None, &sink);
     let snap = e.svc.downloads.queue_snapshot();
     assert_eq!((snap.pending, snap.update_queued), (0, true));
-    assert_eq!(queue_events(&rx.drain()).len(), 1);
+    e.svc.downloads.run_queue(&sink, &CancelToken::new());
+    assert_eq!(
+        queue_events(&rx.drain()).last(),
+        Some(&QueueEvent::UpdateBarrierReached)
+    );
 }

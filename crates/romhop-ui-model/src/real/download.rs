@@ -22,6 +22,8 @@ pub struct RealDownloads {
     restored: AtomicBool,
     /// Games enqueued since the start, so running them needs no (slow) server list.
     known: Mutex<HashMap<i64, Rom>>,
+    /// Cancel tokens by rom id.
+    tokens: Mutex<HashMap<i64, CancelToken>>,
 }
 
 impl RealDownloads {
@@ -32,6 +34,7 @@ impl RealDownloads {
             shared,
             restored,
             known: Mutex::default(),
+            tokens: Mutex::default(),
         }
     }
 }
@@ -101,7 +104,17 @@ impl RealDownloads {
 
     /// The queued games, if every one of them was enqueued since the start.
     fn known_queue(&self) -> Option<Vec<Rom>> {
-        let ids: Vec<i64> = with_queue(&self.queue_path(), |q| {
+        let ids = self.queued_ids();
+        let known = lock(&self.known);
+        ids.iter().map(|id| known.get(id).cloned()).collect()
+    }
+
+    fn token(&self, rom_id: i64) -> CancelToken {
+        lock(&self.tokens).entry(rom_id).or_default().clone()
+    }
+
+    fn queued_ids(&self) -> Vec<i64> {
+        with_queue(&self.queue_path(), |q| {
             q.items()
                 .iter()
                 .filter_map(|i| match i {
@@ -110,9 +123,7 @@ impl RealDownloads {
                 })
                 .collect()
         })
-        .0;
-        let known = lock(&self.known);
-        ids.iter().map(|id| known.get(id).cloned()).collect()
+        .0
     }
 
     fn emit_changed(events: &EventSink, counts: QueueCounts) {
@@ -126,6 +137,8 @@ impl RealDownloads {
 impl DownloadService for RealDownloads {
     fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
         lock(&self.known).extend(roms.iter().map(|r| (r.id, r.clone())));
+        // Queued again: an earlier Cancel no longer applies.
+        lock(&self.tokens).retain(|id, _| !roms.iter().any(|r| r.id == *id));
         let (_, counts) = with_queue(&self.queue_path(), |q| {
             let fresh: Vec<Rom> = roms
                 .into_iter()
@@ -193,11 +206,18 @@ impl DownloadService for RealDownloads {
         Self::snapshot(with_queue(&self.queue_path(), |_| ()).1)
     }
     fn clear_queue(&self, events: &EventSink) {
+        for id in self.queued_ids() {
+            self.token(id).cancel();
+        }
         let (_, counts) = with_queue(&self.queue_path(), |q| q.clear());
         Self::emit_changed(events, counts);
     }
-    fn drop_batch(&self, events: &EventSink) {
-        let (_, counts) = with_queue(&self.queue_path(), |q| q.drop_before_barrier());
+    fn cancel_item(&self, rom_id: Option<i64>, events: &EventSink) {
+        let Some(id) = rom_id.or_else(|| self.queued_ids().first().copied()) else {
+            return;
+        };
+        self.token(id).cancel();
+        let (_, counts) = with_queue(&self.queue_path(), |q| q.remove_rom(id));
         Self::emit_changed(events, counts);
     }
 }
@@ -214,6 +234,7 @@ impl RealDownloads {
     ) -> DownloadSummary {
         let total = roms.len();
         let mut sum = DownloadSummary::default();
+        let mut passed_over = 0;
         events.emit(AppEvent::Download(DownloadEvent::BatchStarted { total }));
 
         // Setup problems fail every item with the same message; the batch still ends cleanly.
@@ -238,9 +259,11 @@ impl RealDownloads {
                 }
             }
             Ok((settings, client, mut cache)) => {
+                let item_token = |id| self.token(id);
                 let opts = BatchOptions {
                     rate_limit_kbps: live_limit(self.shared.paths.settings_path.clone()),
                     cancel: Some(cancel),
+                    item_cancel: Some(&item_token),
                 };
                 let mut speed = Speed::new();
                 let mut last_emit: Option<Instant> = None;
@@ -283,6 +306,10 @@ impl RealDownloads {
                         }));
                         settled(rom.id);
                     }
+                    BatchEvent::ItemCancelled { rom } => {
+                        passed_over += 1;
+                        settled(rom.id);
+                    }
                     BatchEvent::Cancelled => {}
                 };
                 match download_batch(&roms, &client, &settings, &mut cache, opts, &mut on_event) {
@@ -302,7 +329,8 @@ impl RealDownloads {
             completed: sum.completed,
             skipped: sum.skipped,
             failed: sum.failed,
-            cancelled: sum.cancelled,
+            // Nothing but cancelled games reads as "Download cancelled".
+            cancelled: sum.cancelled || (passed_over > 0 && sum.completed + sum.skipped + sum.failed == 0),
         }));
         sum
     }

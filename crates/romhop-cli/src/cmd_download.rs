@@ -104,6 +104,7 @@ pub fn download_names(
     let opts = BatchOptions {
         rate_limit_kbps: fixed_limit(settings.download_rate_limit_kbps.max(0) as u64),
         cancel: None,
+        item_cancel: None,
     };
     let mut io_err: Option<std::io::Error> = None;
     let mut on_event = |event: BatchEvent<'_>| {
@@ -121,7 +122,7 @@ pub fn download_names(
             BatchEvent::ItemFailed { rom, error, .. } => {
                 writeln!(err, "{}", download_error_message(&rom.name, error))
             }
-            BatchEvent::ItemStarted { .. } | BatchEvent::Cancelled => Ok(()),
+            BatchEvent::ItemStarted { .. } | BatchEvent::Cancelled | BatchEvent::ItemCancelled { .. } => Ok(()),
         };
         if let Err(e) = r {
             io_err.get_or_insert(e);
