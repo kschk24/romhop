@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AppContext as _, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
+    AppContext as _, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
+    Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
 };
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
@@ -775,4 +775,89 @@ fn enter_downloads_the_focused_row_now_but_not_while_held(cx: &mut TestAppContex
     assert_eq!(calls(&fakes), ["download_now"]);
     assert_eq!(waiting(&fakes), [3, 2, 4]);
     assert_eq!(focused(&view, cx), row(3));
+}
+
+fn press_enter(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+}
+
+#[gpui::test]
+fn the_second_click_of_a_double_click_does_not_undo_download_now(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    fakes.downloads.set_state(paused(3));
+    settle(cx);
+    let at = center(cx, "now-Game(2)");
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+        });
+        settle(cx);
+    }
+    assert_eq!(calls(&fakes), ["download_now"]);
+}
+
+#[gpui::test]
+fn a_second_enter_does_not_undo_download_now(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    fakes.downloads.set_state(paused(3));
+    settle(cx);
+    tab_to(&view, cx, row(2));
+    cx.simulate_keystrokes("down");
+    press_enter(cx);
+    // Game 3 is on the card; the focus is on another game.
+    assert_eq!(focused(&view, cx), row(2));
+    press_enter(cx);
+    assert_eq!(calls(&fakes), ["download_now"]);
+    // Chosen again with a key in between, it counts.
+    cx.simulate_keystrokes("home");
+    press_enter(cx);
+    assert_eq!(calls(&fakes), ["download_now", "download_now"]);
+}
+
+#[gpui::test]
+fn a_held_delete_removes_one_row(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    tab_to(&view, cx, row(2));
+    cx.simulate_event(KeyDownEvent {
+        keystroke: Keystroke::parse("delete").unwrap(),
+        is_held: true,
+        prefer_character_input: false,
+    });
+    settle(cx);
+    assert_eq!(waiting(&fakes), [2, 3, 4]);
+}
+
+#[gpui::test]
+fn download_now_slides_by_click_and_not_by_enter(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    let start = top(cx, "row-Game(2)");
+    let at = center(cx, "now-Game(3)");
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(top(cx, "row-Game(2)"), start);
+    after(cx, 150);
+    let midway = top(cx, "row-Game(2)");
+    assert!(midway > start && midway < start + 40., "{midway}");
+    after(cx, 200);
+    assert_eq!(top(cx, "row-Game(2)"), start + 40.);
+
+    tab_to(&view, cx, row(3));
+    cx.simulate_keystrokes("end");
+    let start = top(cx, "row-Game(3)");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(top(cx, "row-Game(3)"), start + 40.);
 }

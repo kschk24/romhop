@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
 use gpui::{
-    AnyElement, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent, MouseButton,
-    Pixels, Point, Render, Role, SharedString, Stateful, UniformListScrollHandle, Window, deferred, div, point,
-    prelude::*, px, relative, uniform_list,
+    AnyElement, ClickEvent, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
+    MouseButton, Pixels, Point, Render, Role, SharedString, Stateful, UniformListScrollHandle, Window, deferred, div,
+    point, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
     Art, CLEAR, Card, CardAction, DOWNLOAD_NOW, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
@@ -177,6 +177,9 @@ pub struct DownloadsView {
     done_focus: FocusHandle,
     card_focus: FocusHandle,
     up_cursor: Option<Cursor<EntryId>>,
+    /// Enter just started a game, and the focus moved to a row nobody chose: a second Enter would start that
+    /// one, or undo the first. Any other key or a press on a row ends this.
+    entered: bool,
     done_cursor: Option<Cursor<RowKey>>,
     /// The stops that had the focus in the last frame.
     had_focus: (bool, bool),
@@ -200,6 +203,7 @@ impl DownloadsView {
             done_focus: cx.focus_handle().tab_stop(true).tab_index(4),
             card_focus: cx.focus_handle().tab_stop(true),
             up_cursor: None,
+            entered: false,
             done_cursor: None,
             had_focus: (false, false),
             reveal: false,
@@ -260,6 +264,7 @@ impl DownloadsView {
     pub fn leave(&mut self) {
         self.hovered = None;
         self.moving = None;
+        self.entered = false;
         self.covers.cancel_passing();
     }
 
@@ -518,6 +523,9 @@ impl DownloadsView {
             return false;
         }
         let key = ev.keystroke.key.as_str();
+        if key != "enter" {
+            self.entered = false;
+        }
         let step = match key {
             "up" => Some(GridMove::Up),
             "down" => Some(GridMove::Down),
@@ -549,12 +557,16 @@ impl DownloadsView {
                 }
                 (false, "enter", _) => {
                     // Not while held: each repeat would start another game.
-                    if !ev.is_held && self.vm.can_download_now(entry) {
+                    if !ev.is_held && !self.entered && self.vm.can_download_now(entry) {
+                        self.entered = true;
                         self.change(QueueCause::Key, entry, None, |d| d.download_now(entry), cx);
                     }
                 }
                 (false, "delete", _) => {
-                    self.change(QueueCause::Key, entry, None, |d| d.remove(entry), cx);
+                    // Not while held: it would empty the list.
+                    if !ev.is_held {
+                        self.change(QueueCause::Key, entry, None, |d| d.remove(entry), cx);
+                    }
                 }
                 (false, _, Some(step)) => {
                     let rows = self.vm.waiting_rows();
@@ -835,6 +847,7 @@ impl DownloadsView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
+                    this.entered = false;
                     let stop = if let RowKey::Waiting(entry) = key {
                         this.up_cursor = Some(Cursor { key: entry, at });
                         &this.up_focus
@@ -901,8 +914,13 @@ impl DownloadsView {
             .mr(px(2.))
             .debug_selector(move || format!("remove-{entry:?}"));
         let now = div().flex_none().w(px(28.)).children(row.now.then(|| {
-            let now = self
-                .button(key("queue-now"), DOWNLOAD_NOW, Action::DownloadNow(entry), cx)
+            let now = Button::new(key("queue-now"), DOWNLOAD_NOW)
+                .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
+                    // The second click of a double click lands on the game that took this one's place.
+                    if ev.click_count() <= 1 {
+                        this.act(Action::DownloadNow(entry), cx);
+                    }
+                }))
                 .ghost()
                 .icon_only(Icon::Play);
             Self::row_button(now).debug_selector(move || format!("now-{entry:?}"))
