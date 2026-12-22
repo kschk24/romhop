@@ -12,6 +12,14 @@ pub(crate) fn base_name(s: &str) -> &str {
     s.rsplit(['/', '\\']).next().unwrap_or(s)
 }
 
+/// True if `name` is usable as exactly one path component, so joining it cannot leave the parent folder.
+/// Names from the RomM server must pass this before they become part of a local path.
+pub(crate) fn safe_component(name: &str) -> bool {
+    // `:` names a drive or data stream on Windows, but is a legal file name character on Linux.
+    let colon = cfg!(windows) && name.contains(':');
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0']) && !colon
+}
+
 /// Write `bytes` to `<path>.tmp` in the same dir, then rename over `path`, so a crash never leaves a torn file.
 /// Creates missing parent dirs.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -131,5 +139,29 @@ mod tests {
     fn base_name_splits_both_separators() {
         assert_eq!(base_name("a/b\\c.bin"), "c.bin");
         assert_eq!(base_name("x.bin"), "x.bin");
+    }
+}
+
+#[cfg(test)]
+mod safe_component_tests {
+    use super::safe_component;
+
+    #[test]
+    fn accepts_ordinary_names() {
+        for good in ["Sonic (USA).md", "..hidden", "Game [!].srm", "genesis"] {
+            assert!(safe_component(good), "{good:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_empty_dots_separators_and_nul() {
+        for bad in ["", ".", "..", "a/b", "a\\b", "/etc", "a\0b"] {
+            assert!(!safe_component(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn colon_is_unsafe_only_on_windows() {
+        assert_eq!(safe_component("Zelda: DX.gbc"), !cfg!(windows));
     }
 }

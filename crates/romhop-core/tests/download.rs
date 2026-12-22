@@ -480,3 +480,27 @@ fn resume_answered_at_wrong_offset_discards_part_and_next_attempt_restarts() {
     assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
     assert_eq!(rx.recv().unwrap().0, None, "retry starts from zero");
 }
+
+#[test]
+fn unsafe_server_names_fail_before_touching_disk() {
+    for (slug, fs_name) in [
+        ("..", "a.md"),
+        ("../../evil", "a.md"),
+        ("genesis", ".."),
+        ("genesis", "x/.."),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("roms");
+        std::fs::create_dir(&root).unwrap();
+        let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
+        let r = rom(7, slug, fs_name, "a", false);
+        let err = run(&r, b"DATA".to_vec(), &root, &mut cache, None, None).unwrap_err();
+        assert!(matches!(err, Error::UnsafeName(_)), "{slug:?}/{fs_name:?} -> {err:?}");
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "{slug:?}/{fs_name:?}");
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "{slug:?}/{fs_name:?}"
+        );
+    }
+}

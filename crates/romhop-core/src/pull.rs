@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use crate::config::Settings;
 use crate::error::{Error, Result};
+use crate::fsutil::safe_component;
 use crate::mapping_cache::RomEntry;
 use crate::romm_client::RommClient;
 use crate::sync::is_state_file;
@@ -83,7 +84,7 @@ pub struct PullOptions<'a> {
     /// `(item, local_path, local_mtime)` -> true = take remote. Absent = keep local.
     pub on_conflict: Option<Box<dyn FnMut(&PullItem, &Path, SystemTime) -> bool + 'a>>,
     pub on_written: Option<Box<dyn FnMut(&Path) + 'a>>,
-    /// Local write failure (run continues, counted in `failed`).
+    /// Local write failure or unsafe server name (run continues, counted in `failed`).
     pub on_error: Option<Box<dyn FnMut(&Path, &std::io::Error) + 'a>>,
 }
 
@@ -104,6 +105,18 @@ pub fn pull_games(
                 PullKind::State => client.list_states(entry.rom_id)?,
             };
             for remote in remotes {
+                let core = remote.emulator.as_deref().filter(|c| !c.is_empty());
+                if !safe_component(&remote.file_name) || core.is_some_and(|c| !safe_component(c)) {
+                    summary.failed += 1;
+                    if let Some(cb) = opts.on_error.as_mut() {
+                        let err = std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            format!("unsafe name from server (emulator {core:?})"),
+                        );
+                        cb(Path::new(&remote.file_name), &err);
+                    }
+                    continue;
+                }
                 let fetched = match source {
                     PullKind::Save => client.download_save_content(remote.id),
                     PullKind::State => client.download_state_content(remote.id),

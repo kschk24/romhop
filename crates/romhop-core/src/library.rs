@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::fsutil::base_name;
+use crate::fsutil::{base_name, safe_component};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 
@@ -129,21 +129,17 @@ pub fn candidate_basenames(game_name: &str, file_names: &[String]) -> BTreeSet<S
 
 /// Reduce a file key to its basename. Err(UnsafeName) if nothing usable is left.
 fn basename(name: &str) -> Result<String> {
-    match base_name(name) {
-        "" | "." | ".." => Err(Error::UnsafeName(name.to_string())),
-        base => Ok(base.to_owned()),
+    let base = base_name(name);
+    if !safe_component(base) {
+        return Err(Error::UnsafeName(name.to_string()));
     }
+    Ok(base.to_owned())
 }
 
 /// `<roms_root>/<system>/<game_name>/` files + `<game_name>.m3u` + `noload.txt`; returns the .m3u path.
 /// Err(UnsafeName) for empty/`.`/`..`/names with separators; every file key is reduced to its basename.
 pub fn write_game(roms_root: &Path, system: &str, game_name: &str, files: &[(String, Vec<u8>)]) -> Result<PathBuf> {
-    if game_name.is_empty()
-        || game_name.contains('/')
-        || game_name.contains('\\')
-        || game_name == "."
-        || game_name == ".."
-    {
+    if !safe_component(game_name) {
         return Err(Error::UnsafeName(game_name.to_string()));
     }
     // Validate all keys before touching the disk. Same basename: later data wins, first position kept (dict semantics).

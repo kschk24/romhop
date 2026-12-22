@@ -4,11 +4,13 @@ title: 'A: Merge the Rust branch into main'
 status: To Do
 assignee: []
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-22 08:22'
 labels:
   - rust-cutover
 dependencies:
   - TASK-077.17
   - TASK-084.01
+  - TASK-085.06
 references:
   - docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 parent_task_id: TASK-084

@@ -143,6 +143,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - **`romhop --help` now uses full terminal width on Windows.** Rich's `console.width` returned 80 in the PyInstaller `.exe` even on wider terminals; switched to `shutil.get_terminal_size()` which queries the OS directly, so the frog/body layout fills the real terminal width.
 
 - **Game detail panel now hides when switching to Settings or Activity Log (TASK-042).** Previously the panel remained visible behind other screens when a tile was selected before navigating away. `show_settings` and `show_activity_log` now call `detail_panel.hide()`; returning to the library restores the panel only when a rom is already loaded. A new `DetailPanel.has_rom` property exposes the selection state cleanly.
+- Rust core: names from the RomM server can no longer write outside the configured folders. Download rejects an unsafe system or file name, pull skips and reports an item with an unsafe file name or emulator (TASK-085.01).
 
 ### Changed
 

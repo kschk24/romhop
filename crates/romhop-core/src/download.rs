@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crate::cancel::CancelToken;
 use crate::config::{Settings, roms_root_problem};
 use crate::error::{Error, Result};
-use crate::fsutil::base_name;
+use crate::fsutil::{base_name, safe_component};
 use crate::library::{norm, write_game};
 use crate::local_index::index_local_library;
 use crate::mapping_cache::{MappingCache, seed_entry};
@@ -166,9 +166,12 @@ pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -
     }
     let system = esde_system_for_slug(&rom.platform_slug, opts.overrides);
     let game_name = rom.fs_name_no_ext.as_str();
+    let file_name = base_name(&rom.fs_name).to_string();
+    if let Some(bad) = [&system, &file_name].into_iter().find(|n| !safe_component(n)) {
+        return Err(Error::UnsafeName(bad.clone()));
+    }
     let system_dir = opts.roms_root.join(&system);
     fs::create_dir_all(&system_dir).map_err(|e| Error::io(&system_dir, e))?;
-    let file_name = base_name(&rom.fs_name).to_string();
     let part = system_dir.join(format!("{file_name}.part"));
 
     let meta = resume_meta_path(&part);

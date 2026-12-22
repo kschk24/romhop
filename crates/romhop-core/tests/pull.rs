@@ -194,3 +194,50 @@ fn pull_games_conflicts_and_write_errors() {
     assert_eq!((sum.failed, sum.written, sum.missing), (1, 2, 1));
     assert_eq!(*errs.borrow(), 1);
 }
+
+/// Saves list mixing unsafe file names / emulators with one good row; every content request succeeds.
+fn hostile_romm() -> String {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.server_addr().to_ip().unwrap());
+    std::thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let path = req.url().to_string();
+            let body = match path.as_str() {
+                p if p.starts_with("/api/saves?") => {
+                    r#"[
+                    {"id":1,"file_name":"../escape.srm","emulator":null,"updated_at":null},
+                    {"id":2,"file_name":"..","emulator":null,"updated_at":null},
+                    {"id":3,"file_name":"a.srm","emulator":"..","updated_at":null},
+                    {"id":4,"file_name":"b.srm","emulator":"/abs","updated_at":null},
+                    {"id":5,"file_name":"good.srm","emulator":"","updated_at":null}]"#
+                }
+                p if p.starts_with("/api/states?") => "[]",
+                _ => "DATA",
+            };
+            let _ = req.respond(Response::from_string(body));
+        }
+    });
+    url
+}
+
+#[test]
+fn pull_games_skips_unsafe_server_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let client = RommClient::new(&hostile_romm(), "tok");
+    let mut s = settings(tmp.path());
+    s.sort_saves_by_core = true;
+    let reported = RefCell::new(Vec::<PathBuf>::new());
+    let mut opts = PullOptions {
+        on_error: Some(Box::new(|p, _| reported.borrow_mut().push(p.to_path_buf()))),
+        ..Default::default()
+    };
+    let sum = pull_games(&client, &[entry()], &s, &mut opts).unwrap();
+    assert_eq!((sum.failed, sum.written), (4, 1));
+    assert_eq!(reported.borrow().len(), 4);
+    assert!(s.saves_dir.join("good.srm").exists());
+    let top: Vec<_> = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(top, ["saves"]);
+}

@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::config::{Settings, roms_root_configured};
-use crate::fsutil::base_name;
+use crate::fsutil::{base_name, safe_component};
 use crate::library::{candidate_basenames, norm};
 use crate::mapping_cache::MappingCache;
 use crate::model::Rom;
@@ -42,14 +42,16 @@ pub fn remove_local(settings: &Settings, cache: &mut MappingCache, rom: &Rom, op
         report
             .errors
             .push("ROMs folder is not set; nothing was deleted.".to_string());
-    } else if let Some(game) = safe_component(&rom.fs_name_no_ext) {
+    } else if safe_component(&rom.fs_name_no_ext) {
+        let game = &rom.fs_name_no_ext;
         let system = cached
             .as_ref()
             .map(|e| e.system.clone())
             .unwrap_or_else(|| esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides));
-        match safe_component(&system) {
-            Some(system) => remove_rom_files(&settings.roms_root.join(system), &game, rom, &mut report),
-            None => report.errors.push(format!("Unsafe system folder name '{system}'.")),
+        if safe_component(&system) {
+            remove_rom_files(&settings.roms_root.join(system), game, rom, &mut report);
+        } else {
+            report.errors.push(format!("Unsafe system folder name '{system}'."));
         }
     } else {
         report.errors.push(format!(
@@ -70,12 +72,6 @@ pub fn remove_local(settings: &Settings, cache: &mut MappingCache, rom: &Rom, op
     report
 }
 
-/// A single path component (no separators, not `.`/`..`), else `None`.
-fn safe_component(name: &str) -> Option<String> {
-    let ok = !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\');
-    ok.then(|| name.to_string())
-}
-
 fn remove_rom_files(system_dir: &Path, game: &str, rom: &Rom, report: &mut RemoveReport) {
     let game_dir = system_dir.join(game);
     if game_dir.is_dir() {
@@ -90,7 +86,7 @@ fn remove_rom_files(system_dir: &Path, game: &str, rom: &Rom, report: &mut Remov
     let m3u = system_dir.join(format!("{game}.m3u"));
     remove_file(&m3u, &mut report.files_removed, &mut report.errors);
     let flat = base_name(&rom.fs_name);
-    if safe_component(flat).is_some() {
+    if safe_component(flat) {
         remove_file(&system_dir.join(flat), &mut report.files_removed, &mut report.errors);
     }
 }
