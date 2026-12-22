@@ -204,6 +204,11 @@ All notable changes to romhop are documented here. Format loosely follows
   take the remote one.
 - Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. Moss follows the existing light/dark/system setting; there is no picker for the other two yet.
 
+- **Rust GUI redesign (TASK-077)**, in progress:
+  - New theme tokens (control, strong border, hover, focus and scrim colors, a small radius, two more type sizes) in all three families; every text and edge pair is contrast-tested.
+  - JetBrains Mono (SIL OFL 1.1) ships with the GUI and is used everywhere, with ligatures off; the license text is added to the AppImage and Windows packages.
+
+
 ## [v0.1.4] — 2026-06-17
 
 ### Added

@@ -1,9 +1,10 @@
 ---
 id: TASK-077
 title: 'Rust GUI redesign: stripe frame, shared widgets, every screen'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22 02:44'
+updated_date: '2026-12-22 02:49'
 labels:
   - rust-rewrite
   - rust-gui

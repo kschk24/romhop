@@ -23,6 +23,8 @@ fn main() {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             cx.update(|cx| {
                 assert!(cx.global::<AppState>().window.is_some(), "window opened");
+                let fonts = cx.text_system().all_font_names();
+                assert!(fonts.iter().any(|f| f == romhop_gui::theme::FONT_FAMILY), "bundled font registered");
                 println!("smoke: window rendered with fakes");
                 cx.quit();
             });

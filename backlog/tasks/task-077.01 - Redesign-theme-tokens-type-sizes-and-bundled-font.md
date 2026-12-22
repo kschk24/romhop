@@ -1,9 +1,10 @@
 ---
 id: TASK-077.01
 title: 'Redesign: theme tokens, type sizes and bundled font'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22 02:44'
+updated_date: '2026-12-22 02:52'
 labels:
   - rust-rewrite
   - rust-gui
@@ -27,11 +28,17 @@ Mockups: docs/design/screens/widgets.svg, docs/design/screens/widgets-light.svg
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Theme has every token from spec §3.1 and §3.2 with the listed hex values in all six themes
-- [ ] #2 tests/theme.rs measures every text pair of §3.4 at 4.5:1 or better and every edge pair at 3:1 or better in all six themes
+- [x] #1 Theme has every token from spec §3.1 and §3.2 with the listed hex values in all six themes
+- [x] #2 tests/theme.rs measures every text pair of §3.4 at 4.5:1 or better and every edge pair at 3:1 or better in all six themes
 - [ ] #3 The GUI renders in JetBrains Mono Regular and Bold on a machine without that font installed
 - [ ] #4 // in a URL shows as two slashes (ligatures off)
 - [ ] #5 OFL.txt is in the repo and in the AppImage and Windows packages
 - [ ] #6 If the font cannot be loaded the app logs it and starts with the system font
-- [ ] #7 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
+- [x] #7 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Tokens, bundled JetBrains Mono 2.304, contrast tests. AC3/4/6 need a visual check; AC5: packaging scripts copy OFL.txt, packages not built. Note: AppImage/Windows packages ship the Python app, not the Rust binary.
+<!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@
 //! `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the window quits.
 use std::time::Duration;
 
-use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::*, px, rgba};
+use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::*, px};
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
@@ -29,7 +29,7 @@ use crate::screens::{
     upload::UploadDialog,
     wizard::WizardDialog,
 };
-use crate::theme::{Theme, theme};
+use crate::theme::{Theme, text_root, theme};
 use crate::widgets::button;
 
 /// The dialog currently shown. Dialogs get events too (upload progress).
@@ -275,18 +275,16 @@ impl Render for Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(rgba(0x00000099))
+                .bg(t.scrim)
                 .occlude()
                 .child(d.view())
         });
-        div()
+        text_root(div(), cx)
             .relative()
             .size_full()
             .flex()
             .flex_col()
             .bg(t.bg)
-            .text_color(t.text)
-            .text_size(px(t.font_size))
             .child(self.update.clone())
             .child(header)
             .child(main)

@@ -103,6 +103,7 @@ pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Ap
 /// [`start`] with `start_hidden`: skip the initial window when a tray exists (the tray shows it later).
 pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_hidden: bool, cx: &mut App) {
     cx.set_quit_mode(QuitMode::Explicit);
+    theme::load_fonts(cx);
     let s = ui.services.settings.load();
     cx.set_global(theme::Theme::resolve(&s.theme, &s.theme_mode, cx.window_appearance()));
     cx.set_global(ui.clone());
