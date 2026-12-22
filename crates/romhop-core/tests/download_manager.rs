@@ -282,17 +282,15 @@ fn each_game_loads_and_saves_the_mapping_cache() {
 
 #[test]
 fn a_restored_queue_drops_doubles_and_looks_up_missing_details() {
-    let mut env = Env::with(|dir| {
+    let mut env = Env::with(|dir, url| {
         let old = r#"{"version":2,"paused":false,"items":[
-            {"game":{"server":"x","rom":{"id":1,"name":"G1"}}},
-            {"game":{"server":"x","rom":{"id":1,"name":"again"}}},
-            {"game":{"server":"x","rom":{"id":2,"name":"G2"}}},
+            {"game":{"server":"URL","rom":{"id":1,"name":"G1"}}},
+            {"game":{"server":"URL","rom":{"id":1,"name":"again"}}},
+            {"game":{"server":"URL","rom":{"id":2,"name":"G2"}}},
             {"update":{"version":"1"}},
             {"update":{"version":"2"}}]}"#;
-        std::fs::write(dir.join("download_queue.json"), old).unwrap();
+        std::fs::write(dir.join("download_queue.json"), old.replace("URL", url)).unwrap();
     });
-    // The saved games belong to "x".
-    *env.address.lock().unwrap() = "x".into();
     env.server.set(|b| b.list = vec![rom(1)]);
     let state = env.manager.state();
     assert_eq!(waiting(&state), [game(1), game(2), EntryId::Update]);
@@ -312,7 +310,7 @@ fn a_restored_queue_drops_doubles_and_looks_up_missing_details() {
 
 #[test]
 fn a_beta_queue_takes_details_from_the_library_cache() {
-    let env = Env::with(|dir| {
+    let env = Env::with(|dir, _| {
         std::fs::write(dir.join("download_queue.json"), r#"[{"Rom":{"rom_id":1,"name":"G1"}}]"#).unwrap();
     });
     romhop_core::library_cache::save(&env.dir.path().join("library.json"), &env.server.url, &roms(&[1])).unwrap();
@@ -703,26 +701,29 @@ fn settings_saved_while_a_request_fails_are_not_lost() {
 #[test]
 fn another_server_address_fetches_nothing_until_accepted() {
     let mut env = Env::new();
+    let other = Server::start();
     env.manager.add(roms(&[1, 2]));
-    *env.address.lock().unwrap() = "http://romm.example.com".into();
+    env.set_address(&other.url);
     env.start();
     env.until_state("other server", stopped_by(Problem::OtherServer));
     env.manager.retry_problem();
     env.manager.settings_changed(); // still another address
     env.until_state("still other", stopped_by(Problem::OtherServer));
-    assert!(env.server.requested().is_empty());
-    assert_eq!(env.server.set(|b| b.pings + b.lists), 0);
+    assert!(other.requested().is_empty());
+    assert_eq!(other.set(|b| b.pings + b.lists), 0);
     env.manager.accept_server();
     env.until_done();
-    assert_eq!(env.server.requested(), [1, 2]);
+    assert_eq!(other.requested(), [1, 2]);
+    assert!(env.server.requested().is_empty());
 }
 
 #[test]
 fn games_of_another_address_can_be_removed_or_the_address_put_back() {
     let mut env = Env::new();
+    let other = Server::start();
     env.put_partial(1, 10);
     env.manager.add(roms(&[1]));
-    *env.address.lock().unwrap() = "http://romm.example.com".into();
+    env.set_address(&other.url);
     env.manager.add(roms(&[2]));
     env.start();
     env.until_state("other server", stopped_by(Problem::OtherServer));
@@ -730,24 +731,23 @@ fn games_of_another_address_can_be_removed_or_the_address_put_back() {
     assert!(!env.part(1).exists());
     assert_eq!(finished(&env.until_done()), [2]);
 
-    *env.address.lock().unwrap() = env.server.url.clone();
-    env.manager.add(roms(&[3]));
-    env.until_done();
     // Queued here, then the address changed and changed back.
+    env.set_address(&env.server.url);
     env.stop();
-    *env.address.lock().unwrap() = "http://romm.example.com".into();
     env.manager.add(roms(&[5]));
-    *env.address.lock().unwrap() = env.server.url.clone();
+    env.set_address(&other.url);
     env.start();
     env.until_state("other server", stopped_by(Problem::OtherServer));
-    *env.address.lock().unwrap() = "http://romm.example.com/".into();
+    // A trailing slash is the same address.
+    env.set_address(&format!("{}/", env.server.url));
     env.manager.settings_changed();
     env.until_done();
+    assert_eq!(env.server.requested(), [5]);
 }
 
 #[test]
 fn an_unwritable_queue_file_does_not_block_commands() {
-    let mut env = Env::with(|dir| std::fs::create_dir(dir.join("download_queue.json")).unwrap());
+    let mut env = Env::with(|dir, _| std::fs::create_dir(dir.join("download_queue.json")).unwrap());
     env.manager.add(roms(&[1, 2]));
     env.manager.move_to_top(game(2));
     env.start();

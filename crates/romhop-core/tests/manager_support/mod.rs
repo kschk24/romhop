@@ -30,6 +30,10 @@ pub struct Behaviour {
     pub hold: HashSet<i64>,
     /// Content answers that stop after `STALL` bytes.
     pub stall: HashSet<i64>,
+    /// Content answers without a Content-Length: the closing connection ends them.
+    pub no_length: HashSet<i64>,
+    /// Pings wait before the answer.
+    pub hold_pings: bool,
     /// Stalled answers that then end without the rest.
     pub cut: HashSet<i64>,
     /// What `/api/roms` lists.
@@ -47,7 +51,7 @@ pub struct Server {
 }
 
 impl Server {
-    fn start() -> Server {
+    pub fn start() -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Server {
             url: format!("http://{}", listener.local_addr().unwrap()),
@@ -119,10 +123,9 @@ impl Server {
             .and_then(|n| n.parse::<i64>().ok());
         let Some(id) = content else {
             let (status, body) = if path.starts_with("/api/roms?limit=1&") {
-                let status = self.set(|b| {
-                    b.pings += 1;
-                    b.ping_status.unwrap_or(200)
-                });
+                self.set(|b| b.pings += 1);
+                self.wait_while(|b| b.hold_pings);
+                let status = self.set(|b| b.ping_status.unwrap_or(200));
                 (status, b"{}".to_vec())
             } else {
                 let list = self.set(|b| {
@@ -135,7 +138,7 @@ impl Server {
                     serde_json::to_vec(&serde_json::json!({"items": list, "total": total})).unwrap(),
                 )
             };
-            send_head(&mut stream, status, body.len(), "");
+            send_head(&mut stream, status, Some(body.len()), "");
             let _ = stream.write_all(&body);
             return;
         };
@@ -146,7 +149,7 @@ impl Server {
             return;
         }
         if let Some(status) = self.set(|b| b.status.get(&id).copied()) {
-            send_head(&mut stream, status, 0, "");
+            send_head(&mut stream, status, Some(0), "");
             return;
         }
         let body = vec![id as u8; BODY];
@@ -158,7 +161,8 @@ impl Server {
         } else {
             (200, String::new())
         };
-        send_head(&mut stream, status, BODY - from, &format!("ETag: \"e\"\r\n{extra}"));
+        let length = (!self.set(|b| b.no_length.contains(&id))).then_some(BODY - from);
+        send_head(&mut stream, status, length, &format!("ETag: \"e\"\r\n{extra}"));
         let rest = &body[from..];
         let first = rest.len().min(STALL);
         let _ = stream.write_all(&rest[..first]);
@@ -171,11 +175,9 @@ impl Server {
     }
 }
 
-fn send_head(stream: &mut TcpStream, status: u16, len: usize, extra: &str) {
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status} X\r\nContent-Length: {len}\r\nConnection: close\r\n{extra}\r\n"
-    );
+fn send_head(stream: &mut TcpStream, status: u16, len: Option<usize>, extra: &str) {
+    let length = len.map(|len| format!("Content-Length: {len}\r\n")).unwrap_or_default();
+    let _ = write!(stream, "HTTP/1.1 {status} X\r\n{length}Connection: close\r\n{extra}\r\n");
 }
 
 pub fn rom(id: i64) -> Rom {
@@ -246,9 +248,8 @@ pub struct Env {
     pub dir: tempfile::TempDir,
     pub server: Server,
     pub connect: Connect,
+    /// What both `settings` and `connect` read, as in the app.
     pub settings: Arc<Mutex<Settings>>,
-    /// The `romm_url` of the `settings` dependency.
-    pub address: Arc<Mutex<String>>,
     pub clock: Arc<Mutex<Duration>>,
     pub events: Arc<Mutex<Vec<ManagerEvent>>>,
     /// Runs inside the listener.
@@ -259,31 +260,29 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Env {
-        Env::with(|_| {})
+        Env::with(|_, _| {})
     }
 
-    /// `prepare` sees the folders before the manager loads them.
-    pub fn with(prepare: impl FnOnce(&std::path::Path)) -> Env {
+    /// `prepare` sees the folder and the server's address before the manager loads them.
+    pub fn with(prepare: impl FnOnce(&std::path::Path, &str)) -> Env {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("roms")).unwrap();
-        prepare(dir.path());
         let server = Server::start();
+        prepare(dir.path(), &server.url);
         let mut settings = default_settings();
         settings.roms_root = dir.path().join("roms");
         settings.romm_url = server.url.clone();
         let settings = Arc::new(Mutex::new(settings));
-        let address = Arc::new(Mutex::new(server.url.clone()));
         let clock = Arc::new(Mutex::new(Duration::ZERO));
         let events: Arc<Mutex<Vec<ManagerEvent>>> = Arc::default();
         let on_event: Arc<Mutex<Option<Listener>>> = Arc::default();
         let connect = Connect::default();
-        let manager = manager(&dir, &server, &connect, &settings, &address, &clock, &events, &on_event);
+        let manager = manager(&dir, &connect, &settings, &clock, &events, &on_event);
         Env {
             connect,
             dir,
             server,
             settings,
-            address,
             clock,
             events,
             on_event,
@@ -323,14 +322,17 @@ impl Env {
         self.events.lock().unwrap().clear();
         self.manager = manager(
             &self.dir,
-            &self.server,
             &self.connect,
             &self.settings,
-            &self.address,
             &self.clock,
             &self.events,
             &self.on_event,
         );
+    }
+
+    /// The RomM address in the settings, as a user saving it.
+    pub fn set_address(&self, url: &str) {
+        self.settings.lock().unwrap().romm_url = url.to_owned();
     }
 
     pub fn advance(&self, secs: u64) {
@@ -421,39 +423,39 @@ impl Drop for Env {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn manager(
     dir: &tempfile::TempDir,
-    server: &Server,
     connect: &Connect,
     settings: &Arc<Mutex<Settings>>,
-    address: &Arc<Mutex<String>>,
     clock: &Arc<Mutex<Duration>>,
     events: &Arc<Mutex<Vec<ManagerEvent>>>,
     on_event: &Arc<Mutex<Option<Listener>>>,
 ) -> Arc<DownloadManager> {
-    let (url, settings, address, clock) = (server.url.clone(), settings.clone(), address.clone(), clock.clone());
-    let (connect, stored) = (connect.clone(), settings.clone());
+    let (connect, connecting, stored, clock) = (connect.clone(), settings.clone(), settings.clone(), clock.clone());
     let manager = Arc::new(DownloadManager::new(ManagerDeps {
         queue_path: dir.path().join("download_queue.json"),
         mapping_cache_path: dir.path().join("mapping.json"),
         library_cache_path: dir.path().join("library.json"),
-        connect: Box::new(move || match connect.call() {
-            Some(missing) => Err(missing),
-            None => Ok((settings.lock().unwrap().clone(), RommClient::new(&url, "tok"))),
+        connect: Box::new(move || {
+            if let Some(missing) = connect.call() {
+                return Err(missing);
+            }
+            let current = connecting.lock().unwrap().clone();
+            if current.romm_url.trim().is_empty() {
+                return Err(LoginMissing::Url);
+            }
+            let client = RommClient::new(&current.romm_url, "tok");
+            Ok((current, client))
         }),
-        settings: Box::new(move || {
-            let mut current = stored.lock().unwrap().clone();
-            current.romm_url = address.lock().unwrap().clone();
-            current
-        }),
+        settings: Box::new(move || stored.lock().unwrap().clone()),
         rate_limit: fixed_limit(0),
         clock: Arc::new(move || *clock.lock().unwrap()),
     }));
     let (events, on_event, weak) = (events.clone(), on_event.clone(), Arc::downgrade(&manager));
     manager.set_listener(Box::new(move |event| {
         events.lock().unwrap().push(event.clone());
-        if let (Some(listener), Some(manager)) = (on_event.lock().unwrap().as_ref(), weak.upgrade()) {
+        let listener = on_event.lock().unwrap_or_else(|e| e.into_inner());
+        if let (Some(listener), Some(manager)) = (listener.as_ref(), weak.upgrade()) {
             listener(&manager, &event);
         }
     }));
