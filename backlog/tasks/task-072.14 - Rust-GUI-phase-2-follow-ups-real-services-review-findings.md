@@ -1,10 +1,10 @@
 ---
 id: TASK-072.14
 title: 'Rust GUI phase 2 follow-ups: real services + review findings'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21 03:44'
-updated_date: '2026-12-22 11:04'
+updated_date: '2026-12-22 16:12'
 labels:
   - rust-rewrite
   - rust-gui
@@ -37,7 +37,7 @@ Swarm rust-gui-p2 landed all screens against fakes. Remaining work, from the swa
 - [x] #11 start_pull uses GPUI background executor, not std::thread
 - [x] #12 Dedup: reuse core render_field/expanduser/roms_root rule instead of copies in vm/settings.rs and vm/wizard.rs; wizard screen goes through vm.apply_detect
 - [x] #13 Detail panel platform row uses LibraryService::platform_name like the gallery pill
-- [ ] #14 Manual desktop smoke + IME check of text input; RSS vs PySide6 once (spec §9)
+- [x] #14 Manual desktop smoke test and IME check of text input
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -46,4 +46,8 @@ Swarm rust-gui-p2 landed all screens against fakes. Remaining work, from the swa
 AC#1-13 verified against merged code/tests (commits 6b6036a, 44da949, 41c21e7, d471f02, 82dbb93, 86c9a9e, a9e32fa; check-for-updates button TASK-072.30). AC#14 manual smoke left open.
 
 2026-12-22 missing: only AC#14. Manual desktop smoke test, IME check of text input, RSS vs PySide6 once. Needs a person at the GUI.
+
+2026-12-22: desktop smoke and IME passed in the TASK-077.17 check (user report). RSS of the release build after 30 min: 965488 KB. PySide6 comparison not measured, AC14 stays open.
+
+2026-12-22: user dropped the RSS-vs-PySide6 comparison.
 <!-- SECTION:NOTES:END -->
