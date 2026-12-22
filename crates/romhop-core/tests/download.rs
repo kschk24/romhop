@@ -611,6 +611,7 @@ fn discard_partial_removes_both_files_and_refuses_unsafe_names() {
         ..default_settings()
     };
     put_part(&settings.roms_root, "gba", "Big.gba", b"abc", "\"e1\"", 100);
+    std::fs::write(settings.roms_root.join("gba/Big.gba.part.json.tmp"), "").unwrap();
     let r = rom(5, "gba", "Big.gba", "Big", false);
     discard_partial(&r, &settings).unwrap();
     assert_eq!(std::fs::read_dir(settings.roms_root.join("gba")).unwrap().count(), 0);
@@ -671,4 +672,18 @@ fn discard_partial_without_a_roms_folder_touches_nothing() {
     discard_partial(&rom(5, system, "Big.gba", "Big", false), &settings).unwrap();
     assert!(here.path().join("Big.gba.part").exists());
     assert!(here.path().join("Big.gba.part.json").exists());
+}
+
+#[test]
+fn finished_download_removes_a_leftover_sidecar_temp_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &body[..40], "\"e1\"", 100);
+    // Left by a kill between writing and renaming the sidecar; a resume never writes it again.
+    let tmp = dir.path().join("gba/Big.gba.part.json.tmp");
+    std::fs::write(&tmp, "").unwrap();
+    let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    res.unwrap();
+    assert!(!tmp.exists());
 }

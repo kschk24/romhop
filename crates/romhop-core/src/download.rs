@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crate::cancel::CancelToken;
 use crate::config::{RomsRootIssue, Settings, roms_root_problem};
 use crate::error::{Error, Result};
-use crate::fsutil::{base_name, safe_component, write_atomic};
+use crate::fsutil::{base_name, safe_component, tmp_path, write_atomic};
 use crate::library::{GameWriter, norm};
 use crate::local_index::index_local_library;
 use crate::mapping_cache::{MappingCache, seed_entry};
@@ -152,13 +152,21 @@ pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
     }
     let (system, file_name) = target_names(rom, &settings.platform_overrides)?;
     let part = part_path(&settings.roms_root.join(system), &file_name);
-    for path in [resume_meta_path(&part), part] {
-        match fs::remove_file(&path) {
-            Err(e) if e.kind() != ErrorKind::NotFound => return Err(Error::io(path, e)),
-            _ => {}
-        }
+    remove_resume_meta(&resume_meta_path(&part))?;
+    remove_if_there(&part)
+}
+
+fn remove_if_there(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(Error::io(path, e)),
+        _ => Ok(()),
     }
-    Ok(())
+}
+
+/// The sidecar, and the temp file a kill during its write can leave.
+fn remove_resume_meta(meta: &Path) -> Result<()> {
+    remove_if_there(meta)?;
+    remove_if_there(&tmp_path(meta))
 }
 
 /// Ends of a download after which a later attempt can continue the partial file.
@@ -193,7 +201,7 @@ pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -
     let keep = result.as_ref().is_err_and(keeps_partial) && meta.exists() && part.exists();
     if !keep {
         let _ = fs::remove_file(&part);
-        let _ = fs::remove_file(&meta);
+        let _ = remove_resume_meta(&meta);
     }
     result
 }
@@ -291,7 +299,7 @@ fn download_and_finalize(
                 write_atomic(&meta, &json)?;
             }
             None => {
-                let _ = fs::remove_file(&meta);
+                let _ = remove_resume_meta(&meta);
             }
         }
     }

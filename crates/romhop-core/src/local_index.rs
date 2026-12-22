@@ -104,7 +104,9 @@ fn warn_missing(from: &Path, reference: &str) {
 
 /// Resume files of `download::download_rom` and the staging folder of `library::GameWriter`; never part of a game.
 fn is_partial_download(name: &str) -> bool {
-    name.ends_with(".part") || name.ends_with(".part.json")
+    [".part", ".part.json", ".part.json.tmp"]
+        .iter()
+        .any(|s| name.ends_with(s))
 }
 
 fn sorted_entries(dir: &Path, want_dir: bool) -> Vec<(String, PathBuf)> {
