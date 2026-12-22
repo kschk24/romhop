@@ -82,6 +82,17 @@ fn set_float_key_roundtrips_and_prints_python_float() {
 }
 
 #[test]
+fn set_theme_accepts_only_the_three_families() {
+    let f = fixture();
+    let (code, out, _) = exec(&f.ctx, set("theme", "espresso"));
+    assert_eq!((code, out.as_str()), (0, "Set theme = espresso\n"));
+    let (code, _, err) = exec(&f.ctx, set("theme", "neon"));
+    assert_eq!(code, 2);
+    assert!(err.contains("moss, charcoal, espresso"), "{err}");
+    assert_eq!(load(&f.ctx).theme, "espresso");
+}
+
+#[test]
 fn set_unknown_key_exits_2_and_saves_nothing() {
     let f = fixture();
     let (code, out, err) = exec(&f.ctx, set("bogus", "x"));
@@ -93,7 +104,7 @@ fn set_unknown_key_exits_2_and_saves_nothing() {
 
 #[test]
 fn set_unknown_key_rejects_schema_keys_outside_settable_list() {
-    // Only the five CLI-settable keys are accepted, even though the schema has more.
+    // Only the CLI-settable keys are accepted, even though the schema has more.
     let f = fixture();
     for key in ["sync_enabled", "theme_mode", "debug_logging"] {
         let (code, _, err) = exec(&f.ctx, set(key, "true"));

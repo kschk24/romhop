@@ -8,7 +8,7 @@ use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::Theme;
 use romhop_gui::widgets::text_input::TextInput;
-use romhop_gui::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollbar, Segmented, focus};
+use romhop_gui::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollbar, Segmented, ThemeCards, focus};
 use romhop_ui_model::fakes::Fakes;
 use romhop_ui_model::{DialogRequest, Route};
 
@@ -323,4 +323,80 @@ fn a_dialog_holds_the_focus_closes_on_escape_and_gives_the_focus_back(cx: &mut T
     frame(cx);
     cx.read(|cx| assert!(shell.read(cx).dialog.is_none()));
     cx.update(|window, cx| assert_eq!(window.focused(cx), Some(opener.clone())));
+}
+
+struct Cards {
+    set: usize,
+}
+
+impl Render for Cards {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = cx.entity();
+        div()
+            .size_full()
+            .child(
+                ThemeCards::new(
+                    "theme",
+                    [("moss", "Moss"), ("charcoal", "Charcoal"), ("espresso", "Espresso")],
+                    self.set,
+                )
+                .on_change(move |i, _, cx| {
+                    page.update(cx, |c, cx| {
+                        c.set = i;
+                        cx.notify();
+                    })
+                }),
+            )
+            .child(Button::new("after", "After").on_click(cx.listener(|c, _, _, _| c.set = 0)))
+    }
+}
+
+#[gpui::test]
+fn theme_cards_are_one_tab_stop_and_arrows_move(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(Theme::moss_dark());
+        focus::bind_keys(cx);
+    });
+    let (page, cx) = cx.add_window_view(|_, _| Cards { set: 0 });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let set = |cx: &mut VisualTestContext| cx.read(|cx| page.read(cx).set);
+
+    press(cx, "tab");
+    press(cx, "right");
+    press(cx, "right");
+    assert_eq!(set(cx), 2);
+    press(cx, "left");
+    assert_eq!(set(cx), 1);
+    // The next Tab leaves the group.
+    press(cx, "tab");
+    press(cx, "enter");
+    assert_eq!(set(cx), 0);
+}
+
+#[gpui::test]
+fn saving_restyles_the_window_at_once(cx: &mut TestAppContext) {
+    let (events, rx) = romhop_ui_model::channel();
+    let ui = Ui {
+        services: Fakes::new().services(),
+        events,
+        platform: std::sync::Arc::new(NullPlatform),
+    };
+    cx.update(|cx| {
+        cx.set_global(Theme::moss_dark());
+        cx.set_global(ui.clone());
+        focus::bind_keys(cx);
+    });
+    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(ui.clone(), rx, None, cx));
+    for (mode, want) in [("dark", Theme::espresso_dark()), ("light", Theme::espresso_light())] {
+        let mut s = ui.services.settings.load();
+        s.theme = "espresso".into();
+        s.theme_mode = mode.into();
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.handle(romhop_ui_model::AppEvent::SettingsSaved(Box::new(s)), Some(window), cx);
+            });
+        });
+        cx.read(|cx| assert!(*cx.global::<Theme>() == want, "{mode}"));
+    }
 }

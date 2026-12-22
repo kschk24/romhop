@@ -6,7 +6,7 @@
 //!   `FieldSpec.category` and the core labels stay as they are: the category is the ini section.
 //! - The token is not a schema field ([`TOKEN`]): masked, always blank, blank save = keep the
 //!   stored token, a filled field is trimmed and returned as `SettingsApply::token` (keyring only).
-//! - Save keeps fields the form does not show (platform/core overrides, theme).
+//! - Save keeps fields the form does not show (platform/core overrides).
 //! - Only "Discard changes" drops edits; `saved` makes new settings the baseline.
 //! - Search matches label, help and group title, case-insensitive; empty query shows all.
 use romhop_core::config::{self, FieldSpec, Settings};
@@ -63,7 +63,7 @@ pub const TOKEN_KEY: &str = "api_token";
 pub const TOKEN: Display = row(CONNECTION, TOKEN_KEY, "API token", "Kept in the system keyring");
 
 /// Spec §9.2, in form order; the rows of one group are adjacent.
-pub const DISPLAY: [Display; 17] = [
+pub const DISPLAY: [Display; 18] = [
     row(CONNECTION, "romm_url", "RomM URL", "Address of your RomM server"),
     row(FOLDERS, "roms_root", "ROMs folder", "Where your games are stored"),
     row(FOLDERS, "saves_dir", "Saves folder", "Where RetroArch keeps save files"),
@@ -73,6 +73,7 @@ pub const DISPLAY: [Display; 17] = [
         "States folder",
         "Where RetroArch keeps save states",
     ),
+    row(APPEARANCE, "theme", "Color theme", "Applies when you save"),
     row(APPEARANCE, "theme_mode", "Light or dark", "System follows your desktop"),
     row(
         SAVE_SYNC,
@@ -180,6 +181,8 @@ pub enum Control {
     /// Checkbox with "On" / "Off".
     Toggle,
     Choice,
+    /// The color theme: one preview card per choice.
+    ThemeCards,
 }
 
 fn spec(key: &str) -> Option<&'static FieldSpec> {
@@ -188,6 +191,9 @@ fn spec(key: &str) -> Option<&'static FieldSpec> {
 
 /// Unknown keys (the token) are text.
 pub fn control(key: &str) -> Control {
+    if key == "theme" {
+        return Control::ThemeCards;
+    }
     match spec(key).map(|f| f.ty) {
         Some("path") => Control::Path,
         Some("int" | "float") => Control::Number,

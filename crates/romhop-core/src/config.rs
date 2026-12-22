@@ -57,7 +57,7 @@ macro_rules! spec {
     };
 }
 
-static SCHEMA: [FieldSpec; 17] = [
+static SCHEMA: [FieldSpec; 18] = [
     spec!(
         "romm_url",
         "connection",
@@ -136,6 +136,14 @@ static SCHEMA: [FieldSpec; 17] = [
         help: "Color scheme: system follows the OS preference",
         options: &["system", "light", "dark"],
     },
+    FieldSpec {
+        key: "theme",
+        category: "behavior",
+        label: "Color theme",
+        ty: "choice",
+        help: "Color family of the app",
+        options: &["moss", "charcoal", "espresso"],
+    },
     spec!(
         "auto_update_check",
         "behavior",
@@ -213,7 +221,7 @@ pub fn default_settings() -> Settings {
         sync_delay_seconds: 8.0,
         sync_enabled: false,
         start_on_login: false,
-        theme: "default".into(),
+        theme: "moss".into(),
         theme_mode: "system".into(),
         download_rate_limit_kbps: 0,
         auto_update_check: true,
@@ -253,6 +261,11 @@ fn apply_raw(s: &mut Settings, key: &str, raw: &str) -> bool {
         "debug_logging" => s.debug_logging = parse_bool(raw),
         "desktop_notifications" => s.desktop_notifications = parse_bool(raw),
         "theme_mode" => s.theme_mode = raw.to_string(),
+        // An old or unknown value keeps the default.
+        "theme" => match schema().iter().find(|f| f.key == key) {
+            Some(f) if f.options.contains(&raw) => s.theme = raw.to_string(),
+            _ => return false,
+        },
         "sync_delay_seconds" => match parse_float(raw) {
             Some(v) => s.sync_delay_seconds = v,
             None => return false,
@@ -300,6 +313,7 @@ pub fn render_field(s: &Settings, key: &str) -> String {
         "debug_logging" => b(s.debug_logging),
         "desktop_notifications" => b(s.desktop_notifications),
         "theme_mode" => s.theme_mode.clone(),
+        "theme" => s.theme.clone(),
         "sync_delay_seconds" => render_float(s.sync_delay_seconds),
         "download_rate_limit_kbps" => s.download_rate_limit_kbps.to_string(),
         "scan_timeout_seconds" => s.scan_timeout_seconds.to_string(),

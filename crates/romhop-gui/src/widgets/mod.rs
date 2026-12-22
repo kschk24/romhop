@@ -10,6 +10,7 @@ pub mod progress;
 mod scrollbar;
 mod segmented;
 pub mod text_input;
+mod theme_cards;
 pub mod tooltip;
 
 pub use button::{Button, ButtonKind};
@@ -18,3 +19,4 @@ pub use dialog::Dialog;
 pub use dropdown::{DropItem, Dropdown, Picked};
 pub use scrollbar::{Scrollable, Scrollbar};
 pub use segmented::Segmented;
+pub use theme_cards::ThemeCards;

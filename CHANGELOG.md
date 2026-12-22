@@ -202,7 +202,7 @@ All notable changes to romhop are documented here. Format loosely follows
   file differs from the RomM copy, a per-file conflict dialog shows both
   timestamps (remote vs. local) so you can choose to keep the local version or
   take the remote one.
-- Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. The family is picked in Settings; each follows the light/dark/system setting.
+- Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. The family is picked in Settings from preview cards (or `romhop config set theme espresso`) and applies on Save; each follows the light/dark/system setting.
 
 - **Rust GUI redesign (TASK-077, TASK-073)**: every screen has the new look and works by keyboard.
   - New theme tokens (control, strong border, hover, focus and scrim colors, a small radius, two more type sizes) in all three families; every text and edge pair is contrast-tested.
@@ -215,7 +215,7 @@ All notable changes to romhop are documented here. Format loosely follows
   - Gallery: platforms are a dropdown with counts instead of chips, the filters fold into a Filters menu in narrow windows, and every empty, loading and error state says what to do next. An empty library no longer says "No games match the filter.". Tiles grow to fill the row, and the grid works by keyboard.
   - Detail panel: close button (and Esc), fields in columns, a scrolling body with the actions always visible, and Try again when loading fails.
   - Footer and header: every download state has a fixed place, a failed game is no longer hidden by the next one, and each failed game is listed in Activity. The update banner sits in the header without moving anything, and a failed update can be retried. Toasts no longer cover controls, and an info toast never drops an unread error.
-  - Settings: clearer groups, labels and help, the color theme picker (also `romhop config set theme`), actions in a "Tools" panel, a save bar that says what is wrong and marks the field, and an empty state for a search without a hit.
+  - Settings: clearer groups, labels and help, the color theme picker, actions in a "Tools" panel, a save bar that says what is wrong and marks the field, and an empty state for a search without a hit.
   - The Activity log scrolls and has an empty state.
   - Setup wizard: fixed size, step bars, errors next to what failed, and Next stays off without a ROMs folder.
   - Upload: a running upload can always be stopped. "Close, keep uploading" and "Stop upload" are separate buttons, `Upload…` reopens the running upload, and a second batch cannot start meanwhile.

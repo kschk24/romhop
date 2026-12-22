@@ -28,10 +28,12 @@ pub enum ConfigCmd {
     },
 }
 
-/// Keys `config set` accepts (same set and order as Python `_PATH_KEYS`/`_STR_KEYS`/`_FLOAT_KEYS`).
+/// Keys `config set` accepts: Python's `_PATH_KEYS`/`_STR_KEYS`/`_FLOAT_KEYS`, plus the color theme
+/// that only the Rust app has.
 const PATH_KEYS: &[&str] = &["roms_root", "saves_dir", "states_dir"];
 const STR_KEYS: &[&str] = &["romm_url"];
 const FLOAT_KEYS: &[&str] = &["sync_delay_seconds"];
+const CHOICE_KEYS: &[&str] = &["theme"];
 
 /// Output text and exit codes identical to Python (`Set k = v`, unknown key / bad float -> stderr + exit 2).
 pub fn run(cmd: ConfigCmd, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
@@ -64,9 +66,8 @@ pub fn run(cmd: ConfigCmd, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
 }
 
 fn set(key: &str, value: &str, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
-    let settable = PATH_KEYS.contains(&key) || STR_KEYS.contains(&key) || FLOAT_KEYS.contains(&key);
-    if !settable {
-        let allowed: Vec<&str> = PATH_KEYS.iter().chain(STR_KEYS).chain(FLOAT_KEYS).copied().collect();
+    let allowed = [PATH_KEYS, STR_KEYS, FLOAT_KEYS, CHOICE_KEYS].concat();
+    if !allowed.contains(&key) {
         writeln!(err, "Unknown setting '{key}'. Settable: {}", allowed.join(", "))?;
         return Ok(2);
     }
@@ -75,7 +76,10 @@ fn set(key: &str, value: &str, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
         return Ok(2);
     }
     let mut settings = config::load_settings(&ctx.settings_path);
-    config::set_value(&mut settings, key, value)?;
+    if let Err(e) = config::set_value(&mut settings, key, value) {
+        writeln!(err, "{e}")?;
+        return Ok(2);
+    }
     config::save_settings(&settings, &ctx.settings_path)?;
     writeln!(out, "Set {key} = {}", display_value(&settings, key))?;
     Ok(0)
@@ -97,6 +101,7 @@ fn display_value(settings: &Settings, key: &str) -> String {
         "saves_dir" => settings.saves_dir.display().to_string(),
         "states_dir" => settings.states_dir.display().to_string(),
         "romm_url" => settings.romm_url.clone(),
+        "theme" => settings.theme.clone(),
         // `{:?}` keeps the trailing `.0` Python prints for whole floats.
         "sync_delay_seconds" => format!("{:?}", settings.sync_delay_seconds),
         _ => String::new(),

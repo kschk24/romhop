@@ -11,7 +11,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, BusyKind, DialogRequest, Settings}
 use crate::theme::{Theme, theme};
 use crate::widgets::glyph::{Icon, Status, icon, status};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{Button, Checkbox, Scrollbar, Segmented};
+use crate::widgets::{Button, Checkbox, Scrollbar, Segmented, ThemeCards};
 use crate::{Ui, run_bg};
 
 /// The form (search, groups, save bar) and the Tools panel, which joins the form in a narrow window.
@@ -318,6 +318,23 @@ impl SettingsView {
                 let this = cx.entity();
                 row.child(
                     Segmented::new(key, options.iter().map(|o| vm::option_label(o)), selected).on_change(
+                        move |i, _, cx| {
+                            this.update(cx, |this, cx| {
+                                this.vm.set_edit(key, options[i]);
+                                this.mark_invalid(cx);
+                            });
+                        },
+                    ),
+                )
+                .into_any_element()
+            }
+            Control::ThemeCards => {
+                let options = vm::options(key);
+                let value = self.vm.value(key);
+                let selected = options.iter().position(|o| *o == value).unwrap_or(0);
+                let this = cx.entity();
+                row.child(
+                    ThemeCards::new(key, options.iter().map(|o| (*o, vm::option_label(o))), selected).on_change(
                         move |i, _, cx| {
                             this.update(cx, |this, cx| {
                                 this.vm.set_edit(key, options[i]);

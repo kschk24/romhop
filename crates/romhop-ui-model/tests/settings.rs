@@ -56,6 +56,8 @@ fn every_schema_key_has_exactly_one_display_entry() {
         .collect();
     assert_eq!(units, ["seconds", "KB/s", "MB", "seconds"]);
     assert_eq!(control("roms_root"), Control::Path);
+    assert_eq!(control("theme"), Control::ThemeCards);
+    assert_eq!(control("theme_mode"), Control::Choice);
     assert_eq!(option_label("system"), "System");
 }
 
@@ -91,7 +93,11 @@ fn an_existing_ini_keeps_its_sections_and_keys() {
     config::save_settings(&vm.apply().unwrap().settings, &path).unwrap();
     let new = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(shape(&new), shape(old));
+    // `theme` is the one key an old file gets added.
+    let mut want = shape(old);
+    want.push("[behavior]theme".into());
+    want.sort();
+    assert_eq!(shape(&new), want);
     assert!(new.contains("sync_enabled = true") && new.contains("gba = gba2"));
 }
 

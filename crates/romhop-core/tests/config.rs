@@ -32,7 +32,7 @@ fn defaults() {
     assert!(!s.sync_enabled && !s.start_on_login && !s.sort_saves_by_core && !s.sort_states_by_core);
     assert!(s.auto_update_check);
     assert_eq!((s.download_rate_limit_kbps, s.sync_delay_seconds), (0, 8.0));
-    assert_eq!((s.theme_mode.as_str(), s.theme.as_str()), ("system", "default"));
+    assert_eq!((s.theme_mode.as_str(), s.theme.as_str()), ("system", "moss"));
     assert!(s.core_overrides.is_empty());
     assert!(!roms_root_configured(&s));
 }
@@ -40,8 +40,8 @@ fn defaults() {
 #[test]
 fn schema_shape() {
     let keys: Vec<_> = schema().iter().map(|f| f.key).collect();
-    assert_eq!(keys.len(), 17);
-    assert!(!keys.contains(&"platform_overrides") && !keys.contains(&"theme"));
+    assert_eq!(keys.len(), 18);
+    assert!(!keys.contains(&"platform_overrides") && keys.contains(&"theme"));
     for k in ["romm_url", "upload_chunk_size_mb", "theme_mode", "sync_enabled"] {
         assert!(keys.contains(&k));
     }
@@ -170,6 +170,7 @@ fn set_value_rules() {
         ("download_rate_limit_kbps", "1.5"),
         ("nope", "1"),
         ("theme_mode", "neon"),
+        ("theme", "neon"),
     ] {
         assert!(matches!(set_value(&mut s, k, v), Err(Error::Config(_))), "{k}={v}");
     }
@@ -190,4 +191,22 @@ fn render_field_and_expanduser_are_public_and_consistent() {
     let home = std::env::home_dir().unwrap_or_default();
     assert_eq!(expanduser(Path::new("~")), home);
     assert_eq!(expanduser(Path::new("~/g")), home.join("g"));
+}
+
+#[test]
+fn theme_survives_a_restart_and_unknown_values_load_as_moss() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("settings.ini");
+    let mut s = default_settings();
+    set_value(&mut s, "theme", "espresso").unwrap();
+    save_settings(&s, &p).unwrap();
+    assert_eq!(load_settings(&p).theme, "espresso");
+    for ini in [
+        "[behavior]\n",
+        "[behavior]\ntheme = default\n",
+        "[behavior]\ntheme = neon\n",
+    ] {
+        std::fs::write(&p, ini).unwrap();
+        assert_eq!(load_settings(&p).theme, "moss", "{ini:?}");
+    }
 }
