@@ -1,12 +1,12 @@
 //! Cover thumbnails (unit covers, TASK-072.02). Never keep full-res decoded images (spike: 210 covers
-//! ≈ 1.1 GB). Decode + downscale to 2x tile (`model::vm::gallery::{TILE_W, COVER_H}`) off-thread,
+//! ≈ 1.1 GB). Decode + downscale to the thumbnail size (`model::vm::gallery::{THUMB_W, THUMB_H}`) off-thread,
 //! convert RGBA -> BGRA for `RenderImage`, keep a byte-budgeted LRU. Bytes come from
 //! `LibraryService::cover_bytes` (core keeps the on-disk cache of the full-size source). On top of that
 //! the downscaled thumbnail is persisted as a small lossless WebP (`ThumbDisk`), so revisiting a platform
 //! after a memory eviction skips the source read, the full decode and the resize. Fixed pool of ~8
 //! threads, bounded queue, pending requests for tiles that left the view can be cancelled.
 //!
-//! Memory budget: one thumbnail is `2*TILE_W x 2*COVER_H` BGRA (~480 KB). The budget is in bytes
+//! Memory budget: one thumbnail is `THUMB_W x THUMB_H` BGRA (~480 KB). The budget is in bytes
 //! (`DEFAULT_MEM_BUDGET`, 384 MiB ~ 800 thumbnails), so one platform's visible + scrolled covers stay
 //! resident while large libraries cannot grow without bound; misses fall back to the cheap disk thumb.
 use std::collections::{HashSet, VecDeque};
@@ -20,7 +20,7 @@ use gpui::RenderImage;
 use image::{Frame, ImageFormat, RgbaImage, imageops::FilterType};
 use romhop_ui_model::LibraryService;
 use romhop_ui_model::Rom;
-use romhop_ui_model::vm::gallery::{COVER_H, TILE_W};
+use romhop_ui_model::vm::gallery::{THUMB_H, THUMB_W};
 
 /// Requests beyond this are dropped; the gallery asks again on a later frame.
 const MAX_QUEUE: usize = 256;
@@ -334,7 +334,7 @@ fn worker(shared: &Shared, library: &dyn LibraryService) {
 
 /// Thumbnail pixel size: 2x the gallery tile.
 fn thumb_size() -> (u32, u32) {
-    ((TILE_W * 2.0).round() as u32, (COVER_H * 2.0).round() as u32)
+    (THUMB_W as u32, THUMB_H as u32)
 }
 
 fn load(library: &dyn LibraryService, disk: Option<&ThumbDisk>, rom: &Rom) -> (CoverState, Option<String>) {

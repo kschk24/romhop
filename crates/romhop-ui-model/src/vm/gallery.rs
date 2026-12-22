@@ -272,10 +272,13 @@ impl GalleryVm {
     }
 }
 
-/// Tile geometry shared by the gallery view and the cover thumbnailer (`romhop_gui::covers`).
+/// Smallest tile; tiles grow from here so a row fills the panel.
 pub const TILE_W: f32 = 150.;
-pub const COVER_H: f32 = 200.;
-pub const ROW_H: f32 = COVER_H + 40.;
+/// Checkbox and name under the cover.
+pub const LABEL_H: f32 = 32.;
+/// Cached cover size: sharp up to a 300 px tile.
+pub const THUMB_W: f32 = 300.;
+pub const THUMB_H: f32 = 400.;
 pub const GAP: f32 = 12.;
 pub const PAD: f32 = 16.;
 
@@ -286,10 +289,74 @@ pub fn columns_for_width(width: f32) -> usize {
     (((usable + GAP) / (TILE_W + GAP)).floor() as usize).max(1)
 }
 
-/// Columns for a gallery in a window `window_w` px wide: the grid lives in the main content panel,
-/// which is narrower while the detail panel is shown.
-pub fn gallery_columns(window_w: f32, panel_open: bool) -> usize {
-    columns_for_width(super::layout::main_width(window_w, panel_open))
+/// Tile size and columns (spec §6.2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grid {
+    pub cols: usize,
+    pub tile_w: f32,
+}
+
+impl Grid {
+    /// 3:4 covers.
+    pub fn cover_h(self) -> f32 {
+        self.tile_w * 4. / 3.
+    }
+    /// One row with the gap above it.
+    pub fn row_h(self) -> f32 {
+        self.cover_h() + LABEL_H + GAP
+    }
+}
+
+/// The grid for a window `window_w` px wide: it lives in the main content panel, which is narrower
+/// while the detail panel is shown.
+pub fn grid(window_w: f32, panel_open: bool) -> Grid {
+    let width = super::layout::main_width(window_w, panel_open);
+    let cols = columns_for_width(width);
+    let tile_w = ((width - 2. * PAD - (cols - 1) as f32 * GAP) / cols as f32).max(0.);
+    Grid { cols, tile_w }
+}
+
+/// A key that moves the grid cursor (spec §6.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridMove {
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+}
+
+/// The new cursor in `len` tiles laid out in rows of `cols`, `page_rows` rows per screen.
+pub fn grid_move(cursor: usize, len: usize, cols: usize, page_rows: usize, dir: GridMove) -> usize {
+    let Some(last) = len.checked_sub(1) else {
+        return 0;
+    };
+    let cursor = cursor.min(last);
+    let cols = cols.max(1);
+    // Rows down, staying in the column; a shorter last row takes its last tile.
+    let down = |rows: usize| {
+        let steps = rows.min(last / cols - cursor / cols);
+        (cursor + steps * cols).min(last)
+    };
+    let up = |rows: usize| cursor - rows.min(cursor / cols) * cols;
+    match dir {
+        GridMove::Left => cursor.saturating_sub(1),
+        GridMove::Right => (cursor + 1).min(last),
+        GridMove::Up => up(1),
+        GridMove::Down => down(1),
+        GridMove::Home => 0,
+        GridMove::End => last,
+        GridMove::PageUp => up(page_rows.max(1)),
+        GridMove::PageDown => down(page_rows.max(1)),
+    }
+}
+
+/// Where the cursor is after the list changed: on the same game, else on the first tile.
+pub fn cursor_index(mut ids: impl Iterator<Item = i64>, id: Option<i64>) -> usize {
+    ids.position(|x| Some(x) == id).unwrap_or(0)
 }
 
 /// Rows needed for `count` tiles at `cols` columns.
@@ -578,30 +645,5 @@ mod load_failure_tests {
             classify_load_failure(&url, true, "boom"),
             LoadFailure::Error("boom".into())
         );
-    }
-}
-
-#[cfg(test)]
-mod width_tests {
-    use super::*;
-
-    #[test]
-    fn the_last_column_fits_at_the_reference_widths() {
-        for (w, closed, open) in [(820., 4, 2), (1080., 5, 3), (1280., 6, 5), (1920., 10, 9)] {
-            assert_eq!(
-                (gallery_columns(w, false), gallery_columns(w, true)),
-                (closed, open),
-                "w={w}"
-            );
-            for (cols, side) in [(closed, false), (open, true)] {
-                let used = 2. * PAD + cols as f32 * TILE_W + (cols - 1) as f32 * GAP;
-                assert!(used <= super::super::layout::main_width(w, side), "w={w} cols={cols}");
-            }
-        }
-    }
-
-    #[test]
-    fn tiny_window_still_one_column() {
-        assert_eq!(gallery_columns(100., true), 1);
     }
 }

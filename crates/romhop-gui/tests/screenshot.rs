@@ -11,7 +11,7 @@ use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
-use romhop_ui_model::fakes::{Fakes, sample_roms};
+use romhop_ui_model::fakes::{FakeLibrary, Fakes, sample_roms};
 use romhop_ui_model::services::UpdateInfo;
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
 
@@ -85,6 +85,20 @@ fn notice_events() -> Vec<AppEvent> {
     ]
 }
 
+/// "library-many" has more games than fit, so tiles wrap and the scrollbar shows.
+fn fakes(shot: &str) -> Fakes {
+    let mut fakes = Fakes::new();
+    if shot == "library-many" {
+        let roms = sample_roms().into_iter().cycle().take(40).zip(1..).map(|(mut r, id)| {
+            r.id = id;
+            r.name = format!("A rather long game name {id}");
+            r
+        });
+        fakes.library = Arc::new(FakeLibrary::with_roms(roms.collect()));
+    }
+    fakes
+}
+
 #[test]
 #[ignore = "writes screenshots; needs a GPU"]
 fn screenshots() {
@@ -114,6 +128,7 @@ fn screenshots() {
         shot("footer-running-min", 820., 600., Theme::moss_dark(), Route::Library),
         shot("footer-failed", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("footer-failed-min", 820., 600., Theme::moss_dark(), Route::Library),
+        shot("library-many", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("notices", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("notices-min", 820., 600., Theme::moss_dark(), Route::Library),
         Shot {
@@ -149,7 +164,7 @@ fn screenshots() {
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
         let (events, rx) = romhop_ui_model::channel();
         let ui = Ui {
-            services: Fakes::new().services(),
+            services: fakes(s.name).services(),
             events,
             platform: Arc::new(NullPlatform),
         };

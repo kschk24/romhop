@@ -2,7 +2,7 @@
 use romhop_ui_model::Rom;
 use romhop_ui_model::vm::busy::BusyState;
 use romhop_ui_model::vm::gallery::{
-    FilterLayout, GalleryFilter, GalleryPanel, GalleryVm, PAD, SortOrder, StateAction, TILE_W, columns_for_width,
+    FilterLayout, GAP, GalleryFilter, GalleryPanel, GalleryVm, PAD, SortOrder, StateAction, TILE_W, columns_for_width,
     count_text, filters_label, menu_values_label, platform_options, rows_for, values_label,
 };
 
@@ -444,4 +444,52 @@ fn each_state_has_its_own_copy_and_buttons() {
         "Nothing found for “zelda” in SNES."
     );
     assert!(GalleryPanel::Grid.message(&filter, None).is_none());
+}
+
+#[test]
+fn tiles_fill_the_row_at_every_width() {
+    use romhop_ui_model::vm::gallery::{LABEL_H, grid};
+    use romhop_ui_model::vm::layout::main_width;
+    for open in [false, true] {
+        for w in (820..=2600).step_by(7) {
+            let w = w as f32;
+            let g = grid(w, open);
+            let used = 2. * PAD + g.cols as f32 * g.tile_w + (g.cols - 1) as f32 * GAP;
+            assert!(
+                (used - main_width(w, open)).abs() < 0.01,
+                "w={w} open={open} used={used}"
+            );
+            assert!(g.tile_w >= TILE_W, "w={w} tile={}", g.tile_w);
+            assert!((g.cover_h() - g.tile_w * 4. / 3.).abs() < 0.01);
+            assert!((g.row_h() - (g.cover_h() + LABEL_H + GAP)).abs() < 0.01);
+        }
+    }
+    assert_eq!(grid(1280., true).cols, 5);
+    assert_eq!(grid(100., true).cols, 1);
+}
+
+#[test]
+fn keys_move_through_the_grid() {
+    use GridMove::*;
+    use romhop_ui_model::vm::gallery::{GridMove, grid_move};
+    // 10 tiles in rows of 4: 0-3, 4-7, 8-9. Two rows per screen.
+    let go = |from, dir| grid_move(from, 10, 4, 2, dir);
+    assert_eq!((go(0, Left), go(0, Up)), (0, 0));
+    assert_eq!((go(3, Right), go(4, Left)), (4, 3), "left and right cross rows");
+    assert_eq!((go(1, Down), go(5, Up)), (5, 1));
+    assert_eq!(go(7, Down), 9, "a shorter last row takes the last tile");
+    assert_eq!(go(9, Down), 9);
+    assert_eq!(go(8, Down), 8, "already in the last row");
+    assert_eq!((go(5, Home), go(5, End), go(9, Right)), (0, 9, 9));
+    assert_eq!((go(1, PageDown), go(9, PageUp)), (9, 1));
+    assert_eq!((go(5, PageUp), go(5, PageDown)), (1, 9));
+    assert_eq!(grid_move(0, 0, 4, 2, Down), 0);
+}
+
+#[test]
+fn focus_stays_on_the_same_game_or_goes_to_the_first() {
+    use romhop_ui_model::vm::gallery::cursor_index;
+    assert_eq!(cursor_index([5, 3, 8].into_iter(), Some(8)), 2);
+    assert_eq!(cursor_index([5, 3].into_iter(), Some(8)), 0);
+    assert_eq!(cursor_index([5, 3].into_iter(), None), 0);
 }

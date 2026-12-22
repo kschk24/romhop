@@ -4,15 +4,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Global, IntoElement, KeyBinding,
-    ModifiersChangedEvent, MouseDownEvent, ObjectFit, Pixels, Render, Role, SharedString, Subscription, Window,
-    actions, anchored, canvas, deferred, div, img, prelude::*, px, uniform_list,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Global, IntoElement,
+    KeyBinding, KeyDownEvent, ModifiersChangedEvent, MouseDownEvent, ObjectFit, Pixels, Render, Role, ScrollStrategy,
+    SharedString, Subscription, UniformListScrollHandle, Window, actions, anchored, canvas, deferred, div, img,
+    prelude::*, px, uniform_list,
 };
 use romhop_ui_model::vm::busy;
 use romhop_ui_model::vm::gallery::{
-    COVER_H, FILTER_GAP, FILTER_SIDE, FILTER_TOP, FilterLayout, GAP, GalleryFilter, GalleryPanel, GalleryVm,
-    LoadFailure, MENU_DROP_W, MENU_LABEL_W, PAD, ROW_H, STATE_TEXT_W, SortOrder, StateAction, StateMessage, TILE_W,
-    Tile, VALUES_W, classify_load_failure, count_text, filters_label, gallery_columns, menu_values_label,
+    FILTER_GAP, FILTER_SIDE, FILTER_TOP, FilterLayout, GAP, GalleryFilter, GalleryPanel, GalleryVm, Grid, GridMove,
+    LABEL_H, LoadFailure, MENU_DROP_W, MENU_LABEL_W, PAD, STATE_TEXT_W, SortOrder, StateAction, StateMessage, Tile,
+    VALUES_W, classify_load_failure, count_text, cursor_index, filters_label, grid, grid_move, menu_values_label,
     platform_options, rows_for, values_label,
 };
 use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, DownloadEvent, Rom, Route};
@@ -25,8 +26,8 @@ use crate::widgets::busy::busy_indicator;
 use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::tooltip::tooltip;
-use crate::widgets::{Button, Checkbox, DropItem, Dropdown, Picked};
+use crate::widgets::tooltip::{tooltip, truncated};
+use crate::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollable as _, Scrollbar};
 
 /// Cover worker threads (memory budget: `covers::DEFAULT_MEM_BUDGET`, thumbnails also persist on disk).
 const COVER_THREADS: usize = 8;
@@ -89,6 +90,12 @@ pub struct GalleryView {
     /// Load failed because RomM URL/token are missing: show the setup empty state.
     not_configured: bool,
     shift_down: bool,
+    /// The grid is one tab stop; the cursor follows the game, not the position.
+    grid_focus: FocusHandle,
+    scroll: UniformListScrollHandle,
+    cursor_id: Option<i64>,
+    /// Scroll the cursor's row into view on the next render.
+    reveal: bool,
     /// Detail panel is showing: it takes `PANEL_W` off the right of the window.
     panel_open: bool,
     /// `(romm_url, roms_root)` the library was loaded with; a `SettingsSaved` that changes it reloads.
@@ -169,6 +176,10 @@ impl GalleryView {
             error: None,
             not_configured: false,
             shift_down: false,
+            grid_focus: cx.focus_handle().tab_stop(true),
+            scroll: UniformListScrollHandle::new(),
+            cursor_id: None,
+            reveal: false,
             panel_open: false,
             library_key: ui_settings_key(&settings_at_start),
             _subs: subs,
@@ -273,6 +284,26 @@ impl GalleryView {
         cx.notify();
     }
 
+    /// Puts the keyboard on the grid (tests).
+    pub fn focus_grid(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.grid_focus, cx);
+    }
+
+    /// Ids of the selected games (tests).
+    pub fn selected_ids(&self) -> Vec<i64> {
+        self.vm.selected_roms().iter().map(|r| r.id).collect()
+    }
+
+    /// The game under the keyboard cursor (tests).
+    pub fn cursor_game(&self) -> Option<i64> {
+        self.tiles.get(self.cursor()).map(|t| t.rom.id)
+    }
+
+    /// How far the grid is scrolled, in px (tests).
+    pub fn scrolled(&self) -> f32 {
+        f32::from(self.scroll.scrolled())
+    }
+
     /// Current filter state (tests).
     pub fn filter(&self) -> &GalleryFilter {
         self.vm.filter()
@@ -315,6 +346,7 @@ impl GalleryView {
     }
 
     fn set_filter(&mut self, filter: GalleryFilter, cx: &mut Context<Self>) {
+        self.reveal = self.cursor_id.is_some();
         if &filter == self.vm.filter() {
             return;
         }
@@ -417,6 +449,7 @@ impl GalleryView {
     }
 
     fn set_sort(&mut self, sort: SortOrder, cx: &mut Context<Self>) {
+        self.reveal = self.cursor_id.is_some();
         if sort != self.vm.sort() {
             self.vm.set_sort(sort);
             self.refresh(cx);
@@ -835,12 +868,109 @@ impl GalleryView {
             .into_any_element()
     }
 
+    /// Keys on the focused grid (spec §6.4). `true` = handled.
+    fn grid_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let width = f32::from(window.viewport_size().width);
+        let g = grid(width, self.panel_open);
+        let cursor = self.cursor();
+        let Some(rom) = self.tiles.get(cursor).map(|t| t.rom.clone()) else {
+            return false;
+        };
+        let dir = match ev.keystroke.key.as_str() {
+            "left" => GridMove::Left,
+            "right" => GridMove::Right,
+            "up" => GridMove::Up,
+            "down" => GridMove::Down,
+            "home" => GridMove::Home,
+            "end" => GridMove::End,
+            "pageup" => GridMove::PageUp,
+            "pagedown" => GridMove::PageDown,
+            "enter" => {
+                self.cursor_id = Some(rom.id);
+                self.ui.events.emit(AppEvent::RomFocused(rom));
+                return true;
+            }
+            "space" => {
+                self.cursor_id = Some(rom.id);
+                self.on_check(rom.id, ev.keystroke.modifiers.shift, cx);
+                return true;
+            }
+            _ => return false,
+        };
+        let page_rows = (f32::from(self.scroll.viewport_height()) / g.row_h()) as usize;
+        let next = grid_move(cursor, self.tiles.len(), g.cols, page_rows, dir);
+        self.cursor_id = self.tiles.get(next).map(|t| t.rom.id);
+        self.reveal = true;
+        cx.notify();
+        true
+    }
+
+    /// Index of the keyboard cursor in the visible tiles.
+    fn cursor(&self) -> usize {
+        cursor_index(self.tiles.iter().map(|t| t.rom.id), self.cursor_id)
+    }
+
+    /// The virtualized rows with their scrollbar; one tab stop.
+    fn grid_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let width = f32::from(window.viewport_size().width);
+        let g = grid(width, self.panel_open);
+        if std::mem::take(&mut self.reveal) {
+            self.scroll
+                .scroll_to_item(self.cursor() / g.cols, ScrollStrategy::Nearest);
+        }
+        let ringed = (self.grid_focus.is_focused(window) && window.last_input_was_keyboard()).then(|| self.cursor());
+        let list = uniform_list(
+            "gallery-rows",
+            rows_for(self.tiles.len(), g.cols),
+            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                range
+                    .map(|row| {
+                        let start = row * g.cols;
+                        let end = (start + g.cols).min(this.tiles.len());
+                        let mut tiles = Vec::with_capacity(end.saturating_sub(start));
+                        for i in start..end {
+                            tiles.push(this.tile(i, g, ringed == Some(i), cx));
+                        }
+                        div()
+                            .h(px(g.row_h()))
+                            .px(px(PAD))
+                            .pt(px(GAP))
+                            .flex()
+                            .gap(px(GAP))
+                            .children(tiles)
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(&self.scroll)
+        // Room for the ring of a focused tile in the last row.
+        .pb(px(GAP))
+        .size_full();
+        div()
+            .id("gallery-grid")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .role(Role::ListBox)
+            .aria_label("Games")
+            .track_focus(&self.grid_focus)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if this.grid_key(ev, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(list)
+            .child(Scrollbar::new("gallery-scrollbar", &self.scroll))
+            .into_any_element()
+    }
+
     // `use<>`: the element owns its data, so tiles can be built in a loop (see spike).
-    fn tile(&mut self, idx: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn tile(&mut self, idx: usize, g: Grid, ringed: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = theme(cx);
         let tile = &self.tiles[idx];
         let rom = tile.rom.clone();
-        let id = rom.id;
+        let (id, selected, downloaded) = (rom.id, tile.selected, tile.downloaded);
+        let tile_name = rom.name.clone();
         let cover_state = match self.covers.get(id) {
             Some(state) => state,
             None => {
@@ -848,98 +978,106 @@ impl GalleryView {
                 CoverState::Loading
             }
         };
-        let pill: SharedString = self.platform_label(&rom).into();
+        let (w, h, radius) = (px(g.tile_w), px(g.cover_h()), px(t.radius));
         let cover = match cover_state {
             CoverState::Ready(image) => img(image)
-                .w(px(TILE_W))
-                .h(px(COVER_H))
+                .w(w)
+                .h(h)
+                .rounded_t(radius)
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             other => div()
-                .w(px(TILE_W))
-                .h(px(COVER_H))
+                .w(w)
+                .h(h)
+                .rounded_t(radius)
                 .bg(t.bg)
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_xs()
+                .text_size(px(t.font_size_sm))
                 .text_color(t.text_dim)
                 .child(if matches!(other, CoverState::Loading) {
-                    "…"
+                    "Loading\u{2026}"
                 } else {
                     "No cover"
                 })
                 .into_any_element(),
         };
-        let mut cover_box = div()
-            .relative()
-            .w(px(TILE_W))
-            .h(px(COVER_H))
-            .overflow_hidden()
-            .child(cover)
-            .child(
-                div()
-                    .absolute()
-                    .top_1()
-                    .left_1()
-                    .px_1()
-                    .rounded(px(t.radius))
-                    .bg(t.panel)
-                    .text_xs()
-                    .text_color(t.text)
-                    .max_w(px(TILE_W - 8.))
-                    .truncate()
-                    .child(pill),
-            );
-        if tile.downloaded {
-            cover_box = cover_box.child(
-                div()
-                    // Bottom of the cover: the pill owns the top edge, a long platform name
-                    // ("Game Boy Advance") can never run under the ribbon.
-                    .absolute()
-                    .bottom_1()
-                    .right_1()
-                    .px_1()
-                    .rounded(px(t.radius))
-                    .bg(t.ok)
-                    .text_xs()
-                    .text_color(t.bg)
-                    .child("Downloaded"),
-            );
-        }
-        let selected = tile.selected;
+        let badge = |inset: f32| {
+            div()
+                .absolute()
+                .px_1()
+                .max_w(px(g.tile_w - 2. * inset))
+                .flex()
+                .rounded(px(t.radius_sm))
+                .text_size(px(t.font_size_sm))
+        };
+        let pill = badge(6.)
+            .top(px(6.))
+            .left(px(6.))
+            .bg(t.raised)
+            .text_color(t.text)
+            .child(truncated(("tile-platform", id as u64), self.platform_label(&rom)));
+        let ribbon = downloaded.then(|| {
+            badge(6.)
+                .bottom(px(6.))
+                .right(px(6.))
+                .bg(t.ok)
+                .text_color(t.bg)
+                .child("Downloaded")
+        });
         let check = Checkbox::new(("check", id as u64), selected)
             .aria_label(format!("Select {}", rom.name))
-            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+            .on_surface(t.raised)
+            .tab_stop(false)
+            .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 cx.stop_propagation();
+                window.focus(&this.grid_focus, cx);
+                this.cursor_id = Some(id);
                 this.on_check(id, ev.modifiers().shift, cx);
             }));
-        let name: SharedString = rom.name.clone().into();
+        let group = SharedString::from(format!("tile-{id}"));
+        let edge = if selected { t.accent } else { t.raised.alpha(0.) };
+        let hover = t.border_strong;
         div()
             .id(("tile", id as u64))
-            .w(px(TILE_W))
+            .group(group.clone())
+            .relative()
+            .w(w)
             .flex_none()
-            .bg(t.panel)
-            .rounded(px(t.radius))
-            .overflow_hidden()
-            .border_2()
-            .border_color(if selected { t.accent } else { t.border })
+            .bg(t.raised)
+            .rounded(radius)
             .cursor_pointer()
-            .hover(move |s| s.border_color(t.accent))
-            .on_click(cx.listener(move |this, _, _, _cx| {
+            .when(ringed, |s| s.shadow(ring(&t, t.panel)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.focus(&this.grid_focus, cx);
+                this.cursor_id = Some(rom.id);
                 this.ui.events.emit(AppEvent::RomFocused(rom.clone()));
             }))
-            .child(cover_box)
+            .child(div().relative().w(w).h(h).child(cover).child(pill).children(ribbon))
             .child(
-                div().flex().items_center().gap_1().px_1().py_1().child(check).child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_xs()
-                        .text_color(t.text)
-                        .truncate()
-                        .child(name),
-                ),
+                div()
+                    .h(px(LABEL_H))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(check)
+                    .child(
+                        truncated(("tile-name", id as u64), tile_name)
+                            .flex_1()
+                            .text_size(px(t.font_size_sm)),
+                    ),
+            )
+            // The border lies over the cover, so it takes no room from it.
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(radius)
+                    .border_2()
+                    .border_color(edge)
+                    .when(!selected, |s| s.group_hover(group, move |s| s.border_color(hover))),
             )
     }
 }
@@ -948,8 +1086,6 @@ impl Render for GalleryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
         let width = f32::from(window.viewport_size().width);
-        let cols = gallery_columns(width, self.panel_open);
-        let rows = rows_for(self.tiles.len(), cols);
         let state = busy::select(!self.not_configured, self.loading, self.scanning, self.error.as_deref());
         let panel = GalleryPanel::select(&state, self.vm.total(), self.tiles.len());
         let layout = FilterLayout::for_window(width, self.panel_open);
@@ -966,31 +1102,7 @@ impl Render for GalleryView {
         } else if panel == GalleryPanel::Blank {
             div().into_any_element()
         } else {
-            uniform_list(
-                "gallery-rows",
-                rows,
-                cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                    range
-                        .map(|row| {
-                            let start = row * cols;
-                            let end = (start + cols).min(this.tiles.len());
-                            let mut tiles = Vec::with_capacity(end.saturating_sub(start));
-                            for i in start..end {
-                                tiles.push(this.tile(i, cx));
-                            }
-                            div()
-                                .h(px(ROW_H))
-                                .px(px(PAD))
-                                .pt(px(GAP))
-                                .flex()
-                                .gap(px(GAP))
-                                .children(tiles)
-                        })
-                        .collect::<Vec<_>>()
-                }),
-            )
-            .flex_1()
-            .into_any_element()
+            self.grid_view(window, cx)
         };
         div()
             .id("gallery")
