@@ -61,3 +61,12 @@ fn poll_gate_pauses_when_hidden_and_rechecks_once_on_show() {
         "starts hidden with --tray"
     );
 }
+
+#[test]
+fn footer_label_per_state() {
+    use romhop_ui_model::vm::connection::label;
+    assert_eq!(label(&C::Ok), "RomM connected");
+    assert_eq!(label(&C::Checking), "Checking RomM\u{2026}");
+    assert_eq!(label(&C::Unknown), "RomM not checked");
+    assert_eq!(label(&C::Error("401".into())), "RomM error");
+}

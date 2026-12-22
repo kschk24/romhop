@@ -3,7 +3,7 @@
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, IntoElement,
     KeyDownEvent, ModifiersChangedEvent, ParentElement, Render, Role, ScrollHandle, SharedString, Stateful, Styled,
-    Window, div, prelude::*, px, relative,
+    Window, div, prelude::*, px,
 };
 use romhop_ui_model::services::UploadCandidate;
 use romhop_ui_model::vm::menu::Move;
@@ -16,6 +16,7 @@ use crate::theme::{Theme, theme};
 use crate::widgets::busy::busy_indicator;
 use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon_stroked};
+use crate::widgets::progress::progress_bar;
 use crate::widgets::tooltip::truncated;
 use crate::widgets::{Button, Checkbox, Dialog, DropItem, Dropdown, Picked, Scrollbar};
 
@@ -261,7 +262,7 @@ impl Render for UploadDialog {
                 let height = vm::list_height(vm::DIALOG_H, f32::from(window.viewport_size().height), other);
                 body = body.child(self.list(height, window, cx));
                 let batch = self.vm.batch();
-                body = body.children(batch_status(batch, &t));
+                body = body.children(batch_status(batch, cx));
                 if batch.is_running() {
                     footer = running_footer(batch.phase(), Self::cancel, Self::stop, cx);
                 } else {
@@ -420,7 +421,8 @@ pub(super) fn selected_count(n: usize, t: &Theme) -> Div {
 }
 
 /// Progress with its bar while the batch runs, the result line afterwards.
-pub(super) fn batch_status(batch: &Batch, t: &Theme) -> Option<Div> {
+pub(super) fn batch_status(batch: &Batch, cx: &App) -> Option<Div> {
+    let t = &theme(cx);
     if let Some(p) = batch.progress() {
         return Some(
             div()
@@ -436,17 +438,7 @@ pub(super) fn batch_status(batch: &Batch, t: &Theme) -> Option<Div> {
                         .child(truncated("batch-label", p.label.clone()))
                         .child(div().flex_none().text_color(t.text_dim).child(p.amounts)),
                 )
-                .child(
-                    div()
-                        .id("batch-bar")
-                        .h(px(vm::BAR_H))
-                        .rounded_full()
-                        .bg(t.control)
-                        .role(Role::ProgressIndicator)
-                        .aria_label(p.label)
-                        .aria_numeric_value(f64::from(p.fraction * 100.).round())
-                        .child(div().h_full().rounded_full().bg(t.accent).w(relative(p.fraction))),
-                ),
+                .child(progress_bar("batch-bar", p.label, Some(p.fraction), cx)),
         );
     }
     let o = batch.outcome()?;

@@ -17,6 +17,16 @@ pub fn lamp_class(state: &ConnectionState) -> StatusClass {
     }
 }
 
+/// Footer text next to the lamp.
+pub fn label(state: &ConnectionState) -> &'static str {
+    match state {
+        ConnectionState::Unknown => "RomM not checked",
+        ConnectionState::Checking => "Checking RomM\u{2026}",
+        ConnectionState::Ok => "RomM connected",
+        ConnectionState::Error(_) => "RomM error",
+    }
+}
+
 /// Host part of a url (`https://romm.example.com/x` -> `romm.example.com`).
 pub fn host_of(url: &str) -> &str {
     let url = url.trim();

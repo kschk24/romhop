@@ -1,16 +1,19 @@
 //! RomM connection lamp in the bottom bar (TASK-072.16). Logic: `romhop_ui_model::vm::connection`.
-use gpui::{Context, IntoElement, Render, Task, Window, div, prelude::*, px};
+use gpui::{Context, IntoElement, Render, Role, Task, Window, div, prelude::*, px};
 use romhop_ui_model::vm::connection::{
-    POLL_INTERVAL, PollGate, activity_line, host_of, lamp_class, tooltip as lamp_text,
+    POLL_INTERVAL, PollGate, activity_line, host_of, label, lamp_class, tooltip as lamp_text,
 };
+use romhop_ui_model::vm::layout;
 use romhop_ui_model::{ActivityKind, AppEvent, ConnectionState, Route};
 
 use crate::Ui;
-use crate::screens::sync::class_color;
+use crate::screens::sync::status_glyph;
 use crate::theme::theme;
+use crate::widgets::focus::ring;
+use crate::widgets::glyph;
 use crate::widgets::tooltip::tooltip;
 
-/// Lamp (reusing `screens::sync::lamp` + `class_color`) with host tooltip. Checks via
+/// Status glyph and text with host tooltip. Checks via
 /// `SettingsService::test_connection(url, "")` on the background executor at startup, on `SettingsSaved`,
 /// `ConnectionCheckRequested`, `LibraryFailed`, and every `POLL_INTERVAL` while the window is visible (`AppEvent::WindowVisible`
 /// from the shell: pause while hidden in the tray, re-check once on show). Emits `AppEvent::Connection(..)`
@@ -126,27 +129,30 @@ impl ConnectionLamp {
 }
 
 impl Render for ConnectionLamp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
-        let color = class_color(lamp_class(&self.state), &t);
-        let text = lamp_text(&self.romm_url, &self.state);
-        let tip = tooltip(text.clone());
+        let compact = layout::footer_compact(f32::from(window.viewport_size().width));
+        let text = label(&self.state);
         div()
             .id("connection-lamp")
+            .flex_none()
+            .h(px(28.))
+            .px_1()
             .flex()
             .items_center()
             .gap_2()
+            .rounded(px(t.radius_sm))
+            .bg(t.panel)
             .cursor_pointer()
-            .tooltip(tip)
+            .role(Role::Button)
+            .aria_label(text)
+            .tab_index(0)
+            .focus_visible(move |s| s.shadow(ring(&t, t.panel)))
+            .tooltip(tooltip(lamp_text(&self.romm_url, &self.state)))
             .on_click(cx.listener(|this, _, _, _cx| this.ui.events.emit(AppEvent::Navigate(Route::Settings))))
-            .child(div().flex_none().w(px(10.)).h(px(10.)).rounded_full().bg(color))
-            .child(
-                div()
-                    .max_w(px(260.))
-                    .text_sm()
-                    .text_color(t.text_dim)
-                    .truncate()
-                    .child(text),
-            )
+            .child(glyph::status(status_glyph(lamp_class(&self.state)), &t))
+            .when(!compact, |d| {
+                d.child(div().text_size(px(t.font_size_sm)).text_color(t.text_dim).child(text))
+            })
     }
 }

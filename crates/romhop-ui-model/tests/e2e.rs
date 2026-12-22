@@ -85,7 +85,7 @@ fn wizard_library_selection_download_sync() {
     // 3. Download the selection; events drive the bar, the ribbon and the activity log.
     let (sink, rx) = channel();
     let mut bar = DownloadVm::new();
-    bar.set_selection(gallery.selection_count());
+    bar.set_selected_ids(gallery.selected_roms().iter().map(|r| r.id).collect());
     assert!(bar.can_start());
     svc.downloads
         .download(gallery.selected_roms(), &sink, &CancelToken::new());
@@ -106,11 +106,8 @@ fn wizard_library_selection_download_sync() {
     }
     assert!(saw_running);
     assert!(!bar.is_running());
-    assert!(
-        bar.status_label().contains("2"),
-        "summary after batch: {}",
-        bar.status_label()
-    );
+    let summary = bar.result().expect("summary after batch").text;
+    assert!(summary.contains('2'), "{summary}");
     gallery.set_filter(GalleryFilter::default());
     let mut ribbons: Vec<i64> = gallery
         .visible()

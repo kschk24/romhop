@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use super::focus::ring;
-use super::glyph::{Icon, icon};
+use super::glyph::{self, Icon, Status, icon};
 use super::tooltip::tooltip;
 use crate::theme::theme;
 
@@ -34,6 +34,7 @@ pub struct Button {
     width: Option<f32>,
     surface: Option<Rgba>,
     icon: Option<Icon>,
+    status: Option<Status>,
     tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
@@ -48,6 +49,7 @@ impl Button {
             width: None,
             surface: None,
             icon: None,
+            status: None,
             tooltip: None,
             on_click: None,
         }
@@ -89,6 +91,12 @@ impl Button {
 
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// A status glyph before the label.
+    pub fn status(mut self, status: Status) -> Self {
+        self.status = Some(status);
         self
     }
 
@@ -136,6 +144,7 @@ impl RenderOnce for Button {
             .role(Role::Button)
             .aria_label(self.label.clone())
             .children(self.icon.map(|i| icon(i, fg)))
+            .children(self.status.map(|s| div().mr_1().child(glyph::status(s, &t))))
             .child(self.label);
         if self.disabled {
             return base.border_color(t.border);

@@ -11,7 +11,7 @@ use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::fakes::{Fakes, sample_roms};
-use romhop_ui_model::{DialogRequest, Route};
+use romhop_ui_model::{AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
 
 #[path = "../examples/widgets/page.rs"]
 mod widgets_page;
@@ -24,6 +24,39 @@ struct Shot {
     theme: Theme,
     route: Route,
     dialog: Option<DialogRequest>,
+}
+
+/// A queue of three behind a running download, or a batch that ended with a failure.
+fn footer_events(running: bool) -> Vec<AppEvent> {
+    let selected = sample_roms().into_iter().take(3).collect();
+    let mut events = vec![AppEvent::SelectionChanged(selected)];
+    events.push(AppEvent::Download(DownloadEvent::BatchStarted { total: 5 }));
+    if running {
+        events.push(AppEvent::Queue(QueueEvent::Changed {
+            pending: 3,
+            update_queued: false,
+        }));
+        events.push(AppEvent::Download(DownloadEvent::ItemStarted {
+            rom_id: 1,
+            name: "Frog Quest".into(),
+            index: 2,
+            total: 5,
+        }));
+        events.push(AppEvent::Download(DownloadEvent::Progress {
+            rom_id: 1,
+            done: 12 << 20,
+            total: Some(40 << 20),
+            bytes_per_sec: 1_258_291.,
+        }));
+    } else {
+        events.push(AppEvent::Download(DownloadEvent::BatchFinished {
+            completed: 4,
+            skipped: 0,
+            failed: 1,
+            cancelled: false,
+        }));
+    }
+    events
 }
 
 #[test]
@@ -51,6 +84,10 @@ fn screenshots() {
         shot("settings-end-min", 820., 600., Theme::moss_dark(), Route::Settings),
         shot("settings-nohit", 1280., 800., Theme::moss_dark(), Route::Settings),
         shot("activity", 1280., 800., Theme::moss_dark(), Route::ActivityLog),
+        shot("footer-running", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("footer-running-min", 820., 600., Theme::moss_dark(), Route::Library),
+        shot("footer-failed", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("footer-failed-min", 820., 600., Theme::moss_dark(), Route::Library),
         Shot {
             dialog: Some(DialogRequest::Wizard),
             ..shot("wizard", 1280., 800., Theme::moss_dark(), Route::Library)
@@ -114,7 +151,7 @@ fn screenshots() {
         // Toasts expire by the wall clock.
         std::thread::sleep(Duration::from_millis(4100));
         if s.name == "settings-invalid" {
-            cx.update_window(window.into(), |root, window, cx| {
+            cx.update_window(window.into(), |root, _, cx| {
                 let shell = root.downcast::<Shell>().unwrap();
                 let view = shell.read(cx).settings.clone();
                 let input = view.read(cx).input("sync_delay_seconds").unwrap().clone();
@@ -134,6 +171,18 @@ fn screenshots() {
                 let shell = root.downcast::<Shell>().unwrap();
                 let view = shell.read(cx).settings.clone();
                 view.update(cx, |v, cx| v.test_search("wallpaper", window, cx));
+            })
+            .unwrap();
+        }
+        if s.name.starts_with("footer-") {
+            let running = s.name.contains("running");
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                shell.update(cx, |shell, cx| {
+                    for e in footer_events(running) {
+                        shell.handle(e, Some(window), cx);
+                    }
+                });
             })
             .unwrap();
         }

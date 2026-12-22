@@ -215,7 +215,7 @@ impl Render for ScanDialog {
         body = body.child(self.list(height, window, cx));
 
         let batch = self.vm.batch();
-        body = body.children(batch_status(batch, &t));
+        body = body.children(batch_status(batch, cx));
         if !log.is_empty() {
             body = body.child(
                 div()

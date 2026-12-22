@@ -158,3 +158,28 @@ fn toggle_save_with_changed_dirs_does_not_cause_spurious_restart_later() {
     t.sync_enabled = false;
     assert_eq!(vm.on_settings_saved(&t), SettingsAction::Stop);
 }
+
+#[test]
+fn footer_button_and_tooltip_texts() {
+    let mut vm = SyncVm::new(false);
+    assert_eq!(
+        (vm.button_label(false), vm.button_tooltip()),
+        ("Sync off", "Sync off".to_string())
+    );
+    vm.set_enabled(true);
+    assert_eq!(vm.button_label(false), "Sync starting");
+    vm.apply(&SyncEvent::State(SyncState::Watching));
+    assert_eq!(vm.button_label(false), "Sync watching");
+    assert_eq!(vm.button_label(true), "Sync");
+    vm.apply(&SyncEvent::Pushed {
+        file_name: "foo.srm".into(),
+    });
+    assert_eq!(vm.button_tooltip(), "Synced foo.srm");
+    vm.apply(&SyncEvent::Stopped {
+        error: Some("boom".into()),
+    });
+    assert_eq!(
+        (vm.button_label(false), vm.button_tooltip()),
+        ("Sync error", "boom".to_string())
+    );
+}

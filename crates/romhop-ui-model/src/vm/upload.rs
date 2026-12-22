@@ -11,7 +11,6 @@ pub const DIALOG_W: f32 = 640.;
 pub const DIALOG_H: f32 = 520.;
 pub const FILTER_W: f32 = 176.;
 pub const ROW_H: f32 = 28.;
-pub const BAR_H: f32 = 4.;
 /// Space the dialog host leaves above and below a dialog, together.
 const HOST_MARGIN: f32 = 120.;
 /// Padding, border, title, gaps and footer of a dialog frame.
@@ -51,15 +50,20 @@ pub fn list_step(cursor: usize, len: usize, dir: Move) -> usize {
     }
 }
 
-/// "1.2 / 4.0 MB · 30%"; the unit is written once when both sides share it.
-pub fn amounts(sent: u64, total: u64) -> String {
-    let pct = (sent * 100).checked_div(total).unwrap_or(100);
+/// "1.2 / 4.0 MB"; the unit is written once when both sides share it.
+pub fn sizes(sent: u64, total: u64) -> String {
     let (a, b) = (human_size(sent), human_size(total));
     let a = match (a.split_once(' '), b.split_once(' ')) {
         (Some((value, unit)), Some((_, other))) if unit == other => value.to_owned(),
         _ => a,
     };
-    format!("{a} / {b} \u{b7} {pct}%")
+    format!("{a} / {b}")
+}
+
+/// "1.2 / 4.0 MB · 30%".
+pub fn amounts(sent: u64, total: u64) -> String {
+    let pct = (sent * 100).checked_div(total).unwrap_or(100);
+    format!("{} \u{b7} {pct}%", sizes(sent, total))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

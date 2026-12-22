@@ -1,14 +1,15 @@
 //! Screen `sync`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::sync`.
-use gpui::{Context, IntoElement, Render, Rgba, Window, div, prelude::*, px};
+use gpui::{Context, IntoElement, Render, Window};
 use romhop_ui_model::vm::activity::sync_toggle_line;
+use romhop_ui_model::vm::layout;
 use romhop_ui_model::vm::sync::{SettingsAction, StatusClass, SyncVm};
-use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, Route};
+use romhop_ui_model::{ActivityKind, AppEvent, CancelToken};
 
 use crate::Ui;
-use crate::theme::{Theme, theme};
-use crate::widgets::{Button, ButtonKind};
+use crate::widgets::Button;
+use crate::widgets::glyph::Status;
 
-/// Bottom-bar status dot + label + on/off toggle. Owns the running `SyncService::run` (background, own `CancelToken`); starts on construction when `sync_enabled`. Toggle saves `sync_enabled` via `services.settings` and emits `SettingsSaved`. Toggle text is the status; click on the last message = `Navigate(Settings)`. Handles `Sync(..)`, `SettingsSaved`.
+/// Footer sync button: status glyph and text, click toggles. Owns the running `SyncService::run` (background, own `CancelToken`); starts on construction when `sync_enabled`. Toggle saves `sync_enabled` via `services.settings` and emits `SettingsSaved`. The last message is its tooltip. Handles `Sync(..)`, `SettingsSaved`.
 pub struct SyncIndicator {
     pub ui: Ui,
     vm: SyncVm,
@@ -18,13 +19,13 @@ pub struct SyncIndicator {
     run_id: u64,
 }
 
-/// Dot color per status class: grey off, green watching, amber busy, red error.
-pub fn class_color(class: StatusClass, t: &Theme) -> Rgba {
+/// The footer glyph per status class.
+pub fn status_glyph(class: StatusClass) -> Status {
     match class {
-        StatusClass::Off => t.text_dim,
-        StatusClass::Ok => t.ok,
-        StatusClass::Busy => t.warn,
-        StatusClass::Error => t.error,
+        StatusClass::Off => Status::Off,
+        StatusClass::Ok => Status::Ok,
+        StatusClass::Busy => Status::Busy,
+        StatusClass::Error => Status::Error,
     }
 }
 
@@ -151,35 +152,12 @@ impl SyncIndicator {
 }
 
 impl Render for SyncIndicator {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = theme(cx);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let enabled = self.vm.enabled();
-        let color = class_color(self.vm.class(), &t);
-        // The toggle text is the status ("Sync: off" / "Sync: watching" / ...); the lamp backs it with color.
-        let toggle = Button::new("sync-toggle", self.vm.toggle_label())
-            .kind(if enabled {
-                ButtonKind::Primary
-            } else {
-                ButtonKind::Secondary
-            })
-            .on_click(cx.listener(move |this, _, _, cx| this.set_enabled(!enabled, cx)));
-        let message = self.vm.last_message().map(|m| m.to_string());
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(div().flex_none().w(px(10.)).h(px(10.)).rounded_full().bg(color))
-            .child(toggle)
-            .children(message.map(|m| {
-                div()
-                    .id("sync-status")
-                    .max_w(px(360.))
-                    .text_sm()
-                    .text_color(t.text_dim)
-                    .truncate()
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, _cx| this.ui.events.emit(AppEvent::Navigate(Route::Settings))))
-                    .child(m)
-            }))
+        let compact = layout::footer_compact(f32::from(window.viewport_size().width));
+        Button::new("sync-toggle", self.vm.button_label(compact))
+            .status(status_glyph(self.vm.class()))
+            .tooltip(self.vm.button_tooltip())
+            .on_click(cx.listener(move |this, _, _, cx| this.set_enabled(!enabled, cx)))
     }
 }

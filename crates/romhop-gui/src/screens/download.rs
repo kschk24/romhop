@@ -1,13 +1,17 @@
 //! Screen `download`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::download`.
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px, relative};
-use romhop_ui_model::vm::download::{DownloadVm, PROGRESS_SCALE};
-use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, DialogRequest, DownloadEvent, QueueEvent, Rom};
+use gpui::{Context, Div, IntoElement, Render, Window, div, prelude::*, px};
+use romhop_ui_model::vm::download::{DownloadVm, row_chars};
+use romhop_ui_model::vm::layout;
+use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, DialogRequest, DownloadEvent, QueueEvent, Rom, Route};
 
 use crate::theme::theme;
 use crate::widgets::Button;
+use crate::widgets::glyph::{Icon, icon_stroked};
+use crate::widgets::progress::progress_bar;
+use crate::widgets::tooltip::truncated;
 use crate::{Ui, run_bg};
 
-/// Bottom bar: Download (N) button, progress bar, status, Cancel. Handles `SelectionChanged`, `DownloadRequested`, `Download(..)`. Runs `services.downloads.download` via `run_bg` with its own `CancelToken`.
+/// Footer: Download (N) and Remove, progress with Cancel, the result of the last batch. Handles `SelectionChanged`, `DownloadRequested`, `Download(..)`. Runs `services.downloads.download` via `run_bg` with its own `CancelToken`.
 pub struct DownloadBar {
     pub ui: Ui,
     vm: DownloadVm,
@@ -71,7 +75,9 @@ impl DownloadBar {
             AppEvent::Queue(ev) => self.vm.apply_queue(ev),
             AppEvent::DownloadRequested(roms) => self.start(roms.clone(), cx),
             AppEvent::Download(ev) => {
-                self.vm.apply(ev);
+                if let Some(line) = self.vm.apply(ev) {
+                    self.ui.events.activity(ActivityKind::Error, line);
+                }
                 if matches!(ev, DownloadEvent::BatchFinished { .. }) {
                     self.cancel = None;
                 }
@@ -134,83 +140,115 @@ impl DownloadBar {
     }
 }
 
-impl Render for DownloadBar {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl DownloadBar {
+    fn cancel_all_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("download-cancel-all", "Cancel all").on_click(cx.listener(|this, _, _, cx| this.cancel_all(cx)))
+    }
+
+    /// Label and numbers over the bar, then the cancel buttons.
+    fn running_row(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let t = theme(cx);
-        let download = if self.vm.can_start() {
-            Button::new("download-start", self.vm.button_label())
-                .primary()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let roms = this.selected.clone();
-                    this.start(roms, cx);
-                }))
-        } else {
-            Button::new("download-start", self.vm.button_label()).disabled(true)
-        };
-
-        let mut bar = div()
+        let vm = &self.vm;
+        let chars = row_chars(
+            layout::footer_right(width) - layout::SIDE,
+            layout::footer_compact(width),
+            vm.is_cancelling(),
+            vm.cancel_all_visible(),
+        );
+        let label = vm.running_label();
+        let bar = div()
+            .flex_1()
+            .min_w_0()
             .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(8.))
-            .px(px(8.))
-            .py(px(4.))
-            .text_color(t.text)
-            .child(download);
-
-        if self.vm.is_running() {
-            let frac = self.vm.progress_permille() as f32 / PROGRESS_SCALE as f32;
-            bar = bar.child(
+            .flex_col()
+            .gap_1()
+            .mr_2()
+            .text_size(px(t.font_size_sm))
+            .child(
                 div()
-                    .w(px(180.))
-                    .h(px(8.))
-                    .flex_none()
-                    .bg(t.border)
-                    .rounded(px(t.radius))
-                    .child(div().h_full().w(relative(frac)).bg(t.accent).rounded(px(t.radius))),
+                    .flex()
+                    .justify_between()
+                    .gap_2()
+                    .child(truncated("download-label", label.clone()))
+                    .child(div().flex_none().text_color(t.text_dim).child(vm.numbers(chars))),
+            )
+            .child(progress_bar("download-bar", label, vm.fraction(), cx));
+        let cancel = Button::new("download-cancel", vm.cancel_label())
+            .disabled(!vm.can_cancel())
+            .on_click(cx.listener(|this, _, _, cx| this.cancel_batch(cx)));
+        div()
+            .child(bar)
+            .child(cancel)
+            .children(vm.cancel_all_visible().then(|| self.cancel_all_button(cx)))
+    }
+
+    /// Download and Remove, then what the last batch or the queue left.
+    fn idle_row(&self, cx: &mut Context<Self>) -> Div {
+        let t = theme(cx);
+        let vm = &self.vm;
+        let mut row = div();
+        if vm.can_start() {
+            row = row.child(
+                Button::new("download-start", vm.button_label())
+                    .primary()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let roms = this.selected.clone();
+                        this.start(roms, cx);
+                    })),
             );
         }
-
-        if self.vm.remove_visible() {
-            bar = bar.child(
-                Button::new("download-remove", self.vm.remove_label()).on_click(cx.listener(|this, _, _, _cx| {
+        if vm.remove_visible() {
+            row = row.child(Button::new("download-remove", vm.remove_label()).on_click(cx.listener(
+                |this, _, _, _cx| {
                     let ids = this.vm.removable_ids();
                     let roms: Vec<Rom> = this.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect();
                     this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
-                })),
-            );
+                },
+            )));
         }
-
-        let queue = self.vm.queue_label();
-        if !queue.is_empty() {
-            bar = bar.child(div().flex_none().text_color(t.text_dim).child(queue));
-        }
-
-        let status = self.vm.status_label();
-        if !status.is_empty() {
-            let color = if status.starts_with("Failed:") {
-                t.error
+        let text = |s: String, color| {
+            truncated("download-status", s)
+                .text_size(px(t.font_size_sm))
+                .text_color(color)
+        };
+        if let Some(line) = vm.queued_left() {
+            row = row.child(text(line, t.text_dim)).child(self.cancel_all_button(cx));
+        } else if let Some(o) = vm.result() {
+            if o.failed {
+                row = row
+                    .child(div().flex_none().ml_1().child(icon_stroked(Icon::Alert, t.error, 1.5)))
+                    .child(text(o.text, t.error))
+                    .child(Button::new("download-details", "Details").ghost().on_click(cx.listener(
+                        |this, _, _, _cx| {
+                            this.ui.events.emit(AppEvent::Navigate(Route::ActivityLog));
+                        },
+                    )));
             } else {
-                t.text_dim
-            };
-            bar = bar.child(div().flex_1().min_w(px(0.)).text_color(color).child(status));
+                row = row.child(text(o.text, t.text_dim).ml_1());
+            }
+        } else if let Some(hint) = vm.idle_hint() {
+            row = row.child(text(hint.into(), t.text_dim));
         }
+        row
+    }
+}
 
-        if self.vm.cancel_visible() {
-            let cancel = if self.vm.can_cancel() {
-                Button::new("download-cancel", self.vm.cancel_label())
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_batch(cx)))
-            } else {
-                Button::new("download-cancel", self.vm.cancel_label()).disabled(true)
-            };
-            bar = bar.child(cancel);
-        }
-        if self.vm.cancel_all_visible() {
-            bar = bar.child(
-                Button::new("download-cancel-all", "Cancel all")
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_all(cx))),
-            );
-        }
-        bar
+impl Render for DownloadBar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme(cx);
+        let width = f32::from(window.viewport_size().width);
+        let row = if self.vm.is_running() {
+            self.running_row(width, cx)
+        } else {
+            self.idle_row(cx)
+        };
+        // Padding keeps the focus ring of the outer buttons inside the clipped footer.
+        row.flex()
+            .items_center()
+            .gap_2()
+            .py_1()
+            .pl(px(4.))
+            .ml(px(-4.))
+            .text_color(t.text)
     }
 }
