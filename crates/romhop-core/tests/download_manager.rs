@@ -3,6 +3,7 @@ mod manager_support;
 
 #[cfg(unix)]
 use std::io::Write;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use manager_support::*;
@@ -1446,10 +1447,12 @@ fn no_ping_beyond(env: &Env, pings: usize) {
     assert_eq!(env.server.set(|b| b.pings), pings);
 }
 
+/// Waits for ping number `pings` and until the next one is set: the manager reads its clock for that, and once
+/// more afterwards.
 fn pinged(env: &Env, pings: usize) {
-    env.until("ping", |e| e.server.set(|b| b.pings) == pings);
-    // The next one is set once the answer is in.
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    env.until("ping and the next one set", |e| {
+        e.server.set(|b| b.pings == pings && b.clock_reads.load(Ordering::SeqCst) >= b.reads_at_ping + 2)
+    });
 }
 
 #[test]
@@ -1690,4 +1693,58 @@ fn an_answer_from_romm_ends_the_outage() {
     pinged(&env, pings);
     env.advance(5);
     pinged(&env, pings + 1);
+}
+
+/// Games 1 and 2 share a file name in one folder, as two platforms can.
+fn twins() -> Vec<romhop_core::Rom> {
+    let mut twin = rom(2);
+    twin.fs_name = "G1.gb".into();
+    vec![rom(1), twin]
+}
+
+#[test]
+fn removing_a_waiting_game_leaves_the_running_games_partial_file() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(twins());
+    env.start();
+    env.until_stalled();
+    env.manager.remove(game(2));
+    assert!(env.part(1).exists());
+    env.server.release(1);
+    env.until_done();
+}
+
+#[test]
+fn cancelling_a_game_leaves_the_partial_file_a_waiting_one_shares() {
+    let mut env = Env::new();
+    env.put_partial(1, 10);
+    env.connect.set(|l| l.blocked = true);
+    env.server.set(|b| b.hold.insert(2));
+    env.manager.add(twins());
+    env.start();
+    env.until("connecting", |e| e.connect.set(|l| l.calls) == 1);
+    env.manager.cancel_current(1);
+    env.connect.set(|l| l.blocked = false);
+    env.until_state("second game", |s| current(s) == Some(2));
+    assert!(env.part(1).exists());
+}
+
+#[test]
+fn a_switch_whose_request_breaks_is_still_a_switch() {
+    let env = three_with_the_first_stalled();
+    env.server.set(|b| {
+        b.cut.insert(1);
+        b.hold.insert(3);
+    });
+    env.manager.download_now(game(3));
+    env.server.release(1);
+    env.until_requested(3);
+    let state = env.manager.state();
+    assert_eq!((state.halt.clone(), waiting(&state)), (Halt::None, vec![game(1), game(2)]));
+    assert!(state.finished.is_empty());
+    env.server.set(|b| b.cut.clear());
+    env.server.release(3);
+    assert_eq!(env.until_done().run.downloaded, 3);
+    assert_eq!(env.server.requested(), [1, 3, 1, 2]);
 }

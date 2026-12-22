@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -41,9 +42,19 @@ pub struct Behaviour {
     /// Listings wait before the answer, which holds what was listed when they were asked.
     pub hold_lists: bool,
     pub pings: usize,
+    /// How often the manager has read its clock, and what that was at the last ping, before its answer.
+    pub clock_reads: Arc<AtomicUsize>,
+    pub reads_at_ping: usize,
     pub lists: usize,
     /// (rom id, Range header) of each content request.
     pub requests: Vec<(i64, Option<String>)>,
+}
+
+impl Behaviour {
+    fn pinged(&mut self) {
+        self.pings += 1;
+        self.reads_at_ping = self.clock_reads.load(Ordering::SeqCst);
+    }
 }
 
 #[derive(Clone)]
@@ -115,7 +126,7 @@ impl Server {
         };
         if self.set(|b| b.down) {
             if path.starts_with("/api/roms?limit=1&") {
-                self.set(|b| b.pings += 1);
+                self.set(Behaviour::pinged);
             }
             return;
         }
@@ -125,7 +136,7 @@ impl Server {
             .and_then(|n| n.parse::<i64>().ok());
         let Some(id) = content else {
             let (status, body) = if path.starts_with("/api/roms?limit=1&") {
-                self.set(|b| b.pings += 1);
+                self.set(Behaviour::pinged);
                 self.wait_while(|b| b.hold_pings);
                 let status = self.set(|b| b.ping_status.unwrap_or(200));
                 (status, b"{}".to_vec())
@@ -283,7 +294,8 @@ impl Env {
         let events: Arc<Mutex<Vec<ManagerEvent>>> = Arc::default();
         let on_event: Arc<Mutex<Option<Listener>>> = Arc::default();
         let connect = Connect::default();
-        let manager = manager(&dir, &connect, &settings, &clock, &events, &on_event);
+        let reads = server.set(|b| b.clock_reads.clone());
+        let manager = manager(&dir, &connect, &settings, &clock, &reads, &events, &on_event);
         Env {
             connect,
             dir,
@@ -331,6 +343,7 @@ impl Env {
             &self.connect,
             &self.settings,
             &self.clock,
+            &self.server.set(|b| b.clock_reads.clone()),
             &self.events,
             &self.on_event,
         );
@@ -436,10 +449,12 @@ fn manager(
     connect: &Connect,
     settings: &Arc<Mutex<Settings>>,
     clock: &Arc<Mutex<Duration>>,
+    reads: &Arc<AtomicUsize>,
     events: &Arc<Mutex<Vec<ManagerEvent>>>,
     on_event: &Arc<Mutex<Option<Listener>>>,
 ) -> Arc<DownloadManager> {
     let (connect, connecting, stored, clock) = (connect.clone(), settings.clone(), settings.clone(), clock.clone());
+    let reads = reads.clone();
     let manager = Arc::new(DownloadManager::new(ManagerDeps {
         queue_path: dir.path().join("download_queue.json"),
         mapping_cache_path: dir.path().join("mapping.json"),
@@ -457,7 +472,10 @@ fn manager(
         }),
         settings: Box::new(move || stored.lock().unwrap().clone()),
         rate_limit: fixed_limit(0),
-        clock: Arc::new(move || *clock.lock().unwrap()),
+        clock: Arc::new(move || {
+            reads.fetch_add(1, Ordering::SeqCst);
+            *clock.lock().unwrap()
+        }),
     }));
     let (events, on_event, weak) = (events.clone(), on_event.clone(), Arc::downgrade(&manager));
     manager.set_listener(Box::new(move |event| {
