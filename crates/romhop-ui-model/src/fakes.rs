@@ -62,6 +62,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub struct FakeLibrary {
     pub roms: Mutex<Vec<Rom>>,
     pub downloaded: Mutex<BTreeSet<i64>>,
+    /// What `cached_roms` returns.
+    pub cached: Mutex<Option<Vec<Rom>>>,
     /// rom id -> cover bytes; absent = no cover.
     pub covers: Mutex<HashMap<i64, Vec<u8>>>,
     /// Summary of every game; absent = "About <name>".
@@ -104,6 +106,9 @@ impl LibraryService for FakeLibrary {
     fn list_roms(&self) -> ServiceResult<Vec<Rom>> {
         self.check_fail()?;
         Ok(lock(&self.roms).clone())
+    }
+    fn cached_roms(&self) -> Option<Vec<Rom>> {
+        lock(&self.cached).clone()
     }
     fn downloaded_ids(&self, roms: &[Rom]) -> BTreeSet<i64> {
         let d = lock(&self.downloaded);

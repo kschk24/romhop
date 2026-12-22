@@ -100,11 +100,20 @@ impl GalleryVm {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Replace the library; clears the selection.
+    /// Replace the library; selected games that are still there stay selected.
     pub fn set_roms(&mut self, roms: Vec<Rom>, downloaded: impl IntoIterator<Item = i64>) {
         self.roms = roms;
         self.downloaded = downloaded.into_iter().collect();
+        let kept: Vec<i64> = self
+            .roms
+            .iter()
+            .map(|r| r.id)
+            .filter(|id| self.selected.contains(id))
+            .collect();
         self.selected.reset();
+        for id in kept {
+            self.selected.set(id, true);
+        }
     }
     pub fn sort(&self) -> SortOrder {
         self.sort

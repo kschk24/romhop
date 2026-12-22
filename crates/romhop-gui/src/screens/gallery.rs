@@ -87,6 +87,8 @@ pub struct GalleryView {
     /// A scan runs elsewhere (Settings button, wizard): `Busy { Scanning }`.
     scanning: bool,
     error: Option<String>,
+    /// The cached list is shown and the server's is still on its way.
+    refreshing: bool,
     /// Load failed because RomM URL/token are missing: show the setup empty state.
     not_configured: bool,
     shift_down: bool,
@@ -174,6 +176,7 @@ impl GalleryView {
             loading: true,
             scanning: false,
             error: None,
+            refreshing: false,
             not_configured: false,
             shift_down: false,
             grid_focus: cx.focus_handle().tab_stop(true),
@@ -185,8 +188,29 @@ impl GalleryView {
             _subs: subs,
         };
         this.poll_covers(cx);
-        this.reload(cx);
+        this.load_cached_then_reload(cx);
         this
+    }
+
+    /// First load only: show the last known list at once, then ask the server.
+    fn load_cached_then_reload(&self, cx: &mut Context<Self>) {
+        let library = self.ui.services.library.clone();
+        crate::run_bg(
+            cx,
+            move || {
+                library.cached_roms().map(|roms| {
+                    let downloaded: Vec<i64> = library.downloaded_ids(&roms).into_iter().collect();
+                    (roms, downloaded)
+                })
+            },
+            |this, cached, cx| {
+                if let Some((roms, downloaded)) = cached {
+                    this.refreshing = true;
+                    this.ui.events.emit(AppEvent::LibraryLoaded { roms, downloaded });
+                }
+                this.reload(cx);
+            },
+        );
     }
 
     /// Fetch the library off-thread, then broadcast `LibraryLoaded` (this view and the download bar).
@@ -208,26 +232,30 @@ impl GalleryView {
                     })
                     .map_err(|e| classify_load_failure(&settings.load(), settings.has_token(), &e.0))
             },
-            |this, res, _cx| match res {
-                Ok((roms, downloaded)) => this.ui.events.emit(AppEvent::LibraryLoaded { roms, downloaded }),
-                Err(failure) => {
-                    this.loading = false;
-                    this.ui.events.emit(AppEvent::Busy {
-                        kind: BusyKind::LoadingLibrary,
-                        active: false,
-                    });
-                    match failure {
-                        LoadFailure::NotConfigured => {
-                            this.not_configured = true;
-                            this.error = None;
-                        }
-                        LoadFailure::Error(msg) => {
-                            this.not_configured = false;
-                            this.error = Some(msg.clone());
-                            this.ui.events.emit(AppEvent::LibraryFailed(msg.clone()));
-                            this.ui
-                                .events
-                                .activity(ActivityKind::Error, format!("Library load failed: {msg}"));
+            |this, res, _cx| {
+                // A cached grid on screen stays there if the server fails.
+                let cached = std::mem::take(&mut this.refreshing);
+                match res {
+                    Ok((roms, downloaded)) => this.ui.events.emit(AppEvent::LibraryLoaded { roms, downloaded }),
+                    Err(failure) => {
+                        this.loading = false;
+                        this.ui.events.emit(AppEvent::Busy {
+                            kind: BusyKind::LoadingLibrary,
+                            active: false,
+                        });
+                        match failure {
+                            LoadFailure::NotConfigured => {
+                                this.not_configured = true;
+                                this.error = None;
+                            }
+                            LoadFailure::Error(msg) => {
+                                this.not_configured = false;
+                                this.error = (!cached).then(|| msg.clone());
+                                this.ui.events.emit(AppEvent::LibraryFailed(msg.clone()));
+                                this.ui
+                                    .events
+                                    .activity(ActivityKind::Error, format!("Library load failed: {msg}"));
+                            }
                         }
                     }
                 }
@@ -383,12 +411,13 @@ impl GalleryView {
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
         match event {
             AppEvent::LibraryLoaded { roms, downloaded } => {
-                self.loading = false;
+                // Still busy after the cached list: the server has not answered yet.
+                self.loading = self.refreshing;
                 self.error = None;
                 self.not_configured = false;
                 self.ui.events.emit(AppEvent::Busy {
                     kind: BusyKind::LoadingLibrary,
-                    active: false,
+                    active: self.refreshing,
                 });
                 self.vm.set_roms(roms.clone(), downloaded.iter().copied());
                 // Drop a platform filter whose platform vanished from the new library.

@@ -67,3 +67,18 @@ fn keys_move_select_and_scroll(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(cx.read(|cx| gallery.read(cx).scrolled()), 0.);
 }
+
+#[gpui::test]
+fn the_cached_library_stays_when_the_server_cannot_be_reached(cx: &mut TestAppContext) {
+    let mut fakes = Fakes::new();
+    let library = FakeLibrary::default();
+    *library.cached.lock().unwrap() = Some(roms(3));
+    *library.fail.lock().unwrap() = Some("offline".into());
+    fakes.library = Arc::new(library);
+    let (shell, cx) = open(cx, &fakes);
+    let gallery = cx.read(|cx| shell.read(cx).gallery.clone());
+    cx.update(|window, cx| gallery.update(cx, |g, cx| g.focus_grid(window, cx)));
+
+    cx.simulate_keystrokes("space");
+    cx.read(|cx| assert_eq!(gallery.read(cx).selected_ids(), [1]));
+}

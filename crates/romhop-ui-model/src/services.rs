@@ -63,6 +63,10 @@ pub trait LibraryService: Send + Sync {
     fn remove_local(&self, roms: &[Rom], delete_saves: bool) -> ServiceResult<RemoveSummary>;
     /// All roms of the server (paginated by the impl).
     fn list_roms(&self) -> ServiceResult<Vec<Rom>>;
+    /// The list of the last successful `list_roms` of this server, without asking it.
+    fn cached_roms(&self) -> Option<Vec<Rom>> {
+        None
+    }
     /// Ids of `roms` already present under `roms_root`.
     fn downloaded_ids(&self, roms: &[Rom]) -> BTreeSet<i64>;
     /// Display name of a RomM platform slug (shared `PlatformNames` cache).

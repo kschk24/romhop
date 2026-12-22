@@ -185,7 +185,8 @@ fn list_roms_pages_until_total_reached() {
     let seen = f.seen.lock().unwrap();
     let offsets: Vec<u64> = seen.iter().map(offset_of).collect();
     assert_eq!(offsets, vec![0, 100, 200]);
-    assert!(seen.iter().all(|s| s.param("limit").as_deref() == Some("100")));
+    // The server here caps pages at 100: paging advances by what came back, not by what was asked.
+    assert!(seen.iter().all(|s| s.param("limit").as_deref() == Some("1000")));
 }
 
 #[test]

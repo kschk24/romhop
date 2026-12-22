@@ -6,7 +6,7 @@ use std::io::Read;
 pub type Overrides = BTreeMap<String, String>;
 
 /// One RomM rom as returned by `/api/roms` (list endpoint). Mirrors Python `romm_client.Rom`.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Rom {
     pub id: i64,
     pub name: String,

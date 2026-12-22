@@ -115,7 +115,18 @@ fn selection_survives_filter_and_spans_platforms() {
 }
 
 #[test]
-fn set_roms_clears_selection_and_stale_downloaded() {
+fn a_refreshed_library_keeps_the_selection_of_games_still_there() {
+    let mut vm = GalleryVm::new();
+    vm.set_roms(vec![rom(1, "Sonic", "genesis"), rom(2, "Mario", "nes")], []);
+    vm.toggle(1);
+    vm.toggle(2);
+    vm.set_roms(vec![rom(2, "Mario", "nes"), rom(3, "Zelda", "nes")], []);
+    assert_eq!(vm.selected_roms().iter().map(|r| r.id).collect::<Vec<_>>(), [2]);
+    assert_eq!(vm.selection_count(), 1);
+}
+
+#[test]
+fn set_roms_drops_vanished_selection_and_stale_downloaded() {
     let mut vm = GalleryVm::new();
     vm.set_roms(vec![rom(1, "Sonic", "genesis")], [1]);
     vm.toggle(1);

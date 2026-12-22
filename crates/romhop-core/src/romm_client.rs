@@ -6,9 +6,10 @@ use crate::error::{Error, Result};
 use crate::model::Rom;
 
 /// Rows per `/api/roms` page. The server caps `limit`; paging continues until `total`.
-const PAGE_SIZE: u64 = 100;
+/// One large page: a request costs the server about a second however small it is.
+const PAGE_SIZE: u64 = 1000;
 /// Body cap for JSON responses. ureq's default (10 MiB) is too small for a full rom list.
-const JSON_BODY_LIMIT: u64 = 64 << 20;
+const JSON_BODY_LIMIT: u64 = 256 << 20;
 
 /// Detail-panel metadata of one rom (`get_rom_detail`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -61,13 +62,14 @@ impl RommClient {
         Ok(())
     }
 
-    /// Paginated GET /api/roms (<=100 per page, raise ureq body cap above 10 MiB for JSON), optional `search_term`.
+    /// Paginated GET /api/roms (the server may cap a page below `PAGE_SIZE`; a full page is tens of MiB), optional `search_term`.
     pub fn list_roms(&self, search_term: Option<&str>) -> Result<Vec<Rom>> {
         let mut roms = Vec::new();
         let mut offset: u64 = 0;
+        let limit_s = PAGE_SIZE.to_string();
         loop {
             let offset_s = offset.to_string();
-            let mut query = vec![("limit", "100"), ("offset", offset_s.as_str())];
+            let mut query = vec![("limit", limit_s.as_str()), ("offset", offset_s.as_str())];
             if let Some(term) = search_term.filter(|t| !t.is_empty()) {
                 query.push(("search_term", term));
             }
@@ -82,7 +84,7 @@ impl RommClient {
             let items: Vec<RawRom> = serde_json::from_value(items)?;
             let count = items.len();
             roms.extend(items.into_iter().map(Rom::from));
-            offset += PAGE_SIZE;
+            offset += count as u64;
             let more = count > 0 && matches!(total, Some(t) if offset < t);
             if !more {
                 break;

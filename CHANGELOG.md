@@ -82,6 +82,11 @@ All notable changes to romhop are documented here. Format loosely follows
 - **Crash-safe upload sessions: orphan cleanup + interrupted-upload heads-up (TASK-048).** A hard kill mid-upload previously left orphan `upload_id`s staged on the RomM server and no record of the in-progress batch. New `upload_session.py` persists `{in_progress, active_uploads:[{upload_id, platform_id}]}` to `user_data_dir()/upload_session.json`. `RommClient.upload_rom` gains `on_session_start(upload_id)` / `on_session_end(upload_id)` callbacks (pure transport — no import of `upload_session`). `upload.py` exposes a new `run_upload_batch` that owns the session lifecycle: `set_in_progress` at batch start, bracket each file via the callbacks (add/remove the upload_id), `clear` on clean finish. `upload_session.recover(client)` reaps orphans via POST `.../cancel` (idempotent, 404-tolerant), reports whether the dirty flag was set, and clears the file. GUI calls `recover` at startup and emits an activity event if dirty; CLI calls it at the start of `scan`. `ScanResultDialog` no longer labels a cancelled batch "Upload complete" — a graceful cancel now shows "Cancelled" and logs "batch cancelled, N not uploaded". Known limitation: concurrent CLI `--upload-unmatched` + GUI = two writers; last-writer-wins; documented in the ticket.
 
 ### Fixed
+- Rust GUI: the tray menu has all entries right after launch, not only Library and Quit until sync changed state (TASK-080).
+- Rust GUI: the "Downloaded" badge uses the olive of the stripes.
+- Rust GUI: the scrollbar of a long filter menu no longer covers the counts.
+- Rust GUI: the maximize button shows a diamond (restore) while the window is maximized.
+- Rust GUI: the library appears at once from the last launch and refreshes in the background; a refresh keeps the selection, and a failed one keeps the list. Fetching the library takes about half as long (TASK-081).
 - Rust GUI tray: "Stop sync" / "Start sync" did nothing (nobody handled `SyncToggleRequested`); the sync indicator now toggles sync from the tray menu.
 - Rust GUI tray (Linux): the AppIndicator backend has no tooltips, so download progress and sync state now show as a disabled first line in the tray menu; the tray icon colour, menu and that line follow the sync indicator (Stop/Off now turns the icon grey).
 
