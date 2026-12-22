@@ -35,7 +35,7 @@ const LABEL_W: f32 = 84.;
 /// Lines of the title before it is cut.
 const TITLE_LINES: usize = 3;
 
-/// Fixed-width side panel. Handles `RomFocused` (fetches `rom_detail` via `run_bg`), `LibraryLoaded`, `Download(ItemFinished)`. Actions: Download -> `DownloadRequested`, Pull -> `PullRequested`, Open in RomM / Open folder -> `ui.platform`.
+/// Fixed-width side panel. Handles `RomFocused` (fetches `rom_detail` via `run_bg`), `LibraryLoaded`, `GameLocal`. Actions: Download -> `DownloadRequested`, Pull -> `PullRequested`, Open in RomM / Open folder -> `ui.platform`.
 pub struct DetailPanel {
     pub ui: Ui,
     vm: DetailVm,

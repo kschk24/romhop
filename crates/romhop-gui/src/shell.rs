@@ -359,8 +359,6 @@ impl Shell {
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
         if route == Route::Downloads && self.route != Route::Downloads {
             self.before_downloads = self.route;
-        }
-        if route == Route::Downloads && self.route != Route::Downloads {
             self.downloads.update(cx, |d, cx| d.open(cx));
         }
         if self.route == Route::Downloads && route != Route::Downloads {
