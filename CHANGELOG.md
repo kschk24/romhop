@@ -213,7 +213,7 @@ All notable changes to romhop are documented here. Format loosely follows
   - Dialogs keep the keyboard focus inside and give it back on close. Esc runs the dialog's cancel action (a save conflict keeps the local file; nothing happens while saving or removing), clicks on the backdrop do nothing, and long content scrolls while title and buttons stay visible.
   - The window draws its own controls: close, maximize and minimize sit on the stripe ends, the header moves the window and the edges resize it. With server-side decorations only the stripes show.
   - Gallery: platforms are a dropdown with counts instead of chips, the filters fold into a Filters menu in narrow windows, and every empty, loading and error state says what to do next. An empty library no longer says "No games match the filter.". Tiles grow to fill the row, and the grid works by keyboard.
-  - Detail panel: close button, fields in columns, a scrolling body with the actions always visible, and Try again when loading fails.
+  - Detail panel: close button (and Esc), fields in columns, a scrolling body with the actions always visible, and Try again when loading fails.
   - Footer and header: every download state has a fixed place, a failed game is no longer hidden by the next one, and each failed game is listed in Activity. The update banner sits in the header without moving anything, and a failed update can be retried. Toasts no longer cover controls, and an info toast never drops an unread error.
   - Settings: clearer groups, labels and help, the color theme picker (also `romhop config set theme`), actions in a "Tools" panel, a save bar that says what is wrong and marks the field, and an empty state for a search without a hit.
   - The Activity log scrolls and has an empty state.

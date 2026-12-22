@@ -19,6 +19,8 @@ pub enum ButtonKind {
     Danger,
     /// Low emphasis ("Later", "Select all").
     Ghost,
+    /// A quiet way into something destructive: a ghost with `error` text.
+    GhostDanger,
 }
 
 pub(crate) type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -121,6 +123,7 @@ impl RenderOnce for Button {
             ButtonKind::Secondary => (t.control, t.control_hover, t.text),
             ButtonKind::Danger => (t.error, t.error_hover, t.on_error),
             ButtonKind::Ghost => (surface, t.control, t.text),
+            ButtonKind::GhostDanger => (surface, t.control, t.error),
         };
         let bold = matches!(self.kind, ButtonKind::Primary | ButtonKind::Danger);
         let fg = if self.disabled { t.text_dim } else { fg };

@@ -284,6 +284,10 @@ impl GalleryView {
         cx.notify();
     }
 
+    pub fn grid_focus(&self) -> FocusHandle {
+        self.grid_focus.clone()
+    }
+
     /// Puts the keyboard on the grid (tests).
     pub fn focus_grid(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.grid_focus, cx);

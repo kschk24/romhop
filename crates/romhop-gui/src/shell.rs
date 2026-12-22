@@ -138,6 +138,8 @@ impl Shell {
         };
         let detail = shell.detail.clone();
         shell.gallery.update(cx, |g, cx| g.watch_detail(&detail, cx));
+        let grid = shell.gallery.read(cx).grid_focus();
+        shell.detail.update(cx, |d, _| d.return_focus = Some(grid));
         // Panel shows/hides: the main row re-lays out.
         cx.observe(&detail, |_, _, cx| cx.notify()).detach();
         cx.bind_keys([KeyBinding::new("escape", DialogCancel, Some("Dialog"))]);

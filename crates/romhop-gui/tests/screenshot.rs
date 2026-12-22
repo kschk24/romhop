@@ -88,6 +88,13 @@ fn notice_events() -> Vec<AppEvent> {
 /// "library-many" has more games than fit, so tiles wrap and the scrollbar shows.
 fn fakes(shot: &str) -> Fakes {
     let mut fakes = Fakes::new();
+    if shot.starts_with("detail") {
+        let text = "A tree frog crosses a flooded valley to bring the lanterns back before the first frost. ";
+        *fakes.library.summary.lock().unwrap() = Some(text.repeat(6));
+        if shot == "detail-min" || shot == "detail-light" {
+            fakes.library.downloaded.lock().unwrap().insert(sample_roms()[0].id);
+        }
+    }
     if shot == "library-many" {
         let roms = sample_roms().into_iter().cycle().take(40).zip(1..).map(|(mut r, id)| {
             r.id = id;
@@ -129,6 +136,11 @@ fn screenshots() {
         shot("footer-failed", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("footer-failed-min", 820., 600., Theme::moss_dark(), Route::Library),
         shot("library-many", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("detail", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("detail-min", 820., 600., Theme::moss_dark(), Route::Library),
+        shot("detail-light", 1280., 800., Theme::moss_light(), Route::Library),
+        shot("detail-failed", 1280., 800., Theme::moss_dark(), Route::Library),
+        shot("detail-expanded", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("notices", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("notices-min", 820., 600., Theme::moss_dark(), Route::Library),
         Shot {
@@ -163,8 +175,9 @@ fn screenshots() {
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
         let (events, rx) = romhop_ui_model::channel();
+        let fake = fakes(s.name);
         let ui = Ui {
-            services: fakes(s.name).services(),
+            services: fake.services(),
             events,
             platform: Arc::new(NullPlatform),
         };
@@ -193,6 +206,31 @@ fn screenshots() {
         }
         // Toasts expire by the wall clock.
         std::thread::sleep(Duration::from_millis(4100));
+        if s.name.starts_with("detail") {
+            if s.name == "detail-failed" {
+                *fake.library.fail.lock().unwrap() = Some("offline".into());
+            }
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                let rom = sample_roms().remove(0);
+                shell.update(cx, |shell, cx| {
+                    shell.handle(AppEvent::RomFocused(rom), Some(window), cx)
+                });
+            })
+            .unwrap();
+            for _ in 0..3 {
+                cx.advance_clock(Duration::from_millis(100));
+                cx.run_until_parked();
+            }
+            if s.name == "detail-expanded" {
+                cx.update_window(window.into(), |root, _, cx| {
+                    let shell = root.downcast::<Shell>().unwrap();
+                    let detail = shell.read(cx).detail.clone();
+                    detail.update(cx, |d, cx| d.toggle_summary(cx));
+                })
+                .unwrap();
+            }
+        }
         if s.name == "settings-invalid" {
             cx.update_window(window.into(), |root, _, cx| {
                 let shell = root.downcast::<Shell>().unwrap();

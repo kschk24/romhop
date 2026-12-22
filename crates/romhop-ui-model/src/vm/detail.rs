@@ -20,7 +20,7 @@ pub struct DetailVm {
     rom: Option<Rom>,
     detail: Option<RomDetail>,
     downloaded: bool,
-    /// The fetch for the focused game failed; `summary` shows the error text.
+    /// The fetch for the focused game failed.
     failed: bool,
     /// Display name of the platform (from `LibraryService::platform_name`), once resolved.
     platform_name: Option<String>,
@@ -35,10 +35,22 @@ const CHARS_PER_LINE: usize = 32;
 
 pub use super::layout::PANEL_W;
 
-/// Summary text while the detail fetch runs (Python "Loading details…").
+pub const CLOSE_LABEL: &str = "Close details";
 pub const LOADING_TEXT: &str = "Loading details\u{2026}";
-/// Summary text when the detail fetch failed (Python "Couldn't load details.").
-pub const FAILED_TEXT: &str = "Couldn't load details.";
+pub const FAILED_TEXT: &str = "Details not loaded.";
+pub const RETRY_LABEL: &str = "Try again";
+
+/// What stands below the fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextBlock {
+    /// `LOADING_TEXT` with a busy indicator.
+    Loading,
+    /// `FAILED_TEXT` with a `RETRY_LABEL` button.
+    Failed,
+    Summary(String),
+    /// No summary, or no game focused.
+    Empty,
+}
 
 /// Python `_strip_tags`: `re.sub(r"\s*\([^)]*\)", "")` repeated until stable, then trim.
 fn strip_tags(name: &str) -> String {
@@ -192,17 +204,28 @@ impl DetailVm {
         rows
     }
 
-    /// Detail summary; `LOADING_TEXT` while fetching, `FAILED_TEXT` after an error, `None` when
-    /// the rom has no summary (or no game is focused).
-    pub fn summary(&self) -> Option<String> {
-        self.rom.as_ref()?;
+    pub fn text_block(&self) -> TextBlock {
+        if self.rom.is_none() {
+            return TextBlock::Empty;
+        }
         if self.failed {
-            return Some(FAILED_TEXT.to_string());
+            return TextBlock::Failed;
         }
         match self.detail.as_ref() {
-            None => Some(LOADING_TEXT.to_string()),
-            Some(d) => d.summary.clone().filter(|s| !s.is_empty()),
+            None => TextBlock::Loading,
+            Some(d) => match d.summary.as_deref() {
+                Some(text) if !text.is_empty() => TextBlock::Summary(text.to_string()),
+                _ => TextBlock::Empty,
+            },
         }
+    }
+
+    /// "Try again": back to loading, returns the game to fetch. `None` unless the fetch failed.
+    pub fn retry(&mut self) -> Option<Rom> {
+        if !std::mem::take(&mut self.failed) {
+            return None;
+        }
+        self.rom.clone()
     }
 
     /// Enabled actions: Download when not downloaded, OpenFolder/Pull/Remove when downloaded, OpenInRomm when detail loaded.

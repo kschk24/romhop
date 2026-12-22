@@ -1,7 +1,7 @@
 //! Detail panel view-model rules (TASK-072.04). Checklist: Python tests/test_gui_detail_panel.py.
 use romhop_core::Rom;
 use romhop_ui_model::services::RomDetail;
-use romhop_ui_model::vm::detail::{DetailAction, DetailVm, FAILED_TEXT, LOADING_TEXT};
+use romhop_ui_model::vm::detail::{DetailAction, DetailVm, TextBlock};
 
 fn rom(id: i64, name: &str) -> Rom {
     Rom {
@@ -76,9 +76,9 @@ fn late_detail_for_another_game_is_ignored() {
     vm.show(rom(1, "Sonic"), false);
     vm.show(rom(2, "Mario"), false);
     vm.set_detail(1, detail(Some("old game")));
-    assert_eq!(vm.summary(), Some(LOADING_TEXT.to_string()));
+    assert_eq!(vm.text_block(), TextBlock::Loading);
     vm.set_detail(2, detail(Some("Mario summary")));
-    assert_eq!(vm.summary(), Some("Mario summary".to_string()));
+    assert_eq!(vm.text_block(), TextBlock::Summary("Mario summary".to_string()));
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn showing_a_new_game_drops_the_previous_detail() {
     vm.show(rom(1, "Sonic"), false);
     vm.set_detail(1, detail(Some("Fast.")));
     vm.show(rom(2, "Mario"), false);
-    assert_eq!(vm.summary(), Some(LOADING_TEXT.to_string()));
+    assert_eq!(vm.text_block(), TextBlock::Loading);
     assert!(!vm.actions().contains(&DetailAction::OpenInRomm));
 }
 
@@ -96,18 +96,18 @@ fn failed_fetch_shows_error_text_for_focused_game_only() {
     let mut vm = DetailVm::new();
     vm.show(rom(1, "Sonic"), false);
     vm.set_failed(9);
-    assert_eq!(vm.summary(), Some(LOADING_TEXT.to_string()));
+    assert_eq!(vm.text_block(), TextBlock::Loading);
     vm.set_failed(1);
-    assert_eq!(vm.summary(), Some(FAILED_TEXT.to_string()));
+    assert_eq!(vm.text_block(), TextBlock::Failed);
 }
 
 #[test]
-fn summary_is_none_without_text_or_focus() {
+fn text_block_is_empty_without_text_or_focus() {
     let mut vm = DetailVm::new();
-    assert_eq!(vm.summary(), None);
+    assert_eq!(vm.text_block(), TextBlock::Empty);
     vm.show(rom(1, "Sonic"), false);
     vm.set_detail(1, detail(Some("")));
-    assert_eq!(vm.summary(), None);
+    assert_eq!(vm.text_block(), TextBlock::Empty);
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn clear_resets_everything() {
     vm.set_detail(1, detail(Some("Fast.")));
     vm.clear();
     assert!(vm.rom().is_none());
-    assert_eq!(vm.summary(), None);
+    assert_eq!(vm.text_block(), TextBlock::Empty);
     assert!(vm.actions().is_empty());
     assert!(vm.fields().is_empty());
 }
@@ -206,4 +206,25 @@ fn mark_removed_clears_downloaded_of_focused_game_only() {
     vm.mark_removed(&[3, 1]);
     assert!(!vm.actions().contains(&DetailAction::Remove));
     assert!(vm.actions().contains(&DetailAction::Download));
+}
+
+#[test]
+fn retry_goes_back_to_loading_only_after_a_failure() {
+    let mut vm = DetailVm::new();
+    assert!(vm.retry().is_none());
+    vm.show(rom(1, "Sonic"), false);
+    assert!(vm.retry().is_none(), "still loading");
+    vm.set_failed(1);
+    assert_eq!(vm.retry().map(|r| r.id), Some(1));
+    assert_eq!(vm.text_block(), TextBlock::Loading);
+}
+
+#[test]
+fn toggle_appears_only_above_ten_lines_of_32_characters() {
+    let mut vm = DetailVm::new();
+    vm.show(rom(1, "Sonic"), false);
+    vm.set_detail(1, detail(Some(&"a".repeat(320))));
+    assert!(!vm.summary_collapsible());
+    vm.set_detail(1, detail(Some(&"a".repeat(321))));
+    assert!(vm.summary_collapsible());
 }

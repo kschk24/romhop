@@ -64,6 +64,8 @@ pub struct FakeLibrary {
     pub downloaded: Mutex<BTreeSet<i64>>,
     /// rom id -> cover bytes; absent = no cover.
     pub covers: Mutex<HashMap<i64, Vec<u8>>>,
+    /// Summary of every game; absent = "About <name>".
+    pub summary: Mutex<Option<String>>,
     /// When set, `list_roms`/`rom_detail` fail with it.
     pub fail: Mutex<Option<String>>,
     /// `(rom id, delete_saves)` of every `remove_local` call.
@@ -123,7 +125,11 @@ impl LibraryService for FakeLibrary {
         self.check_fail()?;
         let downloaded = lock(&self.downloaded).contains(&rom.id);
         Ok(RomDetail {
-            summary: Some(format!("About {}", rom.name)),
+            summary: Some(
+                lock(&self.summary)
+                    .clone()
+                    .unwrap_or_else(|| format!("About {}", rom.name)),
+            ),
             release_year: Some(1994),
             genres: vec!["Action".into()],
             size_bytes: Some(4 * 1024 * 1024),
