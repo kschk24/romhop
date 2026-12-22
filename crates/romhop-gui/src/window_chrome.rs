@@ -129,10 +129,12 @@ impl Control {
         }
     }
 
-    /// The glyph as lines around its center.
-    fn glyph(self) -> &'static [&'static [(f32, f32)]] {
+    /// The glyph as lines around its center; a line ending where it starts is a closed outline.
+    fn glyph(self, maximized: bool) -> &'static [&'static [(f32, f32)]] {
         match self {
             Self::Close => &[&[(-3., -3.), (3., 3.)], &[(3., -3.), (-3., 3.)]],
+            // Restore: the maximize and minimize chevrons joined into a diamond.
+            Self::Maximize if maximized => &[&[(-3.125, 0.), (0., -3.125), (3.125, 0.), (0., 3.125), (-3.125, 0.)]],
             Self::Maximize => &[&[(-3.125, 1.56), (0., -1.56), (3.125, 1.56)]],
             Self::Minimize => &[&[(-3.125, -1.56), (0., 1.56), (3.125, -1.56)]],
         }
@@ -166,7 +168,7 @@ fn control(control: Control, window: &mut Window, cx: &mut App) -> impl IntoElem
     let focused = focus.is_focused(window) && window.last_input_was_keyboard();
     let active = focused || *hovered.read(cx);
     let color = if active { t.text } else { stripe_text };
-    let lines = control.glyph();
+    let lines = control.glyph(window.is_maximized());
     let glyph = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -174,8 +176,13 @@ fn control(control: Control, window: &mut Window, cx: &mut App) -> impl IntoElem
             for line in lines {
                 let mut path = PathBuilder::stroke(px(1.75));
                 path.move_to(at(line[0]));
-                for p in &line[1..] {
+                let closed = line.first() == line.last();
+                for p in &line[1..line.len() - usize::from(closed)] {
                     path.line_to(at(*p));
+                }
+                if closed {
+                    // A real close joins the corner; two overlapping ends would leave a notch.
+                    path.close();
                 }
                 if let Ok(path) = path.build() {
                     window.paint_path(path, color);
@@ -303,6 +310,15 @@ mod tests {
     use gpui::Tiling;
 
     use super::*;
+
+    #[test]
+    fn a_maximized_window_shows_the_closed_diamond() {
+        let normal = Control::Maximize.glyph(false);
+        let restore = Control::Maximize.glyph(true);
+        assert_ne!(normal, restore);
+        assert_eq!(restore[0].first(), restore[0].last(), "closed outline");
+        assert_eq!(Control::Close.glyph(true), Control::Close.glyph(false));
+    }
 
     #[test]
     fn server_decorations_leave_only_the_stripes_except_on_windows() {
