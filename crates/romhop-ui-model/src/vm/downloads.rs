@@ -67,6 +67,8 @@ pub enum Art {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
     pub art: Art,
+    /// Rom id of the game on the card.
+    pub game: Option<i64>,
     /// Bold first line.
     pub title: Option<String>,
     pub platform: String,
@@ -121,6 +123,8 @@ pub struct FinishedRow {
     pub info: String,
     /// A failed row has "Try again" instead of the time.
     pub time: Option<String>,
+    /// When the game was done with; with the rom id it tells the rows apart.
+    pub settled: SystemTime,
     at: usize,
 }
 
@@ -331,6 +335,7 @@ impl DownloadsVm {
                     name: rom.name.clone(),
                     info,
                     time,
+                    settled: done.at,
                     at,
                 }
             })
@@ -427,6 +432,7 @@ impl DownloadsVm {
 
     fn game_card(&self, game: &QueuedGame) -> Card {
         Card {
+            game: Some(game.rom.id),
             title: Some(game.rom.name.clone()),
             platform: self.platform(&game.rom),
             ..blank(Art::Cover((!game.needs_lookup).then(|| Box::new(game.rom.clone()))))
@@ -448,6 +454,7 @@ pub fn about(time: Duration) -> String {
 fn blank(art: Art) -> Card {
     Card {
         art,
+        game: None,
         title: None,
         platform: String::new(),
         bar: None,

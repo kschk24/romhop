@@ -1,7 +1,7 @@
 //! Screen `download`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::download`.
 use std::time::Duration;
 
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px};
+use gpui::{Context, ElementId, IntoElement, Render, SharedString, Window, div, prelude::*, px};
 use romhop_ui_model::vm::download::{DownloadVm, Footer, FooterAction, FooterButton, Progress, Status};
 use romhop_ui_model::vm::layout;
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Rom};
@@ -128,24 +128,27 @@ impl DownloadBar {
         self.refresh(cx);
     }
 
+    fn cancel(&mut self, rom_id: i64, cx: &mut Context<Self>) {
+        self.ui.services.downloads.cancel_current(rom_id);
+        self.refresh(cx);
+    }
+
     /// One click on a footer button (public for tests).
     pub fn act(&mut self, action: FooterAction, cx: &mut Context<Self>) {
         let downloads = self.ui.services.downloads.clone();
         let picked =
             |ids: Vec<i64>| -> Vec<Rom> { self.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect() };
-        let shown = self.vm.card_game();
-        let cancel = || {
-            if let Some(id) = shown {
-                downloads.cancel_current(id);
-            }
-        };
         match action {
             FooterAction::Download => return self.add(picked(self.vm.download_ids()), cx),
             FooterAction::Remove => {
                 let roms = picked(self.vm.removable_ids());
                 self.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
             }
-            FooterAction::Cancel => cancel(),
+            FooterAction::Cancel => {
+                if let Some(id) = self.vm.card_game() {
+                    return self.cancel(id, cx);
+                }
+            }
             FooterAction::Resume => downloads.resume(),
             FooterAction::TryAgain => downloads.retry_problem(),
             FooterAction::Downloads => return self.ui.events.emit(AppEvent::ToggleDownloads),
@@ -155,6 +158,8 @@ impl DownloadBar {
 
     fn button(&self, button: FooterButton, cx: &mut Context<Self>) -> Button {
         let FooterButton { action, label, enabled } = button;
+        // "Cancel" is for the game it was shown for: its own element, and its own id on the click.
+        let shown = self.vm.card_game().filter(|_| action == FooterAction::Cancel);
         let id = match action {
             FooterAction::Download => "download-start",
             FooterAction::Remove => "download-remove",
@@ -163,9 +168,16 @@ impl DownloadBar {
             FooterAction::TryAgain => "download-try-again",
             FooterAction::Downloads => "download-screen",
         };
+        let id = match shown {
+            Some(game) => ElementId::from(SharedString::from(format!("{id}-{game}"))),
+            None => id.into(),
+        };
         let view = Button::new(id, label)
             .disabled(!enabled)
-            .on_click(cx.listener(move |this, _, _, cx| this.act(action, cx)));
+            .on_click(cx.listener(move |this, _, _, cx| match shown {
+                Some(game) => this.cancel(game, cx),
+                None => this.act(action, cx),
+            }));
         match action {
             FooterAction::Download => view.primary(),
             _ => view,
@@ -258,7 +270,16 @@ impl Render for DownloadBar {
             row = row.child(div().flex_1());
         }
         for button in after {
-            row = row.child(self.button(button, cx));
+            let cancel = button.action == FooterAction::Cancel;
+            let button = self.button(button, cx);
+            row = row.child(if cancel {
+                div()
+                    .debug_selector(|| "footer-cancel".into())
+                    .child(button)
+                    .into_any_element()
+            } else {
+                button.into_any_element()
+            });
         }
         row.child(self.downloads_button(width, cx))
     }

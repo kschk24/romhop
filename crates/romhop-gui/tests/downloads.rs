@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{AppContext as _, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, px, size};
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
 use romhop_gui::screens::downloads::{Action, DownloadsView};
@@ -11,7 +11,9 @@ use romhop_gui::shell::Shell;
 use romhop_gui::theme::Theme;
 use romhop_ui_model::fakes::{Fakes, downloads_state, queued_game, sample_roms};
 use romhop_ui_model::vm::download::FooterAction;
-use romhop_ui_model::{AppEvent, DownloadsState, EntryId, Error, Finished, Halt, Outcome, QueueEntry, Route};
+use romhop_ui_model::{
+    AppEvent, Current, DownloadsState, EntryId, Error, Finished, Halt, Outcome, Phase, QueueEntry, Route,
+};
 
 fn shell<'a>(cx: &'a mut TestAppContext, fakes: &Fakes) -> (Entity<Shell>, Ui, &'a mut VisualTestContext) {
     let (events, rx) = romhop_ui_model::channel();
@@ -176,4 +178,56 @@ fn the_button_becomes_an_icon_without_room(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(820.), px(600.)));
     settle(cx);
     assert!(cx.debug_bounds("downloads-icon").is_some());
+}
+
+/// Press on the element with this selector, let the queue change, then release at the same place.
+fn click_across_a_change(cx: &mut VisualTestContext, fakes: &Fakes, selector: &'static str, next: DownloadsState) {
+    let at = cx.debug_bounds(selector).expect(selector).center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    fakes.downloads.set_state(next);
+    settle(cx);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    settle(cx);
+}
+
+/// Games from `first` on, the first of them downloading.
+fn downloading(first: i64) -> DownloadsState {
+    let mut state = paused(4);
+    state.halt = Halt::None;
+    let mut waiting = state.waiting.to_vec();
+    waiting.drain(..first as usize - 1);
+    let QueueEntry::Game(game) = waiting.remove(0) else {
+        unreachable!()
+    };
+    state.current = Some(Current {
+        game: Arc::new(game),
+        done: 1,
+        total: Some(2),
+        phase: Phase::Downloading,
+    });
+    state.waiting = waiting.into();
+    state
+}
+
+#[gpui::test]
+fn a_click_across_a_change_does_not_hit_another_game(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    fakes.downloads.set_state(downloading(1));
+    let (shell, _view, cx) = open(cx, &fakes);
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    settle(cx);
+    fakes.downloads.calls.lock().unwrap().clear();
+    let calls = || fakes.downloads.calls.lock().unwrap().clone();
+
+    // Game 1 settles while "Remove" of game 2, the first row, is pressed: game 3 takes its place.
+    click_across_a_change(cx, &fakes, "remove-Game(2)", downloading(2));
+    assert_eq!(calls(), [""; 0]);
+    // The same for the card's Cancel: game 2 is on it, then game 3.
+    click_across_a_change(cx, &fakes, "card-Cancel", downloading(3));
+    assert_eq!(calls(), [""; 0]);
+    // And for the footer's.
+    click_across_a_change(cx, &fakes, "footer-cancel", downloading(4));
+    assert_eq!(calls(), [""; 0]);
+    assert_eq!(route(&shell, cx), Route::Downloads);
 }

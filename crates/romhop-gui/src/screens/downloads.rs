@@ -2,10 +2,11 @@
 //! Look: docs/design/screens/downloads.svg. The title and the top card stay; "Up next" and "Finished" are
 //! one virtualized list of equally high rows below them.
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, IntoElement, ObjectFit, Render, UniformListScrollHandle, Window, div, img,
-    prelude::*, px, relative, uniform_list,
+    AnyElement, Context, Entity, FontWeight, IntoElement, ObjectFit, Render, SharedString, UniformListScrollHandle,
+    Window, div, img, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
     Art, CLEAR, COVER_LOADING, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
@@ -42,6 +43,11 @@ pub enum Action {
     Retry(i64),
     Clear,
     GoToLibrary,
+}
+
+/// Element id of a card button: another action or another game is another button.
+fn card_key(action: CardAction, game: Option<i64>) -> SharedString {
+    format!("card-{action:?}-{game:?}").into()
 }
 
 /// The Downloads screen (Route::Downloads). Handles `Downloads`; every click is one command of
@@ -278,10 +284,9 @@ impl DownloadsView {
         let buttons: Vec<Button> = card
             .buttons
             .iter()
-            .enumerate()
-            .map(|(ix, b)| {
+            .map(|b| {
                 let button = self
-                    .button(("card", ix), b.label, Action::Card(b.action), cx)
+                    .button(card_key(b.action, card.game), b.label, Action::Card(b.action), cx)
                     .on_surface(t.raised)
                     .disabled(!b.enabled);
                 match b.action {
@@ -311,7 +316,12 @@ impl DownloadsView {
                     .children(status)
                     .children(problem)
                     .children(note)
-                    .child(line(if stopped { 90. } else { 84. }).flex().gap_2().children(buttons)),
+                    .child(line(if stopped { 90. } else { 84. }).flex().gap_2().children(
+                        buttons.into_iter().zip(&card.buttons).map(|(button, b)| {
+                            let label = b.label;
+                            div().debug_selector(move || format!("card-{label}")).child(button)
+                        }),
+                    )),
             )
             // The history's curve goes between the two lines.
             .child(
@@ -355,8 +365,11 @@ impl DownloadsView {
         // The header comes before the rows.
         let item = ix + 1;
         let hovered = self.hovered == Some(item);
+        let entry = row.id;
+        // Named after the entry, not the place: a press must not end on whatever moved there.
+        let key = |part: &str| SharedString::from(format!("{part}-{entry:?}"));
         let base = div()
-            .id(("queue-row", ix))
+            .id(key("queue-row"))
             .on_hover(cx.listener(move |this, over: &bool, _, cx| this.hover(item, *over, cx)))
             .relative()
             .h(px(ROW_H))
@@ -374,13 +387,12 @@ impl DownloadsView {
             .flex_none()
             .ml(px(4.5))
             .child(icon_stroked(Icon::Grip, t.text_dim, GRIP_STROKE));
-        let entry = row.id;
         let remove = self
-            .button(("queue-remove", ix), REMOVE, Action::Remove(entry), cx)
+            .button(key("queue-remove"), REMOVE, Action::Remove(entry), cx)
             .ghost()
             .icon_only(Icon::Close);
         let top = div().flex_none().w(px(28.)).children(row.to_top.then(|| {
-            self.button(("queue-top", ix), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
+            self.button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
                 .ghost()
                 .icon_only(Icon::ToTop)
         }));
@@ -405,7 +417,7 @@ impl DownloadsView {
                         .flex_1()
                         .min_w_0()
                         .ml(px(15.))
-                        .child(truncated(("queue-name", ix), row.text.clone())),
+                        .child(truncated(key("queue-name"), row.text.clone())),
                 )
                 .child(div().mr(px(2.)).child(remove))
                 .into_any_element();
@@ -425,21 +437,28 @@ impl DownloadsView {
                         .min_w_0()
                         .ml(px(10.))
                         .mr_3()
-                        .child(truncated(("queue-name", ix), row.text.clone())),
+                        .child(truncated(key("queue-name"), row.text.clone())),
                 ),
         )
         .child(dim().flex_1().min_w_0().truncate().child(row.platform.clone()))
         .child(dim().flex_none().mx(px(14.)).child(row.size.clone()))
         .child(top)
-        .child(div().mr(px(2.)).child(remove))
+        .child(
+            div()
+                .mr(px(2.))
+                .debug_selector(move || format!("remove-{entry:?}"))
+                .child(remove),
+        )
         .into_any_element()
     }
 
     /// `item` is the row's place in the whole list.
-    fn finished_row(&self, row: &FinishedRow, ix: usize, item: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn finished_row(&self, row: &FinishedRow, item: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = theme(cx);
         let failed = row.failed();
         let hovered = self.hovered == Some(item);
+        let since = row.settled.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let key = |part: &str| SharedString::from(format!("{part}-{}-{since}", row.rom_id));
         let cover = self.cover(self.vm.finished_cover(row), 24., 32., t.radius_sm, cx);
         let (glyph, color) = if failed {
             (Icon::Alert, t.error)
@@ -461,11 +480,11 @@ impl DownloadsView {
             None => div()
                 .flex_none()
                 .mr_1()
-                .child(self.button(("finished-retry", ix), TRY_AGAIN, Action::Retry(row.rom_id), cx))
+                .child(self.button(key("finished-retry"), TRY_AGAIN, Action::Retry(row.rom_id), cx))
                 .into_any_element(),
         };
         div()
-            .id(("finished-row", ix))
+            .id(key("finished-row"))
             .on_hover(cx.listener(move |this, over: &bool, _, cx| this.hover(item, *over, cx)))
             .h(px(ROW_H))
             .flex()
@@ -479,13 +498,13 @@ impl DownloadsView {
                     .min_w_0()
                     .max_w(relative(0.5))
                     .ml(px(10.))
-                    .child(truncated(("finished-name", ix), row.name.clone())),
+                    .child(truncated(key("finished-name"), row.name.clone())),
             )
             .child(
                 info.flex_1()
                     .min_w_0()
                     .mx_4()
-                    .child(truncated(("finished-info", ix), row.info.clone())),
+                    .child(truncated(key("finished-info"), row.info.clone())),
             )
             .child(end)
             .into_any_element()
@@ -510,7 +529,7 @@ impl DownloadsView {
                     let clear = self.button("clear-finished", CLEAR, Action::Clear, cx);
                     self.section(FINISHED, Some(self.vm.finished_counts()), clear, cx)
                 }
-                Some(i) => self.finished_row(&finished[i], i, ix, cx),
+                Some(i) => self.finished_row(&finished[i], ix, cx),
             }
         };
         div().h(px(ITEM_H)).w_full().px(px(SIDE)).child(item).into_any_element()
