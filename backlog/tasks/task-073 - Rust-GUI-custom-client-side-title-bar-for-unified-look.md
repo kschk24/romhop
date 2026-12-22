@@ -1,0 +1,43 @@
+---
+id: TASK-073
+title: 'Rust GUI: custom client-side title bar for unified look'
+status: To Do
+assignee: []
+created_date: '2026-12-21 12:00'
+updated_date: '2026-12-22 02:44'
+labels:
+  - rust-rewrite
+  - gui
+  - rust-gui
+  - gui-redesign
+dependencies:
+  - TASK-077.04
+documentation:
+  - docs/superpowers/specs/2026-12-22-rust-gui-redesign-design.md
+ordinal: 117000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Replace the OS window decorations with an app-drawn title bar so the window looks the same on KDE, Hyprland, Windows. Bar uses the app theme and holds the window controls; can host app content (e.g. connection lamp, sync indicator) later.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Window renders its own title bar in theme colors, no native decorations
+- [ ] #2 Minimize, maximize/restore, close buttons work
+- [ ] #3 Drag on bar moves window; double-click toggles maximize
+- [ ] #4 Window edges still resizable
+- [ ] #5 Works on Linux Wayland + X11 and Windows; tiling WM (Hyprland) not broken
+- [ ] #6 Close, maximize and minimize sit on the olive, yellow and orange stripe ends as in docs/design/screens/shell.svg, with 24x24 hit areas, hover disc and tooltips, and stay usable while a dialog is open
+- [ ] #7 With server-side decorations, or for a control the compositor does not support, the glyph is hidden and the stripes stay
+- [ ] #8 The outer 8 px (corners 16 px) resize the window; there is no grip and no rounded corner while maximized or tiled
+- [ ] #9 Close hides to the tray when one exists and quits otherwise, as before
+<!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: part of the GUI redesign plan (TASK-077, label gui-redesign). The title bar is the header of the stripe frame from TASK-077.04. Spec: docs/superpowers/specs/2026-12-22-rust-gui-redesign-design.md §5.3, lamp and sync stay in the footer.
+<!-- SECTION:NOTES:END -->
