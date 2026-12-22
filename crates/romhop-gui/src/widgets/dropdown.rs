@@ -332,6 +332,8 @@ impl Render for Dropdown {
                 .flex()
                 .flex_col()
                 .max_h(px(ROW * MAX_ROWS))
+                // The scrollbar lies over the rows: keep the counts clear of it.
+                .when(self.items.len() as f32 > MAX_ROWS, |s| s.pr(px(12.)))
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll)
                 .role(Role::ListBox)
