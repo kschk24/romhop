@@ -389,8 +389,14 @@ fn failure_text(url: &str, message: &str) -> String {
 
 /// `roms_root_problem` is worded for the CLI; this is the text the wizard shows instead.
 fn folder_problem_text(problem: &str) -> String {
-    // TODO(human): reword `problem` for the GUI (spec §11).
-    problem.to_string()
+    // Keep what is wrong, drop the advice after it. An unknown message passes through whole.
+    let what = [" \u{2014} no write permission", ". Run: "]
+        .iter()
+        .find_map(|marker| problem.split_once(marker))
+        .map_or(problem.trim_end_matches('.'), |(what, _)| what)
+        .replacen("folder '", "folder ", 1)
+        .replacen("' is ", " is ", 1);
+    format!("{what}. Go back and choose one you own.")
 }
 
 /// Finish side effects (blocking, run off the UI thread): save settings, then store the token

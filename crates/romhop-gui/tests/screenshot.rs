@@ -14,7 +14,7 @@ use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
 use romhop_ui_model::fakes::{FakeLibrary, Fakes, sample_roms};
-use romhop_ui_model::services::UpdateInfo;
+use romhop_ui_model::services::{SettingsService as _, UpdateInfo};
 use romhop_ui_model::vm::conflict::{ConflictRequest, PullConflict};
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
 
@@ -99,6 +99,10 @@ fn press(key: &'static str, window: &mut Window, cx: &mut App) {
     window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
 }
 
+fn busy(shot: &str) -> bool {
+    shot == "wizard-testing" || shot == "wizard-saving"
+}
+
 /// "library-many" has more games than fit, so tiles wrap and the scrollbar shows.
 fn fakes(shot: &str) -> Fakes {
     let mut fakes = Fakes::new();
@@ -108,6 +112,21 @@ fn fakes(shot: &str) -> Fakes {
         if shot == "detail-min" || shot == "detail-light" {
             fakes.library.downloaded.lock().unwrap().insert(sample_roms()[0].id);
         }
+    }
+    if shot == "wizard-failed" {
+        *fakes.settings.ping_ok.lock().unwrap() = false;
+    }
+    if shot == "wizard-missing" {
+        Arc::get_mut(&mut fakes.settings).unwrap().retroarch = None;
+    }
+    if shot == "wizard-missing" || shot == "wizard-problem" {
+        let mut settings = fakes.settings.load();
+        settings.roms_root = if shot == "wizard-problem" {
+            "/proc/roms".into()
+        } else {
+            PathBuf::new()
+        };
+        fakes.settings.save(&settings).unwrap();
     }
     if shot == "library-many" {
         let roms = sample_roms().into_iter().cycle().take(40).zip(1..).map(|(mut r, id)| {
@@ -170,6 +189,26 @@ fn screenshots() {
         Shot {
             dialog: Some(DialogRequest::Wizard),
             ..shot("wizard-finish", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-testing", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-failed", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-missing", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-problem", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-saving", 1280., 800., Theme::moss_dark(), Route::Library)
         },
         Shot {
             dialog: Some(DialogRequest::Upload),
@@ -350,14 +389,25 @@ fn screenshots() {
             .unwrap();
         }
         // Through the wizard by keyboard: five stops to "Next", nine more on the folders page.
-        if s.name == "wizard-folders" || s.name == "wizard-finish" {
-            let pages: &[usize] = if s.name == "wizard-finish" { &[5, 9] } else { &[5] };
-            for &tabs in pages {
+        if s.name.starts_with("wizard-") {
+            let pages: &[usize] = match s.name {
+                "wizard-folders" | "wizard-testing" | "wizard-failed" => &[5],
+                // "Detect from RetroArch", six stops after the first field.
+                "wizard-missing" => &[5, 6],
+                "wizard-finish" => &[5, 9],
+                // One more "Enter" on "Finish".
+                _ => &[5, 9, 0],
+            };
+            for (page, &tabs) in pages.iter().enumerate() {
                 for key in std::iter::repeat_n("tab", tabs).chain(["enter"]) {
                     cx.update_window(window.into(), |_, window, cx| press(key, window, cx))
                         .unwrap();
-                    cx.advance_clock(Duration::from_millis(100));
-                    cx.run_until_parked();
+                    // These two show the state before the background call returns.
+                    let pending = busy(s.name) && key == "enter" && page == pages.len() - 1;
+                    if !pending {
+                        cx.advance_clock(Duration::from_millis(100));
+                        cx.run_until_parked();
+                    }
                     cx.update_window(window.into(), |_, window, _| window.refresh())
                         .unwrap();
                 }
@@ -376,7 +426,9 @@ fn screenshots() {
             .unwrap();
         }
         for _ in 0..3 {
-            cx.run_until_parked();
+            if !busy(s.name) {
+                cx.run_until_parked();
+            }
             cx.update_window(window.into(), |_, window, _| window.refresh())
                 .unwrap();
         }

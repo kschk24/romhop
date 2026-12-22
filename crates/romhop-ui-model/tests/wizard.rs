@@ -158,7 +158,14 @@ fn finish_problem_flags_unwritable_roms_root() {
     std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o700)).unwrap();
     // root ignores permissions; only assert when the probe really failed.
     if let Some(p) = problem {
-        assert!(p.to_lowercase().contains("writable"), "{p}");
+        let dir = ro.join("games");
+        assert_eq!(
+            p,
+            format!(
+                "ROMs folder {} is not writable. Go back and choose one you own.",
+                dir.display()
+            )
+        );
     }
 }
 
