@@ -1,11 +1,11 @@
 ---
 id: TASK-084.03
 title: 'A: Diagnostic logging in the Rust app'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-22 13:10'
+updated_date: '2026-12-22 13:17'
 labels:
   - rust-cutover
 dependencies: []
@@ -28,7 +28,7 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 <!-- AC:BEGIN -->
 - [x] #1 CLI and GUI write a rotating log file with the API token redacted
 - [x] #2 CLI -v shows detailed output
-- [ ] #3 Settings has a detailed-logging toggle, Open log folder and Export logs
+- [x] #3 Settings has a detailed-logging toggle, Open log folder and Export logs
 - [x] #4 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
 
@@ -46,4 +46,12 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 
 <!-- SECTION:NOTES:BEGIN -->
 Implemented: romhop_core::diag (own logger on the log facade), paths::log_dir, core seams instrumented, CLI -v, Settings Tools buttons. Verified: workspace tests + clippy (Linux and windows-gnu), CLI run with isolated XDG dirs. AC 3 open until the user has clicked Open log folder / Export logs in the GUI. Python purged the log dir on uninstall; Rust has no uninstall yet (see TASK-084.06).
+
+User confirmed Open log folder and Export logs work in the GUI (2026-12-22).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Redacted rotating log for CLI and GUI (romhop_core::diag), -v flag, Open log folder and Export logs in Settings. Tests and clippy pass; buttons checked by hand.
+<!-- SECTION:FINAL_SUMMARY:END -->
