@@ -20,6 +20,10 @@ use crate::{human_size, human_speed};
 
 /// Width of one character of the 12 px footer text (JetBrains Mono).
 const CHAR_W: f32 = 7.2;
+/// The same for the 13 px label of a button.
+const BUTTON_CHAR_W: f32 = 7.8;
+/// The alert icon before a reason, with its gaps.
+const ALERT_W: f32 = 28.;
 /// Padding and gap of a button around its label.
 const BUTTON_PAD: f32 = 32.;
 /// Width of the icon button that stands for "Show downloads", and its gap.
@@ -138,7 +142,7 @@ impl DownloadVm {
         let text = match (&footer.progress, &footer.status) {
             // The name and the percent are the least the progress can show; a long name is cut.
             (Some(p), _) => (chars(&p.label).min(19.) + 5.) * CHAR_W,
-            (None, Some(s)) => chars(&s.text) * CHAR_W + if s.error { 20. } else { 0. },
+            (None, Some(s)) => chars(&s.text) * CHAR_W + if s.error { ALERT_W } else { 0. },
             (None, None) => 0.,
         };
         let buttons = footer.before.iter().chain(&footer.after);
@@ -353,7 +357,7 @@ fn button(action: FooterAction, label: &str) -> FooterButton {
 }
 
 fn button_w(label: &str) -> f32 {
-    label.chars().count() as f32 * CHAR_W + BUTTON_PAD
+    label.chars().count() as f32 * BUTTON_CHAR_W + BUTTON_PAD
 }
 
 /// Room the lamp and sync button take beside the footer's left group.

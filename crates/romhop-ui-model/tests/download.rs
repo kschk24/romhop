@@ -394,3 +394,19 @@ fn the_downloads_button_names_what_it_does_and_shrinks_to_an_icon() {
     let paused = selecting(state(None, &[1, 2, 3, 4, 5, 6], Halt::Paused));
     assert_eq!(WIDTHS.map(|w| at(&paused, w)), [false, true]);
 }
+
+#[test]
+fn the_button_gives_way_before_a_reason_is_cut() {
+    let narrow = layout::footer_right(820.) - layout::SIDE;
+    // At 820 px the longer reasons leave no room for the label beside "Try again".
+    for (problem, icon) in [
+        (Problem::Unreachable, false),
+        (Problem::TokenRejected, true),
+        (Problem::LoginMissing(LoginMissing::Url), false),
+        (Problem::RomsRoot(RomsRootIssue::NotSet), true),
+        (Problem::DiskFull, false),
+    ] {
+        let vm = vm(state(None, &[1, 2], Halt::Problem(problem.clone())));
+        assert_eq!(vm.downloads_icon(narrow, true), icon, "{problem:?}");
+    }
+}
