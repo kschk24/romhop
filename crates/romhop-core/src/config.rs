@@ -512,22 +512,35 @@ pub fn roms_root_configured(settings: &Settings) -> bool {
     !s.is_empty() && s != "."
 }
 
-/// Why `roms_root` cannot be used for downloads/uploads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Why `roms_root` cannot be used for downloads/uploads. `Display` states the problem without naming
+/// a frontend command; frontends add their own hint.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RomsRootIssue {
     /// Empty (or `.`).
+    #[error("ROMs folder is not set.")]
     NotSet,
-    /// Set but unusable (message from [`roms_root_problem`]).
-    Unusable(String),
+    #[error("ROMs folder '{}' is on a path that does not exist.", .0.display())]
+    Missing(PathBuf),
+    /// `at` is the existing part of `root` that is a file.
+    #[error("ROMs folder '{}': '{}' is not a directory.", .root.display(), .at.display())]
+    NotADirectory { root: PathBuf, at: PathBuf },
+    /// `at` is the closest existing folder of `root`.
+    #[error(
+        "ROMs folder '{}' is not writable \u{2014} no write permission on '{}'. \
+         Pick a folder you own, e.g. under your home directory.",
+        .root.display(),
+        .at.display()
+    )]
+    NotWritable { root: PathBuf, at: PathBuf },
 }
 
-/// `roms_root` must be set and usable. Frontends word the `NotSet` hint themselves.
+/// `roms_root` must be set and usable.
 pub fn check_roms_root(settings: &Settings) -> std::result::Result<(), RomsRootIssue> {
     if !roms_root_configured(settings) {
         return Err(RomsRootIssue::NotSet);
     }
     match roms_root_problem(&settings.roms_root) {
-        Some(problem) => Err(RomsRootIssue::Unusable(problem)),
+        Some(problem) => Err(problem),
         None => Ok(()),
     }
 }
@@ -561,35 +574,27 @@ fn dir_writable(dir: &Path) -> bool {
     }
 }
 
-/// Human-readable problem with the roms root, or `None` when usable.
-pub fn roms_root_problem(roms_root: &Path) -> Option<String> {
-    let p = expanduser(roms_root);
-    let shown = p.to_string_lossy();
-    if shown.is_empty() || shown == "." {
-        return Some("ROMs folder is not set. Run: romhop setup  (or: romhop config set roms_root <path>)".into());
+/// What is wrong with the roms root, or `None` when usable.
+pub fn roms_root_problem(roms_root: &Path) -> Option<RomsRootIssue> {
+    let root = expanduser(roms_root);
+    if root.as_os_str().is_empty() || root.as_os_str() == "." {
+        return Some(RomsRootIssue::NotSet);
     }
-    let mut probe = p.clone();
-    while !probe.exists() {
-        match probe.parent() {
-            Some(parent) if parent != probe && !parent.as_os_str().is_empty() => probe = parent.to_path_buf(),
+    let mut at = root.clone();
+    while !at.exists() {
+        match at.parent() {
+            Some(parent) if parent != at && !parent.as_os_str().is_empty() => at = parent.to_path_buf(),
             _ => break,
         }
     }
-    if !probe.exists() {
-        return Some(format!("ROMs folder '{shown}' is on a path that does not exist."));
+    if !at.exists() {
+        return Some(RomsRootIssue::Missing(root));
     }
-    if !probe.is_dir() {
-        return Some(format!(
-            "ROMs folder '{shown}': '{}' is not a directory.",
-            probe.display()
-        ));
+    if !at.is_dir() {
+        return Some(RomsRootIssue::NotADirectory { root, at });
     }
-    if !dir_writable(&probe) {
-        return Some(format!(
-            "ROMs folder '{shown}' is not writable \u{2014} no write permission on '{}'. \
-             Pick a folder you own, e.g. under your home directory.",
-            probe.display()
-        ));
+    if !dir_writable(&at) {
+        return Some(RomsRootIssue::NotWritable { root, at });
     }
     None
 }

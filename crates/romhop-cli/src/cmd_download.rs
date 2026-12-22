@@ -4,14 +4,14 @@ use std::io::Write;
 use clap::Args;
 use romhop_core::config::{self, RomsRootIssue, Settings};
 use romhop_core::download::{BatchEvent, BatchOptions, download_batch, fixed_limit};
-use romhop_core::error::Error;
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::model::Rom;
 use romhop_core::platform_names::{PlatformNames, display_name};
 use romhop_core::romm_client::RommClient;
 
+use crate::Ctx;
 use crate::cmd_scan::client_for;
-use crate::{Ctx, http_error};
+use crate::http_error::{download_error_message, list_error_message};
 
 #[derive(Args, Debug)]
 pub struct DownloadArgs {
@@ -45,7 +45,7 @@ pub fn check_roms_root(settings: &Settings, err: &mut dyn Write) -> anyhow::Resu
             )?;
             Ok(Some(1))
         }
-        Err(RomsRootIssue::Unusable(problem)) => {
+        Err(problem) => {
             writeln!(err, "{problem}")?;
             Ok(Some(1))
         }
@@ -167,20 +167,4 @@ fn select_match(
         writeln!(err, "  {} - {}", r.name, display_name(r, Some(names)))?;
     }
     Ok(Err(2))
-}
-
-/// Friendly text for a failed `list_roms` call.
-fn list_error_message(e: &Error) -> String {
-    http_error::describe(e).unwrap_or_else(|| format!("Could not reach RomM: {e}"))
-}
-
-/// Per-rom failure text. A 404 on the content endpoint means RomM has no file to serve.
-fn download_error_message(rom_name: &str, e: &Error) -> String {
-    match e {
-        Error::Http { status: 404, .. } => {
-            format!("Failed {rom_name}: RomM has no downloadable files — try a rescan in RomM.")
-        }
-        Error::Http { status, .. } => format!("Failed {rom_name}: HTTP {}.", Error::http_status_line(*status)),
-        other => format!("Failed {rom_name}: {other}"),
-    }
 }

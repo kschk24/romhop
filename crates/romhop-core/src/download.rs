@@ -91,31 +91,6 @@ pub fn fixed_limit(kbps: u64) -> RateLimitSource {
     std::sync::Arc::new(move || kbps)
 }
 
-/// User-facing message for a failed rom download. A bare 404 from `/api/roms/<id>/content` means RomM has
-/// the metadata but no file to serve; map that and auth failures to actionable text.
-pub fn friendly_download_error(rom_name: &str, rom_id: i64, err: &Error) -> String {
-    match err {
-        Error::Http {
-            status: code @ (401 | 403),
-            ..
-        } => format!(
-            "RomM rejected the request ({}). The API token is invalid or lacks scope \
-             - re-run login/setup with a valid token.",
-            Error::http_status_line(*code)
-        ),
-        Error::Http { status: 404, .. } => format!(
-            "RomM has no downloadable files for '{rom_name}' (id {rom_id}). \
-             It looks unscanned/missing on the server - try a rescan in RomM."
-        ),
-        Error::Http { status, .. } => {
-            format!("RomM returned HTTP {}.", Error::http_status_line(*status))
-        }
-        Error::Network(msg) => format!("Could not reach RomM: {msg}"),
-        Error::Config(msg) => msg.clone(),
-        other => other.to_string(),
-    }
-}
-
 /// Multi-file/disc bundle (subfolder + .m3u) or single flat rom, given the first payload bytes.
 fn is_multi_disc_head(rom: &Rom, head: &[u8]) -> bool {
     let ext = Path::new(&rom.fs_name)
@@ -158,7 +133,7 @@ fn extract_bundle(part: &Path, roms_root: &Path, system: &str, game_name: &str) 
 /// Returns the final path (single file) or the .m3u path.
 pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -> Result<PathBuf> {
     if let Some(problem) = roms_root_problem(opts.roms_root) {
-        return Err(Error::Config(problem));
+        return Err(Error::RomsRoot(problem));
     }
     let system = esde_system_for_slug(&rom.platform_slug, opts.overrides);
     let game_name = rom.fs_name_no_ext.as_str();
@@ -347,11 +322,10 @@ pub enum BatchEvent<'a> {
         rom: &'a Rom,
         path: PathBuf,
     },
-    /// `message` is [`friendly_download_error`]; `error` is the raw cause for frontends with their own wording.
+    /// Frontends word `error` (see `http_error::classify_download`).
     ItemFailed {
         rom: &'a Rom,
         error: &'a Error,
-        message: String,
     },
     /// This game alone was cancelled; the batch goes on.
     ItemCancelled {
@@ -451,12 +425,7 @@ pub fn download_batch(
             }
             Err(error) => {
                 sum.failed += 1;
-                let message = friendly_download_error(&rom.name, rom.id, &error);
-                on_event(BatchEvent::ItemFailed {
-                    rom,
-                    error: &error,
-                    message,
-                });
+                on_event(BatchEvent::ItemFailed { rom, error: &error });
             }
         }
     }

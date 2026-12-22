@@ -99,10 +99,14 @@ impl UploadService for RealUpload {
             } else {
                 ActivityKind::UploadDone
             };
-            events.activity(kind, e.message.clone());
+            let mut message = e.message;
+            if e.needs_scan {
+                message.push_str(", then scan the local library in Settings");
+            }
+            events.activity(kind, message.clone());
             events.emit(AppEvent::Upload(UploadEvent::Message {
                 is_error: e.is_error,
-                message: e.message,
+                message,
             }));
         };
         let mut opts = UploadOptions {

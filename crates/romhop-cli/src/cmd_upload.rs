@@ -264,7 +264,12 @@ fn upload_unmatched_with(
         let _ = writeln!(out_cell.borrow_mut(), "Uploading {name}…");
     };
     let mut on_event = |event: UploadEvent| {
-        let _ = writeln!(out_cell.borrow_mut(), "  {}", event.message);
+        let hint = if event.needs_scan {
+            ", then run `romhop scan`"
+        } else {
+            ""
+        };
+        let _ = writeln!(out_cell.borrow_mut(), "  {}{hint}", event.message);
     };
     let mut on_error = |_name: &str, msg: &str| {
         let _ = writeln!(err_cell.borrow_mut(), "  Failed: {msg}");

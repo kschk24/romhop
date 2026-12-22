@@ -19,6 +19,8 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("{0}")]
     Config(String),
+    #[error("{0}")]
+    RomsRoot(#[from] crate::config::RomsRootIssue),
     /// Game/file name unsafe as a path component (separators, `.`/`..`, empty).
     #[error("unsafe name for filesystem: {0:?}")]
     UnsafeName(String),

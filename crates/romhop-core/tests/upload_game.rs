@@ -123,9 +123,8 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_nothing_without_a_scan(
         events,
         vec![UploadEvent {
             is_error: false,
-            message:
-                "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing, then run `romhop scan`"
-                    .into()
+            message: "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing".into(),
+            needs_scan: true,
         }]
     );
     // No rom id yet, so no cache entry; upload id bracketed away again.
@@ -178,11 +177,13 @@ fn no_real_files_and_already_existing_files_are_skipped_not_errors() {
         vec![
             UploadEvent {
                 is_error: true,
-                message: "Upload skipped: g \u{2014} no real rom files found".into()
+                message: "Upload skipped: g \u{2014} no real rom files found".into(),
+                needs_scan: false,
             },
             UploadEvent {
                 is_error: false,
-                message: "Already in RomM: a.sfc (1 file(s))".into()
+                message: "Already in RomM: a.sfc (1 file(s))".into(),
+                needs_scan: false,
             },
         ]
     );
@@ -367,7 +368,8 @@ fn unknown_complete_result_that_romm_does_not_list_is_unconfirmed() {
             is_error: true,
             message:
                 "Upload unconfirmed: Game \u{2014} RomM did not confirm Game.gb; check RomM before uploading again"
-                    .into()
+                    .into(),
+            needs_scan: false,
         }]
     );
     assert!(!log.lock().unwrap().iter().any(|p| p.ends_with("/cancel")));
@@ -403,7 +405,8 @@ fn scan_success_seeds_cache_with_real_rom_id_and_no_fallback() {
         events,
         vec![UploadEvent {
             is_error: false,
-            message: "Uploaded Game (1 file(s))".into()
+            message: "Uploaded Game (1 file(s))".into(),
+            needs_scan: false,
         }]
     );
 }

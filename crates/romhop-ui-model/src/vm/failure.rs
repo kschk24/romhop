@@ -1,0 +1,102 @@
+//! The GUI's wording of core failures. No text here (or passed through it) names a CLI command.
+use std::path::Path;
+
+use romhop_core::config::RomsRootIssue;
+use romhop_core::error::Error;
+use romhop_core::http_error::{Failure, classify, classify_download};
+
+use super::activity::url_host;
+
+/// Any core error.
+pub fn describe(e: &Error) -> String {
+    classify(e).map_or_else(|| e.to_string(), |f| word(&f))
+}
+
+/// A failed rom download.
+pub fn download(rom_name: &str, rom_id: i64, e: &Error) -> String {
+    match classify_download(e) {
+        Some(Failure::NoFiles) => format!(
+            "RomM has no downloadable files for '{rom_name}' (id {rom_id}). \
+             It looks unscanned/missing on the server - try a rescan in RomM."
+        ),
+        Some(f) => word(&f),
+        None => e.to_string(),
+    }
+}
+
+/// A failed connection test of `url`.
+pub fn connection_test(url: &str, e: &Error) -> String {
+    match classify(e) {
+        Some(Failure::Unreachable(_)) => {
+            let host = url_host(url).unwrap_or_else(|| "RomM".into());
+            format!("Could not reach {host}. Check the address and that RomM is running.")
+        }
+        Some(Failure::Unauthorized(_)) => {
+            "RomM rejected the token. It needs the scopes roms.read and assets.read/write.".into()
+        }
+        _ => describe(e),
+    }
+}
+
+/// Why the wizard cannot finish with this ROMs folder.
+pub fn wizard_folder_problem(issue: &RomsRootIssue) -> String {
+    let shown = |p: &Path| p.display().to_string();
+    let what = match issue {
+        RomsRootIssue::NotSet => "ROMs folder is not set".into(),
+        RomsRootIssue::Missing(root) => format!("ROMs folder {} is on a path that does not exist", shown(root)),
+        RomsRootIssue::NotADirectory { root, at } => {
+            format!("ROMs folder {}: '{}' is not a directory", shown(root), shown(at))
+        }
+        RomsRootIssue::NotWritable { root, .. } => format!("ROMs folder {} is not writable", shown(root)),
+    };
+    format!("{what}. Go back and choose one you own.")
+}
+
+fn word(f: &Failure) -> String {
+    match f {
+        Failure::Unauthorized(status) => format!(
+            "RomM rejected the request ({}). The API token is invalid or lacks scope \
+             (needs roms.read + assets.read/write). Enter a valid token in Settings.",
+            Error::http_status_line(*status)
+        ),
+        Failure::MissingScope(scope) => format!("The API token lacks the scope {scope}."),
+        Failure::NoFiles => "RomM has no downloadable files.".into(),
+        Failure::Status(status) => format!("RomM returned HTTP {}.", Error::http_status_line(*status)),
+        Failure::Unreachable(detail) => format!("Could not reach RomM: {detail}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn http(status: u16) -> Error {
+        Error::Http {
+            status,
+            body: String::new(),
+        }
+    }
+
+    #[test]
+    fn download_failures() {
+        let m = download("Animal Crossing", 1542, &http(404));
+        assert!(m.contains("Animal Crossing") && m.contains("1542") && m.contains("rescan"));
+        assert!(download("X", 1, &http(403)).contains("(403 Forbidden)"));
+        assert_eq!(
+            download("X", 1, &http(500)),
+            "RomM returned HTTP 500 Internal Server Error."
+        );
+        assert_eq!(download("X", 1, &Error::Config("not writable".into())), "not writable");
+    }
+
+    #[test]
+    fn connection_test_names_the_host_without_credentials() {
+        let down = Error::Network("connection refused".into());
+        assert_eq!(
+            connection_test("http://user:s3cret@romm.local:8080", &down),
+            "Could not reach romm.local:8080. Check the address and that RomM is running."
+        );
+        assert!(!describe(&http(401)).contains("romhop"));
+        assert!(!connection_test("http://romm.local", &http(401)).contains("romhop"));
+    }
+}

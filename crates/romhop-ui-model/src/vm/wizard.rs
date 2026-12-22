@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use romhop_core::config::Settings;
 use romhop_core::connect;
 
-use super::activity::{connected_line, url_host};
+use super::activity::connected_line;
+use super::failure;
 use crate::services::{RetroarchDetect, ServiceResult, SettingsService};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,7 +225,7 @@ impl WizardVm {
             TestState::Untested => String::new(),
             TestState::Testing => "Testing\u{2026}".into(),
             TestState::Ok => connected_line(&self.url),
-            TestState::Failed(msg) => failure_text(&self.url, msg),
+            TestState::Failed(msg) => msg.clone(),
         }
     }
     pub fn roms_root(&self) -> &PathBuf {
@@ -341,7 +342,7 @@ impl WizardVm {
     /// The view shows it and keeps the wizard open.
     pub fn finish_problem(&self) -> Option<String> {
         romhop_core::config::roms_root_problem(&romhop_core::config::expanduser(&self.roms_root))
-            .map(|problem| folder_problem_text(&problem))
+            .map(|problem| failure::wizard_folder_problem(&problem))
     }
     /// Only on Finish. Settings = base with url/paths replaced.
     pub fn finish(&self) -> Option<WizardResult> {
@@ -373,30 +374,6 @@ pub fn tilde(path: &std::path::Path) -> String {
         Ok(rest) => format!("~/{}", rest.display()),
         Err(_) => path.to_string_lossy().into_owned(),
     }
-}
-
-/// A failed connection test in GUI words: the core messages are long or name CLI commands.
-fn failure_text(url: &str, message: &str) -> String {
-    if message.starts_with("Could not reach RomM") {
-        let host = url_host(url).unwrap_or_else(|| "RomM".into());
-        return format!("Could not reach {host}. Check the address and that RomM is running.");
-    }
-    if message.starts_with("RomM rejected the request") {
-        return "RomM rejected the token. It needs the scopes roms.read and assets.read/write.".into();
-    }
-    message.to_string()
-}
-
-/// `roms_root_problem` is worded for the CLI; this is the text the wizard shows instead.
-fn folder_problem_text(problem: &str) -> String {
-    // Keep what is wrong, drop the advice after it. An unknown message passes through whole.
-    let what = [" \u{2014} no write permission", ". Run: "]
-        .iter()
-        .find_map(|marker| problem.split_once(marker))
-        .map_or(problem.trim_end_matches('.'), |(what, _)| what)
-        .replacen("folder '", "folder ", 1)
-        .replacen("' is ", " is ", 1);
-    format!("{what}. Go back and choose one you own.")
 }
 
 /// Finish side effects (blocking, run off the UI thread): save settings and the typed token as one

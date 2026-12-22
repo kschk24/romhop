@@ -6,10 +6,10 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::vm::failure;
 use romhop_core::config::{self, Settings};
 use romhop_core::connect::{self, LoginMissing};
 use romhop_core::error::Error;
-use romhop_core::http_error;
 use romhop_core::platform_names::PlatformNames;
 use romhop_core::romm_client::RommClient;
 use romhop_core::{paths, token};
@@ -93,7 +93,7 @@ pub(crate) fn svc_err(e: Error) -> ServiceError {
 }
 
 pub(crate) fn svc_err_ref(e: &Error) -> ServiceError {
-    ServiceError(http_error::describe(e).unwrap_or_else(|| e.to_string()))
+    ServiceError(failure::describe(e))
 }
 
 /// State shared by all real services.
@@ -156,7 +156,7 @@ impl Shared {
             Err(config::RomsRootIssue::NotSet) => {
                 Err("ROMs folder not set. Open Settings and set the ROMs folder.".into())
             }
-            Err(config::RomsRootIssue::Unusable(problem)) => Err(problem),
+            Err(problem) => Err(problem.to_string()),
         }
     }
 }

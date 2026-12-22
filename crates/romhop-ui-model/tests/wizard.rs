@@ -326,19 +326,3 @@ fn summary_drops_scheme_and_writes_home_as_tilde() {
     );
     assert_eq!(tilde(&home), "~");
 }
-
-#[test]
-fn connection_errors_name_the_host_and_no_cli_command() {
-    let fail = |message: &str| {
-        let mut vm = WizardVm::new(default_settings(), None);
-        vm.set_url("http://romm.local:8080");
-        vm.test_started();
-        vm.test_finished(Err(message.into()));
-        vm.test_status()
-    };
-    assert_eq!(
-        fail("Could not reach RomM: connection refused"),
-        "Could not reach romm.local:8080. Check the address and that RomM is running."
-    );
-    assert!(!fail("RomM rejected the request (401). Re-run `romhop login`.").contains("romhop"));
-}

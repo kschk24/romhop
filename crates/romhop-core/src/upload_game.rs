@@ -33,6 +33,8 @@ pub struct UploadResult {
 pub struct UploadEvent {
     pub is_error: bool,
     pub message: String,
+    /// RomM still has to scan the files: the frontend appends how to link them afterwards.
+    pub needs_scan: bool,
 }
 
 #[allow(clippy::type_complexity)] // callback fields, see pull::PullOptions
@@ -69,7 +71,7 @@ impl Default for UploadOptions<'_> {
 /// is no rom id, so nothing is cached. `Err(Error::Cancelled)` when `cancel` fires.
 /// A file whose `/complete` went unanswered counts as uploaded only if the post-scan lookup lists it.
 /// Messages: `Uploaded <g> (<n> file(s))`, `, <k> already existed`, `Already in RomM: ...`, `Upload unconfirmed: ...`,
-/// `... - run a Scan in RomM to finish importing, then run `romhop scan``, `Upload skipped: <g> - no real rom files found`.
+/// `... - run a Scan in RomM to finish importing` (with `needs_scan`), `Upload skipped: <g> - no real rom files found`.
 #[allow(clippy::too_many_arguments)]
 pub fn upload_game(
     game: &LocalGame,
@@ -214,7 +216,7 @@ pub fn upload_game(
     let (n_up, n_sk) = (result.uploaded_files.len(), result.skipped_files.len());
     let msg = if result.fallback {
         format!(
-            "Uploaded {} ({n_up} file(s)) \u{2014} run a Scan in RomM to finish importing, then run `romhop scan`",
+            "Uploaded {} ({n_up} file(s)) \u{2014} run a Scan in RomM to finish importing",
             game.game_name
         )
     } else {
@@ -224,7 +226,13 @@ pub fn upload_game(
         }
         m
     };
-    emit(opts, false, msg);
+    if let Some(on_event) = opts.on_event.as_mut() {
+        on_event(UploadEvent {
+            is_error: false,
+            message: msg,
+            needs_scan: result.fallback,
+        });
+    }
     Ok(result)
 }
 
@@ -285,6 +293,10 @@ pub fn run_upload_batch(
 
 fn emit(opts: &mut UploadOptions<'_>, is_error: bool, message: String) {
     if let Some(cb) = opts.on_event.as_mut() {
-        cb(UploadEvent { is_error, message });
+        cb(UploadEvent {
+            is_error,
+            message,
+            needs_scan: false,
+        });
     }
 }

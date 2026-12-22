@@ -354,7 +354,7 @@ pub fn roms_root_warning(settings: &Settings) -> Option<String> {
     if !config::roms_root_configured(settings) {
         return None;
     }
-    config::roms_root_problem(&settings.roms_root)
+    config::roms_root_problem(&settings.roms_root).map(|problem| problem.to_string())
 }
 
 impl SettingsVm {

@@ -123,16 +123,16 @@ fn already_local_game_is_mapped_and_not_downloaded() {
 fn failure_is_counted_and_batch_continues() {
     let mut e = env();
     let roms = [rom(99, "Gone"), rom(3, "Ok")];
-    let mut failed_msg = None;
+    let mut failed = 0;
     let sum = download_batch(&roms, &e.client, &e.settings, &mut e.cache, opts(None), &mut |ev| {
-        if let BatchEvent::ItemFailed { error, message, .. } = ev {
+        if let BatchEvent::ItemFailed { error, .. } = ev {
             assert!(matches!(error, Error::Http { status: 404, .. }));
-            failed_msg = Some(message);
+            failed += 1;
         }
     })
     .unwrap();
     assert_eq!((sum.downloaded, sum.skipped, sum.failed), (1, 0, 1));
-    assert!(failed_msg.unwrap().contains("no downloadable files"));
+    assert_eq!(failed, 1);
 }
 
 #[test]

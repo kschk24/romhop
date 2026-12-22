@@ -19,6 +19,7 @@ pub mod vm {
     pub mod connection;
     pub mod detail;
     pub mod download;
+    pub mod failure;
     pub mod gallery;
     pub mod layout;
     pub mod menu;

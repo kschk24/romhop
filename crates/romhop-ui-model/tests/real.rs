@@ -137,14 +137,14 @@ fn test_connection_ok_401_and_refused() {
     // Empty token = stored one.
     e.svc.settings.test_connection(&base, "").unwrap();
     let err = e.svc.settings.test_connection(&base, "bad").unwrap_err();
-    assert!(err.0.contains("401"), "{err}");
+    assert!(err.0.contains("rejected the token"), "{err}");
     // Closed port: nothing listens there.
     let closed = {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         format!("http://{}", l.local_addr().unwrap())
     };
     let err = e.svc.settings.test_connection(&closed, "good").unwrap_err();
-    assert!(err.0.contains("Could not reach RomM"), "{err}");
+    assert!(err.0.contains("Could not reach 127.0.0.1"), "{err}");
 }
 
 #[test]

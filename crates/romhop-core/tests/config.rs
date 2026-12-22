@@ -1,4 +1,5 @@
 use romhop_core::Error;
+use romhop_core::config::RomsRootIssue;
 use romhop_core::config::*;
 use std::path::PathBuf;
 
@@ -123,14 +124,15 @@ fn migrates_legacy_json_and_ini_wins() {
 fn roms_root_checks() {
     let d = tempfile::tempdir().unwrap();
     assert!(roms_root_problem(&d.path().join("roms")).is_none());
-    let msg = roms_root_problem(&PathBuf::new()).unwrap();
-    assert!(msg.to_lowercase().contains("not set"));
+    assert_eq!(roms_root_problem(&PathBuf::new()), Some(RomsRootIssue::NotSet));
     let file = d.path().join("f");
     std::fs::write(&file, "x").unwrap();
-    assert!(
-        roms_root_problem(&file.join("games"))
-            .unwrap()
-            .contains("not a directory")
+    assert_eq!(
+        roms_root_problem(&file.join("games")),
+        Some(RomsRootIssue::NotADirectory {
+            root: file.join("games"),
+            at: file.clone()
+        })
     );
     #[cfg(unix)]
     {
@@ -141,8 +143,14 @@ fn roms_root_checks() {
         let msg = roms_root_problem(&ro.join("games"));
         std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o700)).unwrap();
         // root bypasses permission bits; only assert when the dir is really unwritable
-        if let Some(m) = msg {
-            assert!(m.contains("writable") && m.contains(ro.to_str().unwrap()));
+        if let Some(issue) = msg {
+            assert_eq!(
+                issue,
+                RomsRootIssue::NotWritable {
+                    root: ro.join("games"),
+                    at: ro.clone()
+                }
+            );
         }
     }
 }

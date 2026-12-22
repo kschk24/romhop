@@ -15,6 +15,7 @@ use romhop_core::{CancelToken, Rom};
 use super::{Shared, lock, svc_err};
 use crate::events::{ActivityKind, AppEvent, DownloadEvent, EventSink, QueueEvent};
 use crate::services::{DownloadService, DownloadSummary, QueueSnapshot};
+use crate::vm::failure;
 
 pub struct RealDownloads {
     shared: Arc<Shared>,
@@ -313,7 +314,8 @@ impl RealDownloads {
                         events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
                         settled(rom.id);
                     }
-                    BatchEvent::ItemFailed { rom, message, .. } => {
+                    BatchEvent::ItemFailed { rom, error } => {
+                        let message = failure::download(&rom.name, rom.id, error);
                         events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
                             rom_id: rom.id,
                             message,

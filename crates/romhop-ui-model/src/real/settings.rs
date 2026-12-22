@@ -7,6 +7,7 @@ use romhop_core::romm_client::RommClient;
 
 use super::{Shared, svc_err};
 use crate::services::{RetroarchDetect, ServiceError, ServiceResult, SettingsService};
+use crate::vm::failure;
 
 pub struct RealSettings(pub(super) Arc<Shared>);
 
@@ -47,7 +48,9 @@ impl SettingsService for RealSettings {
         if token.is_empty() {
             return Err(ServiceError("Enter an API token first.".into()));
         }
-        RommClient::new(url, &token).ping().map_err(svc_err)
+        RommClient::new(url, &token)
+            .ping()
+            .map_err(|e| ServiceError(failure::connection_test(url, &e)))
     }
 
     fn detect_retroarch(&self) -> Option<RetroarchDetect> {

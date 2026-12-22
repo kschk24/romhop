@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use crate::vm::failure;
 use romhop_core::CancelToken;
-use romhop_core::http_error;
 use romhop_core::sync_watch;
 
 use super::Shared;
@@ -56,7 +56,7 @@ impl SyncService for RealSync {
         match result {
             _ if no_dirs => {}
             Ok(()) => stop(None),
-            Err(e) => stop(Some(http_error::describe(&e).unwrap_or_else(|| e.to_string()))),
+            Err(e) => stop(Some(failure::describe(&e))),
         }
     }
 }

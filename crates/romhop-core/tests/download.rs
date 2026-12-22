@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use romhop_core::cancel::CancelToken;
-use romhop_core::download::{DownloadOptions, RateLimiter, download_rom, friendly_download_error};
+use romhop_core::download::{DownloadOptions, RateLimiter, download_rom};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::romm_client::RommClient;
 use romhop_core::{Error, Overrides, Rom};
@@ -169,27 +169,7 @@ fn unusable_roms_root_rejected() {
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
     let r = rom(1, "gba", "A.gba", "A", false);
     let err = run(&r, b"D".to_vec(), &file.join("games"), &mut cache, None, None).unwrap_err();
-    assert!(matches!(err, Error::Config(_)));
-}
-
-#[test]
-fn friendly_errors() {
-    let http = |status| Error::Http {
-        status,
-        body: String::new(),
-    };
-    let m = friendly_download_error("Animal Crossing", 1542, &http(404));
-    assert!(m.contains("Animal Crossing") && m.contains("1542") && m.to_lowercase().contains("rescan"));
-    assert!(
-        friendly_download_error("X", 1, &http(403))
-            .to_lowercase()
-            .contains("token")
-    );
-    assert!(friendly_download_error("X", 1, &http(500)).contains("500"));
-    assert_eq!(
-        friendly_download_error("A", 1, &Error::Config("not writable".into())),
-        "not writable"
-    );
+    assert!(matches!(err, Error::RomsRoot(_)));
 }
 
 type Clock = Arc<Mutex<Duration>>;
@@ -236,17 +216,6 @@ fn rate_limiter_unlimited_sleeps_when_ahead_not_when_under_and_follows_live_cap(
     *cap.lock().unwrap() = 100;
     rl.tick(1_000_000 + 200 * 1024);
     assert!((total(&slept) - 2.0).abs() < 0.05);
-}
-
-#[test]
-fn friendly_errors_include_reason_phrase() {
-    let http = |status| Error::Http {
-        status,
-        body: String::new(),
-    };
-    assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
-    assert!(friendly_download_error("X", 1, &http(500)).contains("HTTP 500 Internal Server Error."));
-    assert!(friendly_download_error("X", 1, &http(403)).contains("(403 Forbidden)"));
 }
 
 #[test]
@@ -522,4 +491,9 @@ fn corrupt_bundle_leaves_no_partial_game() {
     let err = run(&r, payload, dir.path(), &mut cache, None, None).unwrap_err();
     assert!(err.to_string().contains("invalid zip bundle"), "{err}");
     assert_eq!(std::fs::read_dir(dir.path().join("psx")).unwrap().count(), 0);
+}
+
+#[test]
+fn http_status_line_has_the_reason_phrase() {
+    assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
 }
