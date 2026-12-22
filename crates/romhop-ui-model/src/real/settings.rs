@@ -3,8 +3,10 @@ use std::sync::Arc;
 use romhop_core::config::{self, Settings};
 use romhop_core::connect::{self, SaveError};
 use romhop_core::diag;
+use romhop_core::paths;
 use romhop_core::retroarch_cfg;
 use romhop_core::romm_client::RommClient;
+use romhop_core::whats_new;
 
 use super::{Shared, svc_err};
 use crate::services::{RetroarchDetect, ServiceError, ServiceResult, SettingsService};
@@ -16,6 +18,18 @@ impl SettingsService for RealSettings {
     fn detect_roms_root(&self) -> Option<std::path::PathBuf> {
         romhop_core::esde_cfg::detect_rom_dir()
     }
+    fn whats_new_due(&self) -> bool {
+        let seen = paths::whats_new_seen_path(&self.0.paths.mapping_cache_path);
+        whats_new::due(&self.0.paths.settings_path, &seen, env!("CARGO_PKG_VERSION"))
+    }
+
+    fn mark_whats_new_seen(&self) {
+        let seen = paths::whats_new_seen_path(&self.0.paths.mapping_cache_path);
+        if let Err(e) = whats_new::mark_seen(&seen, env!("CARGO_PKG_VERSION")) {
+            log::warn!("storing the seen version failed: {e}");
+        }
+    }
+
     fn load(&self) -> Settings {
         self.0.settings()
     }

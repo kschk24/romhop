@@ -9,6 +9,7 @@ log = "0.4"
 romhop-core = { path = "../romhop-core" }
 serde_json = "1.0.157"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.27.0"

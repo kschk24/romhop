@@ -179,6 +179,14 @@ fn screenshots() {
         shot("notices", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("notices-min", 820., 600., Theme::moss_dark(), Route::Library),
         Shot {
+            dialog: Some(DialogRequest::WhatsNew),
+            ..shot("whats-new", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::WhatsNew),
+            ..shot("whats-new-min", 820., 600., Theme::moss_light(), Route::Library)
+        },
+        Shot {
             dialog: Some(DialogRequest::Wizard),
             ..shot("wizard", 1280., 800., Theme::moss_dark(), Route::Library)
         },

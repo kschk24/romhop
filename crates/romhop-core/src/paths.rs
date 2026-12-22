@@ -207,6 +207,11 @@ pub fn upload_session_path(mapping_cache_path: &Path) -> PathBuf {
     sibling_data_file(mapping_cache_path, "upload_session.json")
 }
 
+/// The last version whose changelog was shown, beside the mapping cache.
+pub fn whats_new_seen_path(mapping_cache_path: &Path) -> PathBuf {
+    sibling_data_file(mapping_cache_path, "whats_new_seen")
+}
+
 /// The Python app's old `settings.json`, beside `settings.ini`.
 pub fn legacy_settings_path(settings_path: &Path) -> PathBuf {
     settings_path.with_file_name("settings.json")

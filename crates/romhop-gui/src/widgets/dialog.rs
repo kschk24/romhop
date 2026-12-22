@@ -1,14 +1,15 @@
 //! The frame of a dialog (spec §5.6): title, scrolling body, footer buttons. The shell's dialog host
 //! draws the backdrop, keeps the focus inside and handles Escape.
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ModifiersChangedEvent, RenderOnce, ScrollHandle, SharedString, Window,
-    div, prelude::*, px,
+    AnyElement, App, FontWeight, IntoElement, KeyDownEvent, ModifiersChangedEvent, RenderOnce, ScrollHandle,
+    SharedString, Window, div, prelude::*, px,
 };
 
 use super::Scrollbar;
 use crate::theme::theme;
 
 type ModifiersHandler = Box<dyn Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static>;
+type KeyHandler = Box<dyn Fn(&KeyDownEvent, &mut Window, &mut App) + 'static>;
 
 /// `Dialog::new(title, width).body(..).footer(..)`. Controls inside sit on `theme.raised`. The main
 /// button goes last in the footer.
@@ -21,6 +22,8 @@ pub struct Dialog {
     body: Option<AnyElement>,
     footer: Vec<AnyElement>,
     on_modifiers: Option<ModifiersHandler>,
+    on_key: Option<KeyHandler>,
+    scroll: Option<ScrollHandle>,
 }
 
 impl Dialog {
@@ -33,6 +36,8 @@ impl Dialog {
             body: None,
             footer: Vec::new(),
             on_modifiers: None,
+            on_key: None,
+            scroll: None,
         }
     }
 
@@ -53,6 +58,18 @@ impl Dialog {
         self
     }
 
+    /// Keys pressed while a control of the dialog has the focus.
+    pub fn on_key_down(mut self, f: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_key = Some(Box::new(f));
+        self
+    }
+
+    /// The body's scroll position, for a dialog that scrolls it itself.
+    pub fn scroll_handle(mut self, handle: ScrollHandle) -> Self {
+        self.scroll = Some(handle);
+        self
+    }
+
     pub fn footer(mut self, footer: Vec<AnyElement>) -> Self {
         self.footer = footer;
         self
@@ -67,10 +84,12 @@ impl Dialog {
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = theme(cx);
-        let scroll = window
-            .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
+        let scroll = self.scroll.unwrap_or_else(|| {
+            window
+                .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
+                .read(cx)
+                .clone()
+        });
         let frame = div()
             .id("dialog")
             .w(px(self.width))
@@ -129,8 +148,12 @@ impl RenderOnce for Dialog {
                     .child(Scrollbar::new("dialog-scrollbar", &scroll)),
             )
             .child(div().flex_none().flex().justify_end().gap_3().children(self.footer));
-        match self.on_modifiers {
+        let frame = match self.on_modifiers {
             Some(f) => frame.on_modifiers_changed(f),
+            None => frame,
+        };
+        match self.on_key {
+            Some(f) => frame.on_key_down(f),
             None => frame,
         }
     }

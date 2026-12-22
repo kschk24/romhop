@@ -118,6 +118,8 @@ pub enum DialogRequest {
     Conflict(ConflictRequest),
     /// Remove these downloaded roms from the local library (TASK-074).
     Remove(Vec<Rom>),
+    /// The changelog.
+    WhatsNew,
 }
 
 /// Download batch progress. One batch at a time, items run sequentially.

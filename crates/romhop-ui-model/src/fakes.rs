@@ -301,6 +301,8 @@ pub struct FakeSettings {
     pub retroarch: Option<RetroarchDetect>,
     /// What `detect_roms_root` returns.
     pub esde_roms_root: Option<PathBuf>,
+    /// "What's new" is waiting to be shown.
+    pub whats_new: AtomicBool,
 }
 
 impl FakeSettings {
@@ -312,11 +314,18 @@ impl FakeSettings {
             saves: AtomicUsize::new(0),
             retroarch: None,
             esde_roms_root: None,
+            whats_new: AtomicBool::new(false),
         }
     }
 }
 
 impl SettingsService for FakeSettings {
+    fn whats_new_due(&self) -> bool {
+        self.whats_new.load(Ordering::SeqCst)
+    }
+    fn mark_whats_new_seen(&self) {
+        self.whats_new.store(false, Ordering::SeqCst);
+    }
     fn load(&self) -> Settings {
         lock(&self.settings).clone()
     }

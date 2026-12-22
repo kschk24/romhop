@@ -466,7 +466,7 @@ impl SettingsView {
             .child(text)
     }
 
-    /// The four actions with their help text.
+    /// The actions with their help text.
     fn render_tools(&self, t: &Theme, cx: &mut Context<Self>) -> gpui::Div {
         // Full width of the panel inside its padding.
         let width = layout::PANEL_W - 32.;
@@ -499,6 +499,8 @@ impl SettingsView {
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Upload))));
         let updates = Button::new("settings-update-check", vm::UPDATES_LABEL)
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::UpdateCheckRequested)));
+        let whats_new = Button::new("settings-whats-new", vm::WHATS_NEW_LABEL)
+            .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::WhatsNew))));
         let wizard = Button::new("settings-setup", vm::WIZARD_LABEL)
             .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))));
         let open_logs = Button::new("settings-open-logs", vm::OPEN_LOGS_LABEL)
@@ -514,6 +516,7 @@ impl SettingsView {
             .child(tool(scan, vm::SCAN_HELP).children(failed))
             .child(tool(upload, vm::UPLOAD_HELP))
             .child(tool(updates, vm::UPDATES_HELP))
+            .child(tool(whats_new, vm::WHATS_NEW_HELP))
             .child(tool(wizard, vm::WIZARD_HELP))
             .child(tool(open_logs, vm::OPEN_LOGS_HELP))
             .child(tool(export_logs, vm::EXPORT_LOGS_HELP))

@@ -35,6 +35,7 @@ use crate::screens::{
     toast::ToastHost,
     update::UpdateBanner,
     upload::UploadDialog,
+    whats_new::WhatsNewDialog,
     wizard::WizardDialog,
 };
 use crate::theme::{Theme, text_root, theme};
@@ -48,6 +49,7 @@ pub enum ActiveDialog {
     Scan(Entity<ScanDialog>),
     Conflict(Entity<ConflictDialog>),
     Remove(Entity<RemoveDialog>),
+    WhatsNew(Entity<WhatsNewDialog>),
 }
 
 actions!(dialog, [DialogCancel]);
@@ -70,6 +72,7 @@ impl ActiveDialog {
             ActiveDialog::Scan(e) => e.update(cx, |v, cx| v.cancel(cx)),
             ActiveDialog::Conflict(e) => e.update(cx, |v, cx| v.cancel(cx)),
             ActiveDialog::Remove(e) => e.update(cx, |v, cx| v.cancel(cx)),
+            ActiveDialog::WhatsNew(e) => e.update(cx, |v, cx| v.cancel(cx)),
         }
     }
 
@@ -80,6 +83,7 @@ impl ActiveDialog {
             ActiveDialog::Scan(e) => e.clone().into(),
             ActiveDialog::Conflict(e) => e.clone().into(),
             ActiveDialog::Remove(e) => e.clone().into(),
+            ActiveDialog::WhatsNew(e) => e.clone().into(),
         }
     }
 }
@@ -109,6 +113,8 @@ pub struct Shell {
     return_focus: Option<FocusHandle>,
     /// Conflict requests waiting while another dialog is open.
     pub queued: Vec<DialogRequest>,
+    /// The app was updated: "What's new" opens when the window is first shown.
+    whats_new_due: bool,
     pub tray: Option<Box<dyn Tray>>,
     /// Tray menu/tooltip state, fed by every event.
     pub tray_vm: TrayVm,
@@ -134,6 +140,8 @@ impl Shell {
             dialog_opened: false,
             return_focus: None,
             queued: Vec::new(),
+            // Asked now, before the wizard can write settings.
+            whats_new_due: ui.services.settings.whats_new_due(),
             tray,
             tray_vm: TrayVm::new(),
             ui,
@@ -196,6 +204,10 @@ impl Shell {
                 cx.defer(crate::show_window);
                 return;
             }
+            // Not while hidden in the tray. The screens see the event below.
+            AppEvent::WindowVisible(true) if std::mem::take(&mut self.whats_new_due) => {
+                self.open_dialog(DialogRequest::WhatsNew, cx)
+            }
             // Screens see Quit first (sync cancels its watcher), then the app exits below.
             AppEvent::Quit => {}
             AppEvent::SettingsSaved(ref s) => {
@@ -220,7 +232,8 @@ impl Shell {
             Some(ActiveDialog::Scan(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Conflict(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Remove(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
-            None => {}
+            // Static text.
+            Some(ActiveDialog::WhatsNew(_)) | None => {}
         }
         match &self.running_upload {
             Some(ActiveDialog::Upload(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
@@ -281,6 +294,7 @@ impl Shell {
             DialogRequest::ScanResult(summary) => ActiveDialog::Scan(cx.new(|cx| ScanDialog::new(ui, summary, cx))),
             DialogRequest::Conflict(req) => ActiveDialog::Conflict(cx.new(|cx| ConflictDialog::new(ui, req, cx))),
             DialogRequest::Remove(roms) => ActiveDialog::Remove(cx.new(|cx| RemoveDialog::new(ui, roms, cx))),
+            DialogRequest::WhatsNew => ActiveDialog::WhatsNew(cx.new(|cx| WhatsNewDialog::new(ui, cx))),
         });
         self.dialog_opened = true;
         cx.notify();

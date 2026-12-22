@@ -37,6 +37,7 @@ pub mod upload_discover;
 pub mod upload_flow;
 pub mod upload_game;
 pub mod upload_session;
+pub mod whats_new;
 
 pub use cancel::CancelToken;
 pub use error::{Error, Result};

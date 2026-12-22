@@ -255,6 +255,8 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust app: the Linux install adds the app icon in 16, 32, 48, 64 and 128px as well as 256px and SVG, so small places like the taskbar get the matching drawing; uninstall removes them (TASK-079).
 - Releases now ship the Rust app, built on Ubuntu 22.04. Linux only until the Windows installer exists (TASK-084.08).
 
+- **What's new.** After an update romhop shows what changed, once. Settings → Tools → What's new opens it again any time.
+
 ## [v0.1.4] — 2026-06-17
 
 ### Added

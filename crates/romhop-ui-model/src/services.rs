@@ -125,6 +125,11 @@ pub trait SettingsService: Send + Sync {
     /// ROMs folder from ES-DE (`romhop_core::esde_cfg`), `None` when ES-DE is not installed. Wizard/Settings
     /// pre-fill `roms_root` with it only while that is unset.
     fn detect_roms_root(&self) -> Option<PathBuf>;
+    /// Whether "What's new" should open by itself (`romhop_core::whats_new`). Ask at startup, before
+    /// anything saves settings.
+    fn whats_new_due(&self) -> bool;
+    /// The changelog was shown for the running version.
+    fn mark_whats_new_seen(&self);
     /// Folder of the diagnostic log, created if missing.
     fn log_dir(&self) -> PathBuf;
     /// Zip the log files to `dest`.

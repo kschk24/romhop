@@ -36,6 +36,7 @@ pub mod vm {
     pub mod tray;
     pub mod update;
     pub mod upload;
+    pub mod whats_new;
     pub mod wizard;
 }
 

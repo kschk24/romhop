@@ -12,4 +12,5 @@ pub mod sync;
 pub mod toast;
 pub mod update;
 pub mod upload;
+pub mod whats_new;
 pub mod wizard;
