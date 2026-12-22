@@ -269,9 +269,14 @@ impl DownloadManager {
         }
     }
 
-    /// Delete the partial files of games that left the queue.
-    fn discard(&self, settings: &Settings, roms: &[Rom]) {
+    /// Delete the partial files of games that left the queue, except those a game in `kept` downloads into.
+    fn discard(&self, settings: &Settings, roms: &[Rom], kept: &[Rom]) {
+        let target = |rom| crate::download::partial_target(rom, &settings.platform_overrides);
+        let kept: HashSet<_> = kept.iter().filter_map(target).collect();
         for rom in roms {
+            if target(rom).is_some_and(|t| kept.contains(&t)) {
+                continue;
+            }
             if let Err(e) = crate::download::discard_partial(rom, settings) {
                 log::warn!("partial file of rom {} not deleted: {e}", rom.id);
             }
@@ -280,6 +285,17 @@ impl DownloadManager {
 }
 
 impl Inner {
+    /// The queued games but `id`; the running one is among them.
+    fn other_games(&self, id: i64) -> Vec<Rom> {
+        self.entries
+            .iter()
+            .filter_map(|e| match e {
+                QueueEntry::Game(g) if g.rom.id != id => Some(g.rom.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn queue_changed(&mut self) {
         self.waiting_list = None;
         // Nothing left that a stop could apply to.

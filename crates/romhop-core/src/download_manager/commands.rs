@@ -29,15 +29,16 @@ impl DownloadManager {
         let settings = (self.deps.settings)();
         {
             let _files = lock(&self.files);
-            let dropped = {
+            let (dropped, kept) = {
                 let mut inner = lock(&self.inner);
                 let Some(dropped) = change(&mut inner) else {
                     return;
                 };
                 self.post_changed(&mut inner);
-                dropped
+                // No id is left out: what was dropped is gone already.
+                (dropped, inner.other_games(0))
             };
-            self.discard(&settings, &dropped);
+            self.discard(&settings, &dropped, &kept);
         }
         self.wake.notify_all();
         self.save();

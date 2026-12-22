@@ -406,7 +406,8 @@ impl DownloadManager {
             match result {
                 _ if cancelled => {
                     // Under the lock: the game must be gone from the disk when it is gone from the queue.
-                    self.discard(settings, std::slice::from_ref(&running.game.rom));
+                    let kept = inner.other_games(running.game.rom.id);
+                    self.discard(settings, std::slice::from_ref(&running.game.rom), &kept);
                     inner.remove_front(&running.game);
                     inner.counts.cancelled += 1;
                     if running.again {

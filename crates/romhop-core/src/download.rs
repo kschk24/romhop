@@ -147,6 +147,11 @@ fn part_path(system_dir: &Path, file_name: &str) -> PathBuf {
     system_dir.join(format!("{file_name}.part"))
 }
 
+/// Where the partial file of `rom` goes, below the ROMs folder: games of two platforms can share it.
+pub(crate) fn partial_target(rom: &Rom, overrides: &Overrides) -> Option<(String, String)> {
+    target_names(rom, overrides).ok()
+}
+
 /// Delete the partial file (and its sidecar) of a game that will not be downloaded any further.
 pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
     // Without a ROMs folder there is nowhere a partial file could be; the path would start at the current directory.
@@ -155,7 +160,7 @@ pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
     }
     let (system, file_name) = target_names(rom, &settings.platform_overrides)?;
     let part = part_path(&settings.roms_root.join(system), &file_name);
-    remove_resume_meta(&resume_meta_path(&part))?;
+    remove_resume_meta(&resume_meta_path(&part));
     remove_if_there(&part)
 }
 
@@ -177,10 +182,11 @@ fn remove_if_there(path: &Path) -> Result<()> {
     }
 }
 
-/// The sidecar, and the temp file a kill during its write can leave.
-fn remove_resume_meta(meta: &Path) -> Result<()> {
-    remove_if_there(meta)?;
-    remove_if_there(&tmp_path(meta))
+/// The sidecar, and the temp file a kill during its write can leave. Best effort: their names are longer than
+/// the game's and can be too long for the disk, and a sidecar without its `.part` resumes nothing.
+fn remove_resume_meta(meta: &Path) {
+    let _ = fs::remove_file(meta);
+    let _ = fs::remove_file(tmp_path(meta));
 }
 
 /// Ends of a download after which a later attempt can continue the partial file.
@@ -215,7 +221,7 @@ pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -
     let keep = result.as_ref().is_err_and(keeps_partial) && meta.exists() && part.exists();
     if !keep {
         let _ = fs::remove_file(&part);
-        let _ = remove_resume_meta(&meta);
+        remove_resume_meta(&meta);
     }
     result
 }
@@ -311,11 +317,13 @@ fn download_and_finalize(
                     size: full_size,
                     validator,
                 })?;
-                write_atomic(&meta, &json)?;
+                // Without it the download cannot be continued; it can still be finished.
+                if let Err(e) = write_atomic(&meta, &json) {
+                    log::warn!("rom {} cannot be resumed: {e}", rom.id);
+                    remove_resume_meta(&meta);
+                }
             }
-            None => {
-                let _ = remove_resume_meta(&meta);
-            }
+            None => remove_resume_meta(&meta),
         }
     }
     let total = full_size.or(stream.total);
@@ -413,6 +421,10 @@ pub fn download_game(
     let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
     if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
         remember(cache, seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names))?;
+        // Left by a download that stopped before the game got here another way.
+        if let Err(e) = discard_partial(rom, settings) {
+            log::warn!("partial file of rom {} not deleted: {e}", rom.id);
+        }
         let path = match local.file_names.first() {
             Some(f) => game_file_path(local, &settings.roms_root, f),
             None => settings.roms_root.join(&system).join(&rom.fs_name),

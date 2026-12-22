@@ -1394,3 +1394,42 @@ fn a_cache_entry_written_during_a_download_survives() {
     ids.sort();
     assert_eq!(ids, [1, 77]);
 }
+
+#[test]
+fn removing_a_game_leaves_the_partial_file_another_one_shares() {
+    let env = Env::new();
+    env.put_partial(1, 10);
+    // Another platform in the same folder with the same file name.
+    let mut twin = rom(2);
+    twin.fs_name = "G1.gb".into();
+    env.manager.add(vec![rom(1), twin, rom(3)]);
+    env.manager.remove(game(2));
+    assert!(env.part(1).exists());
+    env.manager.remove(game(1));
+    assert!(!env.part(1).exists());
+}
+
+#[test]
+fn a_file_name_too_long_for_its_sidecar_still_downloads() {
+    let mut env = Env::new();
+    let mut long = rom(1);
+    long.fs_name = format!("{}.gb", "a".repeat(240));
+    long.fs_name_no_ext = "a".repeat(240);
+    let file = env.dir.path().join("roms/gb").join(&long.fs_name);
+    env.manager.add(vec![long]);
+    env.start();
+    let state = env.until_done();
+    assert!(matches!(state.finished[0].outcome, Outcome::Downloaded), "{:?}", state.finished[0].outcome);
+    assert!(file.exists());
+}
+
+#[test]
+fn a_game_found_on_disk_loses_its_old_partial_file() {
+    let mut env = Env::new();
+    env.put_partial(1, 10);
+    std::fs::write(env.file(1), "mine").unwrap();
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_done();
+    assert!(!env.part(1).exists());
+}
