@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::{base_name, safe_component, sync_dir, tmp_path, write_atomic};
 use crate::library::{GameWriter, norm};
 use crate::local_index::index_local_library;
-use crate::mapping_cache::{MappingCache, RomEntry, seed_entry, update};
+use crate::mapping_cache::{MappingCache, RomEntry, seed_entry, update_entry};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 use crate::romm_client::RommClient;
@@ -386,7 +386,7 @@ fn download_and_finalize(
 
 /// Add `entry` to the cache file, keeping what others wrote since `cache` was loaded.
 fn remember(cache: &mut MappingCache, entry: RomEntry) -> Result<()> {
-    *cache = update(&cache.path, |fresh| fresh.add(entry))?;
+    *cache = update_entry(&cache.path, entry)?;
     Ok(())
 }
 

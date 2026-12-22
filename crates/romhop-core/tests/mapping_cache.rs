@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use romhop_core::mapping_cache::{MappingCache, RomEntry, seed_entry};
+use romhop_core::mapping_cache::{MappingCache, RomEntry, seed_entry, update_entry};
 
 fn set(items: &[&str]) -> BTreeSet<String> {
     items.iter().map(|s| s.to_string()).collect()
@@ -130,4 +130,17 @@ fn load_drops_rom_id_zero_entries() {
 
     assert_eq!(cache.entries().len(), 1);
     assert_eq!(cache.find_by_basename("Tetris", Some("gb")).unwrap().rom_id, 7);
+}
+
+#[test]
+fn an_entry_that_is_there_already_is_not_written_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.json");
+    // Not as `save` lays it out: a write would show.
+    let text = r#"[{"rom_id":1,"system":"gb","game_name":"A","candidate_basenames":["A"]}]"#;
+    std::fs::write(&path, text).unwrap();
+    update_entry(&path, seed_entry(1, "gb", "A", &[])).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    update_entry(&path, seed_entry(1, "gb", "B", &[])).unwrap();
+    assert_ne!(std::fs::read_to_string(&path).unwrap(), text);
 }
