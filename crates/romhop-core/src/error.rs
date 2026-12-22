@@ -30,6 +30,9 @@ pub enum Error {
     /// Download stopped through its pause token; the partial file is kept when it can be resumed.
     #[error("paused")]
     Paused,
+    /// A queued game that RomM no longer lists.
+    #[error("not found on the server any more")]
+    NotOnServer,
     /// RomM already holds this rom file on the platform (`/api/roms/upload/start` 400 "already exists"). Payload = file name.
     #[error("already exists on RomM: {0}")]
     AlreadyExists(String),

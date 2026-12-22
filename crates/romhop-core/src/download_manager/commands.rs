@@ -1,0 +1,217 @@
+//! What the user can do with the queue. Each command changes the state, saves, wakes `run` and returns.
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use super::{DownloadManager, EntryId, Inner, Outcome, Phase, QueueEntry, QueuedGame, RunCounts, lock};
+use crate::model::Rom;
+
+impl DownloadManager {
+    /// Run `change` on the state; if it says something changed, save, wake `run` and tell the listener.
+    fn command(&self, change: impl FnOnce(&mut Inner) -> bool) {
+        {
+            let mut inner = lock(&self.inner);
+            if !change(&mut inner) {
+                return;
+            }
+            self.post_changed(&mut inner);
+        }
+        self.wake.notify_all();
+        self.save();
+        self.deliver();
+    }
+
+    /// A command that drops games from the queue: `change` returns them, their partial files are deleted.
+    fn drop_games(&self, change: impl FnOnce(&mut Inner) -> Option<Vec<Rom>>) {
+        // Before `files`: reading the token must not hold anything up.
+        let connection = (self.deps.connect)();
+        {
+            let _files = lock(&self.files);
+            let dropped = {
+                let mut inner = lock(&self.inner);
+                let Some(dropped) = change(&mut inner) else {
+                    return;
+                };
+                self.post_changed(&mut inner);
+                dropped
+            };
+            match connection {
+                Ok((settings, _)) => self.discard(&settings, &dropped),
+                Err(e) => log::warn!("partial files not deleted: {e}"),
+            }
+        }
+        self.wake.notify_all();
+        self.save();
+        self.deliver();
+    }
+
+    pub fn add(&self, roms: Vec<Rom>) {
+        let server = (self.deps.server)();
+        self.command(|inner| inner.add(roms.into_iter().map(|rom| game(&server, rom))));
+    }
+
+    /// Put `entry` before `before`, at the end with `None`. Naming the neighbor stays right when the queue
+    /// changed during a drag.
+    pub fn move_before(&self, entry: EntryId, before: Option<EntryId>) {
+        self.command(|inner| {
+            if before == Some(entry) {
+                return false;
+            }
+            let fixed = inner.fixed();
+            let Some(from) = inner.position(entry).filter(|i| *i >= fixed) else {
+                return false;
+            };
+            if before.is_some_and(|b| inner.position(b).is_none()) {
+                return false;
+            }
+            let moved = inner.entries.remove(from);
+            let to = match before.and_then(|b| inner.position(b)) {
+                Some(to) => to.max(fixed),
+                None => inner.entries.len(),
+            };
+            inner.entries.insert(to, moved);
+            inner.queue_changed();
+            to != from
+        });
+    }
+
+    /// Makes `entry` run next; the running game is not interrupted.
+    pub fn move_to_top(&self, entry: EntryId) {
+        self.command(|inner| {
+            let fixed = inner.fixed();
+            let Some(from) = inner.position(entry).filter(|i| *i > fixed) else {
+                return false;
+            };
+            inner.entries[fixed..=from].rotate_right(1);
+            inner.queue_changed();
+            true
+        });
+    }
+
+    /// The running game stays; see [`cancel_current`](Self::cancel_current).
+    pub fn remove(&self, entry: EntryId) {
+        {
+            let inner = lock(&self.inner);
+            let fixed = inner.fixed();
+            if inner.position(entry).is_none_or(|i| i < fixed) {
+                return;
+            }
+        }
+        self.drop_games(|inner| {
+            let fixed = inner.fixed();
+            let from = inner.position(entry).filter(|i| *i >= fixed)?;
+            let removed = inner.entries.remove(from);
+            inner.queue_changed();
+            Some(games([removed]))
+        });
+    }
+
+    /// "Remove all": everything but the card's game.
+    pub fn remove_waiting(&self) {
+        self.drop_games(|inner| {
+            let keep = 1.min(inner.entries.len());
+            if inner.entries.len() == keep {
+                return None;
+            }
+            let removed: Vec<_> = inner.entries.drain(keep..).collect();
+            inner.queue_changed();
+            Some(games(removed))
+        });
+    }
+
+    /// Stop the running game, drop it and its partial file, and go on. No effect once all bytes are there.
+    pub fn cancel_current(&self) {
+        self.command(|inner| {
+            let Some(running) = inner.running.as_mut().filter(|r| r.phase != Phase::Finishing) else {
+                return false;
+            };
+            running.cancel.cancel();
+            running.again = false;
+            running.phase = Phase::Cancelling;
+            true
+        });
+    }
+
+    /// "Try again" on a failed row: the game goes to the end of the queue.
+    pub fn retry(&self, rom_id: i64) {
+        self.command(|inner| {
+            let failed = inner
+                .finished
+                .iter()
+                .find(|f| f.game.rom.id == rom_id && matches!(f.outcome, Outcome::Failed(_)));
+            match failed.map(|f| Arc::clone(&f.game)) {
+                Some(game) => inner.add([Arc::unwrap_or_clone(game)]),
+                None => false,
+            }
+        });
+    }
+
+    /// Removes the rows only.
+    pub fn clear_finished(&self) {
+        {
+            let mut inner = lock(&self.inner);
+            if inner.finished.is_empty() {
+                return;
+            }
+            inner.finished.clear();
+            inner.finished_list = None;
+            self.post_changed(&mut inner);
+        }
+        self.deliver();
+    }
+}
+
+fn game(server: &str, rom: Rom) -> QueuedGame {
+    QueuedGame {
+        server: server.to_owned(),
+        rom,
+        needs_lookup: false,
+    }
+}
+
+fn games(entries: impl IntoIterator<Item = QueueEntry>) -> Vec<Rom> {
+    entries
+        .into_iter()
+        .filter_map(|e| match e {
+            QueueEntry::Game(game) => Some(game.rom),
+            QueueEntry::Update { .. } => None,
+        })
+        .collect()
+}
+
+impl Inner {
+    /// Append the games that are not queued yet. Their failed rows go.
+    fn add(&mut self, games: impl IntoIterator<Item = QueuedGame>) -> bool {
+        let empty = self.entries.is_empty();
+        let mut queued: HashSet<EntryId> = self.entries.iter().map(QueueEntry::id).collect();
+        let mut wanted = HashSet::new();
+        let mut changed = false;
+        for game in games {
+            let id = game.rom.id;
+            wanted.insert(id);
+            if queued.insert(EntryId::Game(id)) {
+                self.entries.push(QueueEntry::Game(game));
+                changed = true;
+            } else if let Some(running) = self.running.as_mut()
+                && running.game.rom.id == id
+                && running.cancel.is_cancelled()
+            {
+                running.again = true;
+                changed = true;
+            }
+        }
+        let rows = self.finished.len();
+        self.finished
+            .retain(|f| !(matches!(f.outcome, Outcome::Failed(_)) && wanted.contains(&f.game.rom.id)));
+        if self.finished.len() != rows {
+            self.finished_list = None;
+            changed = true;
+        }
+        if changed {
+            self.queue_changed();
+            if empty {
+                self.counts = RunCounts::default();
+            }
+        }
+        changed
+    }
+}

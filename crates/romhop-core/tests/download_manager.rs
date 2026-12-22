@@ -1,0 +1,341 @@
+//! `DownloadManager` against a server that answers when told to.
+mod manager_support;
+
+use std::sync::{Arc, Mutex};
+
+use manager_support::*;
+use notify::event::{ModifyKind, RenameMode};
+use notify::{EventKind, RecursiveMode, Watcher};
+use romhop_core::Error;
+use romhop_core::download_manager::{EntryId, ManagerEvent, Outcome, Phase};
+use romhop_core::mapping_cache::MappingCache;
+
+#[test]
+fn a_move_during_a_download_changes_what_runs_next_not_what_runs() {
+    let mut env = Env::new();
+    env.server.set(|b| b.hold.insert(1));
+    env.manager.add(roms(&[1, 2, 3]));
+    env.start();
+    env.until_requested(1);
+    env.manager.move_to_top(game(3));
+    env.manager.move_before(game(1), None);
+    env.manager.move_to_top(game(1));
+    let state = env.manager.state();
+    assert_eq!(current(&state), Some(1));
+    assert_eq!(waiting(&state), [game(3), game(2)]);
+    assert_eq!(env.saved_ids(), [game(1), game(3), game(2)]);
+    // Before the running game means right behind it.
+    env.manager.move_before(game(2), Some(game(1)));
+    assert_eq!(waiting(&env.manager.state()), [game(2), game(3)]);
+    env.manager.move_before(game(2), None);
+    env.server.release(1);
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 3, 2]);
+}
+
+#[test]
+fn games_added_during_a_download_join_the_run() {
+    let mut env = Env::new();
+    env.server.set(|b| b.hold.insert(1));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_requested(1);
+    env.manager.add(roms(&[2]));
+    env.server.release(1);
+    let state = env.until_done();
+    assert_eq!(finished(&state), [2, 1], "newest first");
+    assert_eq!(state.run.downloaded, 2);
+    assert!(state.finished.iter().all(|f| matches!(f.outcome, Outcome::Downloaded)));
+    assert!(env.file(1).exists() && env.file(2).exists());
+    assert_eq!(env.saved_ids(), []);
+    let settled = env
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| matches!(e, ManagerEvent::GameSettled { .. }))
+        .count();
+    assert_eq!(settled, 2);
+
+    // Work after the queue was empty is a new run.
+    env.manager.add(roms(&[3]));
+    let state = env.until_state("third done", |s| s.finished.len() == 3);
+    assert_eq!(state.run.downloaded, 1);
+    env.manager.clear_finished();
+    assert!(env.manager.state().finished.is_empty());
+    assert!(env.file(3).exists());
+}
+
+#[test]
+fn moving_an_entry_that_left_the_queue_does_nothing() {
+    let env = Env::new();
+    env.manager.add(roms(&[1, 2]));
+    env.manager.remove(game(1));
+    let changes = env.changes();
+    env.manager.move_to_top(game(1));
+    env.manager.move_before(game(1), None);
+    env.manager.move_before(game(2), Some(game(1)));
+    env.manager.move_to_top(EntryId::Update);
+    env.manager.remove(game(1));
+    assert_eq!(waiting(&env.manager.state()), [game(2)]);
+    assert_eq!(env.changes(), changes);
+}
+
+#[test]
+fn adding_a_queued_or_running_game_does_not_double_it() {
+    let mut env = Env::new();
+    env.server.set(|b| b.hold.insert(1));
+    env.manager.add(roms(&[1, 2, 2]));
+    env.start();
+    env.until_requested(1);
+    env.manager.add(roms(&[2, 1]));
+    let state = env.manager.state();
+    assert_eq!((current(&state), waiting(&state)), (Some(1), vec![game(2)]));
+}
+
+#[test]
+fn adding_a_failed_game_again_drops_its_failed_row() {
+    let mut env = Env::new();
+    env.server.set(|b| b.status.insert(1, 404));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("failed", |s| s.finished.len() == 1);
+    env.server.set(|b| {
+        b.status.clear();
+        b.hold.insert(1);
+    });
+    env.manager.add(roms(&[1]));
+    let state = env.manager.state();
+    assert!(state.finished.is_empty());
+}
+
+#[test]
+fn try_again_puts_a_failed_game_at_the_end() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.status.insert(1, 404);
+        b.hold.insert(2);
+    });
+    env.manager.add(roms(&[1, 2, 3]));
+    env.start();
+    env.until_requested(2);
+    env.manager.retry(2);
+    env.manager.retry(1);
+    let state = env.manager.state();
+    assert!(state.finished.is_empty());
+    assert_eq!(waiting(&state), [game(3), game(1)]);
+}
+
+#[test]
+fn adding_500_games_saves_once() {
+    let env = Env::new();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut watcher = notify::recommended_watcher(tx).unwrap();
+    watcher.watch(env.dir.path(), RecursiveMode::NonRecursive).unwrap();
+    let ids: Vec<i64> = (1..=500).collect();
+    env.manager.add(roms(&ids));
+    // Events arrive in order: all saves are counted once the sentinel shows up.
+    std::fs::write(env.dir.path().join("sentinel"), "x").unwrap();
+    let mut saves = 0;
+    loop {
+        let event = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap().unwrap();
+        if event.paths.iter().any(|p| p.ends_with("sentinel")) {
+            break;
+        }
+        let renamed_to = event.kind == EventKind::Modify(ModifyKind::Name(RenameMode::To));
+        saves += usize::from(renamed_to && event.paths.iter().any(|p| p.ends_with("download_queue.json")));
+    }
+    assert_eq!(saves, 1);
+    assert_eq!(env.changes(), 1);
+    assert_eq!(env.saved_ids().len(), 500);
+}
+
+#[test]
+fn remove_deletes_the_partial_file() {
+    let env = Env::new();
+    env.put_partial(2, 10);
+    env.put_partial(3, 10);
+    env.manager.add(roms(&[1, 2, 3]));
+    env.manager.remove(game(2));
+    assert!(!env.part(2).exists() && env.part(3).exists());
+    assert_eq!(env.saved_ids(), [game(1), game(3)]);
+    // The front game is the card's, not part of "Up next".
+    env.put_partial(1, 10);
+    env.manager.remove_waiting();
+    assert!(!env.part(3).exists() && env.part(1).exists());
+    assert_eq!(waiting(&env.manager.state()), [game(1)]);
+    assert_eq!(env.saved_ids(), [game(1)]);
+}
+
+#[test]
+fn remove_leaves_the_running_game_alone() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_stalled();
+    env.manager.remove(game(1));
+    env.manager.remove_waiting();
+    let state = env.manager.state();
+    assert_eq!((current(&state), waiting(&state)), (Some(1), vec![]));
+    assert_eq!(state.run.cancelled, 0);
+    env.server.release(1);
+    assert_eq!(finished(&env.until_done()), [1]);
+}
+
+#[test]
+fn cancel_goes_on_with_the_next_game() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_stalled();
+    env.manager.cancel_current();
+    assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Cancelling);
+    env.server.release(1);
+    let state = env.until_done();
+    assert_eq!(finished(&state), [2]);
+    assert_eq!((state.run.cancelled, state.run.downloaded), (1, 1));
+    assert!(!env.part(1).exists() && !env.file(1).exists());
+}
+
+#[test]
+fn a_game_added_again_while_it_is_being_cancelled_runs_again() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_stalled();
+    env.manager.cancel_current();
+    env.manager.add(roms(&[1]));
+    env.server.release(1);
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 2, 1]);
+    assert!(env.file(1).exists());
+}
+
+#[test]
+fn cancel_does_nothing_once_all_bytes_are_there() {
+    let mut env = Env::new();
+    let phases: Arc<Mutex<Vec<Phase>>> = Arc::default();
+    let seen = phases.clone();
+    *env.on_event.lock().unwrap() = Some(Box::new(move |manager, event| {
+        if let ManagerEvent::Changed(state) = event
+            && state.current.as_ref().is_some_and(|c| c.phase == Phase::Finishing)
+        {
+            manager.cancel_current();
+            seen.lock()
+                .unwrap()
+                .push(manager.state().current.as_ref().unwrap().phase);
+        }
+    }));
+    env.manager.add(roms(&[1]));
+    env.start();
+    let state = env.until_done();
+    assert_eq!(finished(&state), [1]);
+    assert_eq!(phases.lock().unwrap().first(), Some(&Phase::Finishing));
+}
+
+#[test]
+fn progress_is_reported_at_most_every_100_ms() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_done();
+    // The clock stands still: only the changes of phase get through.
+    let events = env.events.lock().unwrap();
+    let with_bytes = events
+        .iter()
+        .filter(|e| matches!(e, ManagerEvent::Changed(s) if s.current.as_ref().is_some_and(|c| c.done > 0)));
+    assert_eq!(with_bytes.count(), 2);
+}
+
+#[test]
+fn each_game_loads_and_saves_the_mapping_cache() {
+    let mut env = Env::new();
+    std::fs::create_dir_all(env.dir.path().join("roms/gb")).unwrap();
+    std::fs::write(env.file(2), "local").unwrap();
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_done();
+    // Written by someone else, say a scan, between two games.
+    let path = env.dir.path().join("mapping.json");
+    let mut cache = MappingCache::load(&path).unwrap();
+    cache.add(romhop_core::mapping_cache::seed_entry(77, "gb", "Other", &[]));
+    cache.save().unwrap();
+    env.manager.add(roms(&[2]));
+    let state = env.until_state("second", |s| s.finished.len() == 2);
+    assert!(matches!(state.finished[0].outcome, Outcome::AlreadyLocal));
+    assert_eq!((state.run.already_local, state.run.downloaded), (1, 0));
+    let mut ids: Vec<i64> = MappingCache::load(&path)
+        .unwrap()
+        .entries()
+        .iter()
+        .map(|e| e.rom_id)
+        .collect();
+    ids.sort();
+    assert_eq!(ids, [1, 2, 77]);
+}
+
+#[test]
+fn a_restored_queue_drops_doubles_and_looks_up_missing_details() {
+    let mut env = Env::with(|dir| {
+        let old = r#"{"version":2,"paused":false,"items":[
+            {"game":{"server":"x","rom":{"id":1,"name":"G1"}}},
+            {"game":{"server":"x","rom":{"id":1,"name":"again"}}},
+            {"game":{"server":"x","rom":{"id":2,"name":"G2"}}},
+            {"update":{"version":"1"}},
+            {"update":{"version":"2"}}]}"#;
+        std::fs::write(dir.join("download_queue.json"), old).unwrap();
+    });
+    // The saved games belong to "x".
+    *env.address.lock().unwrap() = "x".into();
+    env.server.set(|b| b.list = vec![rom(1)]);
+    let state = env.manager.state();
+    assert_eq!(waiting(&state), [game(1), game(2), EntryId::Update]);
+    env.start();
+    let state = env.until_state("both settled", |s| s.finished.len() == 2);
+    assert!(env.file(1).exists());
+    assert!(matches!(&state.finished[0].outcome, Outcome::Failed(e) if matches!(**e, Error::NotOnServer)));
+    assert_eq!(state.finished[0].game.rom.id, 2);
+    assert_eq!(state.run.failed, 1);
+    let events = env.events.lock().unwrap();
+    assert!(
+        matches!(events[0], ManagerEvent::Restored { count: 2 }),
+        "{:?}",
+        events[0]
+    );
+}
+
+#[test]
+fn a_beta_queue_takes_details_from_the_library_cache() {
+    let env = Env::with(|dir| {
+        std::fs::write(dir.join("download_queue.json"), r#"[{"Rom":{"rom_id":1,"name":"G1"}}]"#).unwrap();
+    });
+    romhop_core::library_cache::save(&env.dir.path().join("library.json"), &env.server.url, &roms(&[1])).unwrap();
+    let mut env = env;
+    env.restart();
+    let state = env.manager.state();
+    let romhop_core::download_manager::QueueEntry::Game(queued) = &state.waiting[0] else {
+        panic!("{:?}", state.waiting)
+    };
+    assert!(!queued.needs_lookup);
+    assert_eq!(queued.rom, rom(1));
+}
+
+#[test]
+fn quitting_keeps_the_running_game_and_its_partial_file() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_stalled();
+    env.quit();
+    env.server.release(1);
+    env.stop();
+    assert_eq!(env.saved_ids(), [game(1), game(2)]);
+    assert!(!env.saved().paused);
+    assert!(env.part(1).exists());
+    assert!(env.manager.state().finished.is_empty());
+    assert_eq!(env.server.requested(), [1]);
+}

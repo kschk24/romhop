@@ -156,6 +156,17 @@ pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
     remove_if_there(&part)
 }
 
+/// Bytes on disk and the whole size of a game whose download can be continued.
+pub fn partial_size(rom: &Rom, settings: &Settings) -> Option<(u64, Option<u64>)> {
+    if matches!(roms_root_problem(&settings.roms_root), Some(RomsRootIssue::NotSet)) {
+        return None;
+    }
+    let (system, file_name) = target_names(rom, &settings.platform_overrides).ok()?;
+    let part = part_path(&settings.roms_root.join(system), &file_name);
+    let point = load_resume(&part, &resume_meta_path(&part))?;
+    Some((point.offset, rom.fs_size_bytes))
+}
+
 fn remove_if_there(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(Error::io(path, e)),

@@ -1,7 +1,25 @@
-//! The download queue and what works through it.
+//! The download queue and what works through it: [`DownloadManager`] is one long-lived object per app.
+//!
+//! Locks, always taken in this order: `files` → `saving` → `inner` → `outbox`. None is held while the listener
+//! runs, and `inner` is never held over network or disk work.
+mod commands;
 mod queue_file;
+mod run;
 mod speed;
 mod state;
+
+use std::collections::{HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
+
+use crate::cancel::CancelToken;
+use crate::config::Settings;
+use crate::download::RateLimitSource;
+use crate::error::Error;
+use crate::library_cache;
+use crate::model::Rom;
+use crate::romm_client::RommClient;
 
 pub use queue_file::QueueFile;
 pub use speed::SpeedHistory;
@@ -9,3 +27,252 @@ pub use state::{
     Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame, Remaining,
     RunCounts, SpeedView,
 };
+
+/// What the manager needs from outside.
+pub struct ManagerDeps {
+    pub queue_path: PathBuf,
+    pub mapping_cache_path: PathBuf,
+    pub library_cache_path: PathBuf,
+    /// Asked anew for each game, so changed settings apply to the next one.
+    pub connect: Box<dyn Fn() -> Result<(Settings, RommClient), Error> + Send + Sync>,
+    /// The RomM address of the settings, without connecting.
+    pub server: Box<dyn Fn() -> String + Send + Sync>,
+    pub rate_limit: RateLimitSource,
+    /// Time since a fixed point; never goes back.
+    pub clock: Arc<dyn Fn() -> Duration + Send + Sync>,
+}
+
+#[derive(Debug, Clone)]
+pub enum ManagerEvent {
+    Changed(Arc<DownloadsState>),
+    /// A game is done with, one way or the other. Not sent for a cancelled one.
+    GameSettled {
+        rom: Rom,
+        outcome: Outcome,
+    },
+    /// The queue reached the update row and removed it: the caller installs the update now.
+    UpdateReached,
+    /// The queue of an earlier start holds `count` games.
+    Restored {
+        count: usize,
+    },
+}
+
+type Listener = Arc<dyn Fn(ManagerEvent) + Send + Sync>;
+
+/// The game `run` works on. It stays the first queue entry until it is settled.
+struct Running {
+    game: Arc<QueuedGame>,
+    done: u64,
+    total: Option<u64>,
+    phase: Phase,
+    cancel: CancelToken,
+    /// Added again after its cancel: queued once more when that is through.
+    again: bool,
+}
+
+struct Inner {
+    entries: Vec<QueueEntry>,
+    running: Option<Running>,
+    /// Newest first.
+    finished: Vec<Finished>,
+    counts: RunCounts,
+    speed: SpeedHistory,
+    /// The lists of the last snapshot, so progress does not copy them.
+    waiting_list: Option<Arc<[QueueEntry]>>,
+    finished_list: Option<Arc<[Finished]>>,
+    restored: usize,
+}
+
+#[derive(Default)]
+struct Outbox {
+    events: VecDeque<ManagerEvent>,
+    delivering: bool,
+}
+
+/// Owns the queue file, the run loop, the state and the speed history. Commands come from any thread and return
+/// at once; [`run`](Self::run) does the work.
+pub struct DownloadManager {
+    deps: ManagerDeps,
+    inner: Mutex<Inner>,
+    /// Signalled by every command.
+    wake: Condvar,
+    /// Held while the queue file is written, so writes reach the disk in the order of the changes.
+    saving: Mutex<()>,
+    /// Held while partial files are deleted, so no download starts on one of them.
+    files: Mutex<()>,
+    listener: Mutex<Option<Listener>>,
+    outbox: Mutex<Outbox>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The queue of the last start, without doubles.
+fn load_queue(deps: &ManagerDeps) -> QueueFile {
+    let server = (deps.server)();
+    // Only the list format of the betas needs the library, and that file is large.
+    let beta = std::fs::read(&deps.queue_path).is_ok_and(|b| b.trim_ascii_start().starts_with(b"["));
+    let library = beta
+        .then(|| library_cache::load(&deps.library_cache_path, &server))
+        .flatten();
+    let mut queue = QueueFile::load(&deps.queue_path, &server, library.as_deref());
+    let mut seen = HashSet::new();
+    queue.entries.retain(|entry| seen.insert(entry.id()));
+    for entry in &mut queue.entries {
+        if let QueueEntry::Game(game) = entry {
+            game.needs_lookup |= game.rom.fs_name.is_empty() || game.rom.platform_slug.is_empty();
+        }
+    }
+    queue
+}
+
+impl DownloadManager {
+    pub fn new(deps: ManagerDeps) -> Self {
+        let queue = load_queue(&deps);
+        let restored = queue.entries.iter().filter(|e| e.id() != EntryId::Update).count();
+        let speed = SpeedHistory::new((deps.clock)());
+        Self {
+            inner: Mutex::new(Inner {
+                entries: queue.entries,
+                running: None,
+                finished: Vec::new(),
+                counts: RunCounts::default(),
+                speed,
+                waiting_list: None,
+                finished_list: None,
+                restored,
+            }),
+            deps,
+            wake: Condvar::new(),
+            saving: Mutex::default(),
+            files: Mutex::default(),
+            listener: Mutex::default(),
+            outbox: Mutex::default(),
+        }
+    }
+
+    pub fn set_listener(&self, listener: Box<dyn Fn(ManagerEvent) + Send + Sync>) {
+        *lock(&self.listener) = Some(Arc::from(listener));
+    }
+
+    pub fn state(&self) -> Arc<DownloadsState> {
+        let now = (self.deps.clock)();
+        lock(&self.inner).snapshot(now)
+    }
+
+    /// Queue `event` for the listener. Called under the state lock, so events keep the order of the changes.
+    fn post(&self, event: ManagerEvent) {
+        lock(&self.outbox).events.push_back(event);
+    }
+
+    fn post_changed(&self, inner: &mut Inner) {
+        let state = inner.snapshot((self.deps.clock)());
+        self.post(ManagerEvent::Changed(state));
+    }
+
+    /// Hand the posted events to the listener. If another call is at it already, that one takes these too, so
+    /// no command waits for the listener and the listener may call commands.
+    fn deliver(&self) {
+        if std::mem::replace(&mut lock(&self.outbox).delivering, true) {
+            return;
+        }
+        loop {
+            let event = {
+                let mut outbox = lock(&self.outbox);
+                match outbox.events.pop_front() {
+                    Some(event) => event,
+                    None => {
+                        outbox.delivering = false;
+                        return;
+                    }
+                }
+            };
+            let listener = lock(&self.listener).clone();
+            if let Some(listener) = listener {
+                listener(event);
+            }
+        }
+    }
+
+    /// Write the queue as it is now. A failure only costs what the next start would find.
+    fn save(&self) {
+        let _saving = lock(&self.saving);
+        let queue = {
+            let inner = lock(&self.inner);
+            QueueFile {
+                paused: false,
+                entries: inner.entries.clone(),
+            }
+        };
+        if let Err(e) = queue.save(&self.deps.queue_path) {
+            log::warn!("download queue not saved: {e}");
+        }
+    }
+
+    /// Delete the partial files of games that left the queue.
+    fn discard(&self, settings: &Settings, roms: &[Rom]) {
+        for rom in roms {
+            if let Err(e) = crate::download::discard_partial(rom, settings) {
+                log::warn!("partial file of rom {} not deleted: {e}", rom.id);
+            }
+        }
+    }
+}
+
+impl Inner {
+    fn queue_changed(&mut self) {
+        self.waiting_list = None;
+    }
+
+    fn settle_row(&mut self, finished: Finished) {
+        self.finished.insert(0, finished);
+        self.finished_list = None;
+    }
+
+    fn position(&self, id: EntryId) -> Option<usize> {
+        self.entries.iter().position(|e| e.id() == id)
+    }
+
+    /// Entries in front of this index belong to the card and do not move.
+    fn fixed(&self) -> usize {
+        usize::from(self.running.is_some())
+    }
+
+    fn snapshot(&mut self, now: Duration) -> Arc<DownloadsState> {
+        self.speed.advance(now);
+        let fixed = self.fixed();
+        let waiting = self
+            .waiting_list
+            .get_or_insert_with(|| self.entries[fixed..].into())
+            .clone();
+        let finished = self
+            .finished_list
+            .get_or_insert_with(|| self.finished.as_slice().into())
+            .clone();
+        let current = self.running.as_ref().map(|r| Current {
+            game: r.game.clone(),
+            done: r.done,
+            total: r.total,
+            phase: r.phase,
+        });
+        let remaining = self.speed.remaining(
+            current.as_ref().map(|c| (c.done, c.total)),
+            waiting.iter().filter_map(|e| match e {
+                QueueEntry::Game(game) => Some(game.rom.fs_size_bytes),
+                QueueEntry::Update { .. } => None,
+            }),
+        );
+        Arc::new(DownloadsState {
+            current,
+            waiting,
+            finished,
+            halt: Halt::None,
+            run: self.counts,
+            speed: self.speed.view(),
+            remaining,
+            partial: None,
+        })
+    }
+}
