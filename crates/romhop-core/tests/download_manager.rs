@@ -1,6 +1,8 @@
 //! `DownloadManager` against a server that answers when told to.
 mod manager_support;
 
+#[cfg(unix)]
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use manager_support::*;
@@ -1227,4 +1229,107 @@ fn pinging_is_not_download_time() {
     env.server.set(|b| b.hold_pings = false);
     env.until_done();
     assert_eq!(average(&env), STALL as u64);
+}
+
+/// A queue of the betas: ids and names only, so the server is asked for the rest.
+fn beta_queue(env: &mut Env, ids: &[i64]) {
+    let items: Vec<String> = ids
+        .iter()
+        .map(|id| format!(r#"{{"Rom":{{"rom_id":{id},"name":"G{id}"}}}}"#))
+        .collect();
+    std::fs::write(env.queue_path(), format!("[{}]", items.join(","))).unwrap();
+    env.restart();
+}
+
+#[test]
+fn a_looked_up_game_queued_without_an_address_takes_the_listed_one() {
+    let mut env = Env::with(|dir, _| {
+        let old = r#"{"version":2,"paused":false,"items":[
+            {"game":{"server":"","rom":{"id":1,"name":"G1"}}},
+            {"game":{"server":"","rom":{"id":2,"name":"G2"}}}]}"#;
+        std::fs::write(dir.join("download_queue.json"), old).unwrap();
+    });
+    env.server.set(|b| {
+        b.list = roms(&[1, 2]);
+        b.hold.insert(1);
+    });
+    env.start();
+    env.until_requested(1);
+    let state = env.manager.state();
+    let QueueEntry::Game(second) = &state.waiting[0] else {
+        panic!("{:?}", state.waiting)
+    };
+    assert_eq!((second.needs_lookup, &second.server), (false, &env.server.url));
+    assert!(matches!(&env.saved().entries[1], QueueEntry::Game(g) if g.server == env.server.url));
+    env.server.release(1);
+}
+
+#[test]
+fn a_listing_in_flight_while_settings_are_saved_marks_nothing_as_missing() {
+    // Without game 1 in the old listing it is the running one that is missing, else a waiting one.
+    for old in [&[][..], &[1]] {
+        let mut env = Env::new();
+        beta_queue(&mut env, &[1, 2]);
+        env.server.set(|b| {
+            b.list = roms(old);
+            b.hold_lists = true;
+        });
+        env.start();
+        env.until("listing", |e| e.server.set(|b| b.lists) == 1);
+        env.manager.settings_changed();
+        env.server.set(|b| {
+            b.list = roms(&[1, 2]);
+            b.hold_lists = false;
+        });
+        let state = env.until_done();
+        assert_eq!((state.run.downloaded, state.run.failed), (2, 0), "{old:?}");
+    }
+}
+
+// The mapping cache is a pipe: the run waits in it, after its last look at the cancel token.
+#[cfg(unix)]
+#[test]
+fn a_cancelled_game_that_is_already_local_does_not_show_as_finished() {
+    let mut env = Env::new();
+    std::fs::create_dir_all(env.file(1).parent().unwrap()).unwrap();
+    std::fs::write(env.file(1), "mine").unwrap();
+    let cache = env.dir.path().join("mapping.json");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&cache)
+            .status()
+            .unwrap()
+            .success()
+    );
+    env.manager.add(roms(&[1]));
+    env.start();
+    // Opens once the run reads.
+    let mut pipe = std::fs::OpenOptions::new().write(true).open(&cache).unwrap();
+    env.manager.cancel_current();
+    pipe.write_all(b"[]").unwrap();
+    drop(pipe);
+    let state = env.until_done();
+    assert!(state.finished.is_empty());
+    assert_eq!((state.run.cancelled, state.run.already_local), (1, 0));
+    assert_eq!(std::fs::read(env.file(1)).unwrap(), b"mine");
+    let events = env.events.lock().unwrap();
+    assert!(!events.iter().any(|e| matches!(e, ManagerEvent::GameSettled { .. })));
+}
+
+#[test]
+fn a_game_moved_to_the_new_address_while_connecting_is_looked_up_there() {
+    let mut env = Env::new();
+    beta_queue(&mut env, &[1]);
+    let other = Server::start();
+    other.set(|b| b.list = roms(&[1]));
+    env.connect.set(|l| l.blocked = true);
+    env.start();
+    env.until("connecting", |e| e.connect.set(|l| l.calls) == 1);
+    env.set_address(&other.url);
+    env.manager.settings_changed();
+    env.manager.accept_server();
+    env.connect.set(|l| l.blocked = false);
+    let state = env.until_done();
+    assert_eq!((state.run.downloaded, state.run.failed), (1, 0));
+    assert_eq!(other.requested(), [1]);
 }

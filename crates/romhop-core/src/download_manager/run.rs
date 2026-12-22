@@ -212,26 +212,23 @@ impl DownloadManager {
     fn download(&self, job: &Job, settings: &Settings, client: &RommClient, quit: &CancelToken) -> Result<GameOutcome> {
         // The address may have been saved since the game was claimed; ids belong to one server. Asked of the
         // running game, which "Continue" may have moved to this address meanwhile.
-        let other = {
-            let inner = lock(&self.inner);
-            let running = inner.running.as_ref();
-            running.is_some_and(|r| !same_server(&r.game.server, &settings.romm_url))
-        };
-        if other {
+        let running = lock(&self.inner).running.as_ref().map(|r| r.game.clone());
+        let running = running.unwrap_or_else(|| job.game.clone());
+        if !same_server(&running.server, &settings.romm_url) {
             return Err(Error::OtherServer);
         }
         if let Some(problem) = roms_root_problem(&settings.roms_root) {
             return Err(Error::RomsRoot(problem));
         }
-        let game = if job.game.needs_lookup {
+        let game = if running.needs_lookup {
             // Bound first: the lock must be free again for the lookup.
-            let unlisted = lock(&self.inner).unlisted.remove(&job.game.rom.id);
+            let unlisted = lock(&self.inner).unlisted.remove(&running.rom.id);
             if unlisted {
                 return Err(Error::NotOnServer);
             }
-            self.look_up(&job.game, client)?
+            self.look_up(job, &running, settings, client)?
         } else {
-            job.game.clone()
+            running
         };
         let stopped = || {
             if job.cancel.is_cancelled() {
@@ -311,16 +308,27 @@ impl DownloadManager {
     }
 
     /// Fill in the games of an old queue from the server list, all at once: listing takes seconds.
-    fn look_up(&self, game: &QueuedGame, client: &RommClient) -> Result<Arc<QueuedGame>> {
+    fn look_up(
+        &self,
+        job: &Job,
+        game: &QueuedGame,
+        settings: &Settings,
+        client: &RommClient,
+    ) -> Result<Arc<QueuedGame>> {
+        // Where the listing comes from: "Continue" may move the queue while it is on its way.
+        let server = &settings.romm_url;
         let listed = client.list_roms(None)?;
         let found = {
             let mut inner = lock(&self.inner);
             for entry in &mut inner.entries {
                 let QueueEntry::Game(queued) = entry else { continue };
                 if queued.needs_lookup
-                    && same_server(&queued.server, &game.server)
+                    && same_server(&queued.server, server)
                     && let Some(rom) = listed.iter().find(|r| r.id == queued.rom.id)
                 {
+                    if blank(&queued.server) {
+                        queued.server.clone_from(server);
+                    }
                     queued.rom = rom.clone();
                     queued.needs_lookup = false;
                 }
@@ -329,13 +337,16 @@ impl DownloadManager {
                 .entries
                 .iter()
                 .filter_map(|e| match e {
-                    QueueEntry::Game(g) if g.needs_lookup && same_server(&g.server, &game.server) => Some(g.rom.id),
+                    QueueEntry::Game(g) if g.needs_lookup && same_server(&g.server, server) => Some(g.rom.id),
                     _ => None,
                 })
                 // This one fails now.
                 .filter(|id| *id != game.rom.id)
                 .collect();
-            inner.unlisted.extend(unlisted);
+            // Another server or token may list them: a save since the claim has cleared these marks.
+            if inner.saved_settings == job.saved_settings {
+                inner.unlisted.extend(unlisted);
+            }
             let found = inner.entries.iter().find_map(|e| match e {
                 QueueEntry::Game(g) if g.rom.id == game.rom.id && !g.needs_lookup => Some(Arc::new(g.clone())),
                 _ => None,
@@ -384,7 +395,8 @@ impl DownloadManager {
         {
             let mut inner = lock(&self.inner);
             let now = (self.deps.clock)();
-            let cancelled = job.cancel.is_cancelled() && result.is_err();
+            // Also when the game turned out to be on disk already: a cancelled game is not "Finished".
+            let cancelled = job.cancel.is_cancelled();
             let stopped = stopping() && result.as_ref().is_err_and(broken);
             let Some(running) = inner.running.take() else { return };
             // The partial file of a game that stays.
@@ -393,6 +405,15 @@ impl DownloadManager {
             let measured = (job.saved_settings == inner.saved_settings)
                 .then(|| (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
             match result {
+                _ if cancelled => {
+                    // Under the lock: the game must be gone from the disk when it is gone from the queue.
+                    self.discard(settings, std::slice::from_ref(&running.game.rom));
+                    inner.remove_front(&running.game);
+                    inner.counts.cancelled += 1;
+                    if running.again {
+                        inner.entries.push(QueueEntry::Game(Arc::unwrap_or_clone(running.game)));
+                    }
+                }
                 Ok(outcome) => {
                     let outcome = match outcome {
                         GameOutcome::Downloaded(path) => {
@@ -408,16 +429,9 @@ impl DownloadManager {
                     };
                     self.finish(&mut inner, running.game, outcome);
                 }
-                Err(_) if cancelled => {
-                    // Under the lock: the game must be gone from the disk when it is gone from the queue.
-                    self.discard(settings, std::slice::from_ref(&running.game.rom));
-                    inner.remove_front(&running.game);
-                    inner.counts.cancelled += 1;
-                    if running.again {
-                        inner.entries.push(QueueEntry::Game(Arc::unwrap_or_clone(running.game)));
-                    }
-                }
                 Err(_) if stopped => inner.partial = measured,
+                // Listed with settings that are not the current ones any more: ask again.
+                Err(Error::NotOnServer) if job.saved_settings != inner.saved_settings => {}
                 Err(error) => match problem {
                     // Something was saved or answered meanwhile: just try again.
                     Some(

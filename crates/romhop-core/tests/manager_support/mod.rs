@@ -38,6 +38,8 @@ pub struct Behaviour {
     pub cut: HashSet<i64>,
     /// What `/api/roms` lists.
     pub list: Vec<Rom>,
+    /// Listings wait before the answer, which holds what was listed when they were asked.
+    pub hold_lists: bool,
     pub pings: usize,
     pub lists: usize,
     /// (rom id, Range header) of each content request.
@@ -132,6 +134,7 @@ impl Server {
                     b.lists += 1;
                     b.list.clone()
                 });
+                self.wait_while(|b| b.hold_lists);
                 let total = list.len();
                 (
                     200,
@@ -417,6 +420,7 @@ impl Drop for Env {
             b.hold.clear();
             b.stall.clear();
             b.hold_pings = false;
+            b.hold_lists = false;
         });
         self.quit();
         if let Some((_, thread)) = self.running.take()
