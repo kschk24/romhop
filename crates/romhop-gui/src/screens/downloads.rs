@@ -29,6 +29,7 @@ use crate::widgets::cover::cover_box;
 use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::progress::progress_bar;
+use crate::widgets::speed_graph::speed_graph;
 use crate::widgets::tooltip::{tooltip, truncated};
 use crate::widgets::{Button, Scrollable, Scrollbar};
 
@@ -680,6 +681,7 @@ impl DownloadsView {
             })
             .collect();
         let graph = self.vm.graph(narrow);
+        let (samples, peak) = self.vm.history();
         let dim = |top: f32| small(top).justify_between().text_color(t.text_dim);
         div()
             .relative()
@@ -707,7 +709,6 @@ impl DownloadsView {
                         }),
                     )),
             )
-            // The history's curve goes between the two lines.
             .child(
                 div()
                     .absolute()
@@ -725,6 +726,8 @@ impl DownloadsView {
                         ),
                     )
                     .child(line(92.).h(px(1.)).bg(t.border))
+                    // After the base line: a speed of 0 is drawn on it.
+                    .child(line(35.).h(px(57.)).child(speed_graph(samples, peak, graph.aria, cx)))
                     .child(dim(98.).child(graph.average).child(graph.peak)),
             )
     }

@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use super::{Remaining, SpeedView};
 
-const KEPT: usize = 300;
+/// Seconds of history kept: five minutes.
+pub const KEPT: usize = 300;
 const SHOWN: usize = 3;
 const GAME_WINDOW: usize = 10;
 const RUN_WINDOW: usize = 60;

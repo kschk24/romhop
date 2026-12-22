@@ -216,8 +216,13 @@ impl Default for FakeDownloads {
 impl FakeDownloads {
     /// Show this queue, as it is.
     pub fn set_state(&self, state: DownloadsState) {
-        *lock(&self.state) = state;
+        self.set_state_quietly(state);
         self.changed();
+    }
+
+    /// Change the queue without an event, as the manager while a download stalls.
+    pub fn set_state_quietly(&self, state: DownloadsState) {
+        *lock(&self.state) = state;
     }
 
     fn emit(&self, event: AppEvent) {

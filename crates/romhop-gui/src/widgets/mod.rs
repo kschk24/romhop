@@ -10,6 +10,7 @@ pub mod glyph;
 pub mod progress;
 mod scrollbar;
 mod segmented;
+pub mod speed_graph;
 pub mod text_input;
 mod theme_cards;
 pub mod tooltip;

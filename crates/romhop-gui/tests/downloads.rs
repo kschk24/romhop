@@ -612,3 +612,22 @@ fn a_drag_near_the_edge_scrolls_until_it_ends(cx: &mut TestAppContext) {
     after(cx, 500);
     assert_eq!(scrolled(&view, cx), end);
 }
+
+#[gpui::test]
+fn a_stalled_download_shows_zero_speed(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    let mut state = downloading(1);
+    state.speed.now = 4 << 20;
+    fakes.downloads.set_state(state.clone());
+    let (_shell, view, cx) = open(cx, &fakes);
+    let now = |cx: &mut VisualTestContext| cx.read_entity(&view, |view, _| view.vm().graph(false).now);
+    assert_eq!(now(cx), "4.0 MB/s");
+
+    // Nothing arrives, so no event does either.
+    state.speed.now = 0;
+    fakes.downloads.set_state_quietly(state);
+    cx.executor().advance_clock(Duration::from_millis(1100));
+    cx.run_until_parked();
+    assert_eq!(now(cx), "0.0 MB/s");
+}

@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use romhop_ui_model::fakes::{downloads_state, queued_game};
 use romhop_ui_model::vm::downloads::CardAction::{self, *};
-use romhop_ui_model::vm::downloads::{Art, Card, DownloadsVm, about, edge_speed, pointed_row, reveal};
+use romhop_ui_model::vm::downloads::{Art, Card, DownloadsVm, about, edge_speed, graph_points, pointed_row, reveal};
 use romhop_ui_model::vm::motion::{Motion, Placed, QueueCause, Shift, Transition};
 use romhop_ui_model::{
     Current, DownloadsState, EntryId, Error, Finished, Halt, LoginMissing, Outcome, Phase, Problem, QueueEntry, Rom,
@@ -310,7 +310,41 @@ fn speed_texts() {
         [narrow.label, &narrow.average, &narrow.peak],
         ["Last 5 min", "Avg 3.6", "Peak 4.2"]
     );
+    assert_eq!(wide.aria, "Speed, last 5 minutes: 4.0 MB/s");
+    assert_eq!(narrow.aria, wide.aria);
     assert_eq!(vm(downloads_state()).graph(false).now, "0.0 MB/s");
+}
+
+#[test]
+fn a_graph_without_speed_is_a_flat_line() {
+    for samples in [&[][..], &[0, 0, 0]] {
+        assert_eq!(graph_points(samples, 0, 380., 56.), [(0., 56.), (380., 56.)]);
+    }
+}
+
+#[test]
+fn the_peak_touches_the_top_and_a_short_history_starts_on_the_right() {
+    // 300 samples span 299 px: one a px.
+    assert_eq!(
+        graph_points(&[0, 10, 5], 10, 299., 56.),
+        [(297., 56.), (298., 0.), (299., 28.)]
+    );
+}
+
+#[test]
+fn many_samples_keep_peaks_and_stops_at_two_points_a_column() {
+    let mut samples = vec![50; 300];
+    samples[101] = 100;
+    samples[202] = 0;
+    for w in [200., 100.] {
+        let points = graph_points(&samples, 100, w, 56.);
+        assert!(points.iter().all(|(x, _)| (-0.01..=w).contains(x)));
+        assert_eq!(points.last(), Some(&(w, 28.)));
+        assert!(points.iter().any(|p| p.1 == 0.) && points.iter().any(|p| p.1 == 56.));
+        assert!(points.is_sorted_by(|a, b| a.0 < b.0));
+        let columns = points.chunk_by(|a, b| (a.0 as u32).min(w as u32 - 1) == (b.0 as u32).min(w as u32 - 1));
+        assert!(columns.into_iter().all(|c| c.len() <= 2), "{w}");
+    }
 }
 
 #[test]

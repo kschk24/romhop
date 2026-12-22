@@ -23,7 +23,7 @@ use crate::model::Rom;
 use crate::romm_client::RommClient;
 
 pub use queue_file::QueueFile;
-pub use speed::SpeedHistory;
+pub use speed::{KEPT as SPEED_SAMPLES, SpeedHistory};
 pub use state::{
     Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame, Remaining,
     RunCounts, SpeedView,

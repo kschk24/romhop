@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use chrono::{DateTime, Local};
 use romhop_core::Rom;
 use romhop_core::download_manager::{
-    Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame,
+    Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame, SPEED_SAMPLES,
 };
 
 use super::download::front_entry;
@@ -33,6 +33,7 @@ pub const GO_TO_LIBRARY: &str = "Go to library";
 const INSTALLING: &str = "Installing the update\u{2026}";
 const PAUSED: &str = "Paused";
 const DRAG_HINT: &str = "Drag to change the order";
+const GRAPH_LABEL: &str = "Speed, last 5 minutes";
 /// How close to the top or bottom of the list a drag scrolls it, in px.
 const EDGE: f32 = 40.;
 /// Scroll speed at the very edge, in px per second.
@@ -103,6 +104,8 @@ pub struct Graph {
     pub now: String,
     pub average: String,
     pub peak: String,
+    /// What a screen reader says for the curve.
+    pub aria: String,
 }
 
 /// A row of "Up next".
@@ -255,17 +258,26 @@ impl DownloadsVm {
             )
         } else {
             (
-                "Speed, last 5 minutes",
+                GRAPH_LABEL,
                 format!("Average {}", speed(average)),
                 format!("Peak {}", speed(peak)),
             )
         };
+        let now = speed(now);
         Graph {
             label,
-            now: speed(now),
+            aria: format!("{GRAPH_LABEL}: {now}"),
+            now,
             average,
             peak,
         }
+    }
+
+    /// The samples of the curve and the highest of them, for [`graph_points`].
+    pub fn history(&self) -> (Arc<[u64]>, u64) {
+        self.state
+            .as_ref()
+            .map_or_else(|| (Arc::from([]), 0), |s| (s.speed.samples.clone(), s.speed.peak))
     }
 
     pub fn waiting_rows(&self) -> &[WaitingRow] {
@@ -544,6 +556,35 @@ impl DownloadsVm {
             ..blank(Art::Cover((!game.needs_lookup).then(|| Box::new(game.rom.clone()))))
         }
     }
+}
+
+/// The curve of the speed history in an area `w` by `h` px, from its top left corner. The right edge is
+/// now and the width is five minutes, so a shorter history starts further right. `peak` touches the top.
+/// Of the samples in one pixel column only the highest and the lowest are kept.
+pub fn graph_points(samples: &[u64], peak: u64, w: f32, h: f32) -> Vec<(f32, f32)> {
+    if samples.is_empty() || peak == 0 {
+        return vec![(0., h), (w, h)];
+    }
+    let step = w / (SPEED_SAMPLES - 1) as f32;
+    let newest = samples.len() - 1;
+    let points: Vec<(f32, f32)> = samples
+        .iter()
+        .enumerate()
+        .map(|(i, &s)| (w - (newest - i) as f32 * step, h - h * (s as f32 / peak as f32)))
+        .collect();
+    // The newest sample sits on the right edge, which belongs to the last column.
+    let column = |x: f32| (x as usize).min((w as usize).saturating_sub(1));
+    points
+        .chunk_by(|a, b| column(a.0) == column(b.0))
+        .flat_map(|in_column| {
+            let by_height = |a: &usize, b: &usize| in_column[*a].1.total_cmp(&in_column[*b].1);
+            // Of equal ones the first and the last: a flat stretch keeps both its ends.
+            let highest = (0..in_column.len()).min_by(by_height).unwrap_or(0);
+            let lowest = (0..in_column.len()).max_by(by_height).unwrap_or(0);
+            let second = (highest != lowest).then(|| in_column[highest.max(lowest)]);
+            std::iter::once(in_column[highest.min(lowest)]).chain(second)
+        })
+        .collect()
 }
 
 /// `row`, or the last of `len` rows when the list got shorter; `None` in an empty list.

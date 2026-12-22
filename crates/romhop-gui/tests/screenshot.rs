@@ -488,6 +488,23 @@ fn game(id: i64, name: &str, platform: &str, size: u64) -> QueuedGame {
     queued_game(rom)
 }
 
+/// The speed history of the mockups, as five minutes of samples; `stalled`: its end has no download.
+fn speeds(stalled: bool) -> Arc<[u64]> {
+    let mut values = vec![35, 50, 62, 58, 70, 74, 66, 20, 32, 60, 72, 78, 74, 80, 76, 82, 79, 80];
+    if stalled {
+        values.drain(..3);
+        values.extend([0, 0, 0]);
+    }
+    let last = values.len() - 1;
+    (0..300)
+        .map(|i| {
+            let at = i as f32 * last as f32 / 299.;
+            let (a, b) = (values[at as usize] as f32, values[(at as usize + 1).min(last)] as f32);
+            ((a + (b - a) * at.fract()) / 82. * 4_404_019.) as u64
+        })
+        .collect()
+}
+
 /// The queue of the downloads mockups: one game at 62 %, six entries waiting, three finished.
 fn mockup_queue() -> DownloadsState {
     let ferry = game(100, "Star Ferry", "PlayStation 2", 2_254_857_830);
@@ -532,6 +549,7 @@ fn mockup_queue() -> DownloadsState {
     state.speed.now = 4 << 20;
     state.speed.average = 3_774_874;
     state.speed.peak = 4_404_019;
+    state.speed.samples = speeds(false);
     state.remaining = Remaining {
         games: 6,
         bytes: 5_261_334_937,
@@ -552,6 +570,7 @@ fn halted(halt: Halt) -> DownloadsState {
     state.partial = Some((current.done, current.total));
     state.halt = halt;
     state.speed.now = 0;
+    state.speed.samples = speeds(true);
     state.remaining.current_time = None;
     state
 }
@@ -583,6 +602,11 @@ fn downloads_shots() -> Vec<(&'static str, DownloadsState)> {
     installing.halt = Halt::InstallingUpdate;
     installing.speed.now = 0;
     installing.waiting = installing.waiting[5..].into();
+    // The connection hangs: nothing arrived for the last seconds.
+    let mut stalled = mockup_queue();
+    stalled.speed.now = 0;
+    stalled.speed.samples = speeds(true);
+    stalled.remaining.current_time = None;
     let mut finished = mockup_queue();
     finished.current = None;
     finished.waiting = [].into();
@@ -599,6 +623,7 @@ fn downloads_shots() -> Vec<(&'static str, DownloadsState)> {
         ("pausing", phase(Phase::Pausing)),
         ("cancelling", phase(Phase::Cancelling)),
         ("paused", halted(Halt::Paused)),
+        ("stalled", stalled),
         ("paused-update", paused_update),
         ("unreachable", problem(Problem::Unreachable)),
         ("token", problem(Problem::TokenRejected)),
