@@ -61,7 +61,7 @@ pub trait Platform: Send + Sync {
     }
 }
 
-/// Linux: abstract unix socket lock, tray-icon on a GTK thread, XDG autostart
+/// Linux: abstract unix socket lock, tray-icon (ksni) on its own thread, XDG autostart
 /// (`autostart_linux`), `xdg-open`, `notify-send` (`crate::notify`).
 pub struct LinuxPlatform;
 
@@ -242,21 +242,45 @@ mod linux {
         }
     }
 
-    fn icon(status: StatusClass) -> tray_icon::Icon {
-        let fill: [u8; 4] = match status {
-            StatusClass::Off => [0x80, 0x80, 0x80, 0xff],
-            StatusClass::Ok => [0x3b, 0xa5, 0x5d, 0xff],
-            StatusClass::Busy => [0xfa, 0xa6, 0x1a, 0xff],
-            StatusClass::Error => [0xed, 0x42, 0x45, 0xff],
-        };
-        let mut rgba = Vec::with_capacity(32 * 32 * 4);
-        for y in 0..32 {
-            for x in 0..32 {
-                let edge = x < 3 || y < 3 || x > 28 || y > 28;
-                rgba.extend_from_slice(if edge { &[0x58, 0x65, 0xf2, 0xff] } else { &fill });
-            }
+    const ICON_SIZE: u32 = 32;
+
+    /// Disc artwork per sync state (sources: `docs/design/tray_*.svg`).
+    fn icon_svg(status: StatusClass) -> String {
+        const OFF: &str = include_str!("../../assets/tray/tray_white.svg");
+        const OK: &str = include_str!("../../assets/tray/tray_green.svg");
+        const BUSY: &str = include_str!("../../assets/tray/tray_orange.svg");
+        match status {
+            StatusClass::Off => OFF.to_owned(),
+            StatusClass::Ok => OK.to_owned(),
+            StatusClass::Busy => BUSY.to_owned(),
+            // No error artwork: the orange disc with its gradient recolored.
+            StatusClass::Error => BUSY.replace("#ffbc0d", "#ed4245"),
         }
-        tray_icon::Icon::from_rgba(rgba, 32, 32).expect("static icon")
+    }
+
+    /// `ICON_SIZE` square RGBA with straight (not premultiplied) alpha, as `tray_icon` expects.
+    fn icon_rgba(status: StatusClass) -> Vec<u8> {
+        use resvg::{tiny_skia, usvg};
+        let tree = usvg::Tree::from_str(&icon_svg(status), &usvg::Options::default()).expect("static svg");
+        let mut pixmap = tiny_skia::Pixmap::new(ICON_SIZE, ICON_SIZE).expect("non-zero size");
+        let scale = ICON_SIZE as f32 / tree.size().width();
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
+        pixmap
+            .pixels()
+            .iter()
+            .flat_map(|p| {
+                let c = p.demultiply();
+                [c.red(), c.green(), c.blue(), c.alpha()]
+            })
+            .collect()
+    }
+
+    fn icon(status: StatusClass) -> tray_icon::Icon {
+        tray_icon::Icon::from_rgba(icon_rgba(status), ICON_SIZE, ICON_SIZE).expect("static icon")
     }
 
     enum TrayMsg {
@@ -265,12 +289,12 @@ mod linux {
         Menu(Vec<TrayEntry>),
     }
 
-    struct GtkTray {
+    struct SniTray {
         tx: mpsc::Sender<TrayMsg>,
         sync_running: Arc<AtomicBool>,
     }
 
-    impl Tray for GtkTray {
+    impl Tray for SniTray {
         fn set_status(&self, status: StatusClass) {
             let _ = self.tx.send(TrayMsg::Status(status));
         }
@@ -299,8 +323,8 @@ mod linux {
         ACTIONS.iter().find(|(_, i)| *i == id).map(|(a, _)| *a)
     }
 
-    /// The menu plus its disabled first line. The AppIndicator backend has no tooltips, so the tooltip
-    /// text (download progress, sync state) is shown here and updated in place via `set_text`.
+    /// The menu plus its disabled first line, which repeats the hover tooltip (download progress, sync
+    /// state) and is updated in place via `set_text`.
     fn build_menu(
         entries: &[TrayEntry],
         status: &str,
@@ -315,17 +339,13 @@ mod linux {
         Ok((menu, status_item))
     }
 
-    /// tray-icon lives on its own GTK thread (spike); status, tooltip and menu changes go there over a
-    /// channel, menu clicks come back as the events of `vm::tray::action_events`.
+    /// tray-icon lives on its own thread; status, tooltip and menu changes go there over a channel,
+    /// menu clicks come back as the events of `vm::tray::action_events`.
     pub fn tray(events: EventSink) -> PlatformResult<Box<dyn Tray>> {
         let (status_tx, status_rx) = mpsc::channel::<TrayMsg>();
         let sync_running = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
         std::thread::spawn(move || {
-            if let Err(e) = gtk::init() {
-                let _ = ready_tx.send(Err(e.to_string()));
-                return;
-            }
             let (menu, mut status_item) = match build_menu(&[], "romhop") {
                 Ok(m) => m,
                 Err(e) => {
@@ -333,9 +353,10 @@ mod linux {
                     return;
                 }
             };
+            // The title is the tooltip's heading, the tooltip its body.
             let tray = match tray_icon::TrayIconBuilder::new()
                 .with_menu(Box::new(menu))
-                .with_tooltip("romhop")
+                .with_title("romhop")
                 .with_icon(icon(StatusClass::Off))
                 .build()
             {
@@ -347,29 +368,26 @@ mod linux {
             };
             let _ = ready_tx.send(Ok(()));
             let mut status_text = String::from("romhop");
-            gtk::glib::timeout_add_local(Duration::from_millis(200), move || {
-                while let Ok(msg) = status_rx.try_recv() {
-                    match msg {
-                        TrayMsg::Status(s) => {
-                            let _ = tray.set_icon(Some(icon(s)));
-                        }
-                        TrayMsg::Tooltip(t) => {
-                            // Real tooltip where supported (no-op on AppIndicator), menu line everywhere.
-                            let _ = tray.set_tooltip(Some(&t));
-                            status_item.set_text(&t);
-                            status_text = t;
-                        }
-                        TrayMsg::Menu(entries) => {
-                            if let Ok((m, item)) = build_menu(&entries, &status_text) {
-                                status_item = item;
-                                tray.set_menu(Some(Box::new(m)));
-                            }
+            // Ends, removing the icon, once the `SniTray` handle is dropped.
+            for msg in status_rx {
+                match msg {
+                    TrayMsg::Status(s) => {
+                        let _ = tray.set_icon(Some(icon(s)));
+                    }
+                    TrayMsg::Tooltip(t) => {
+                        let body = t.strip_prefix("romhop: ").unwrap_or(&t);
+                        let _ = tray.set_tooltip(Some(body));
+                        status_item.set_text(&t);
+                        status_text = t;
+                    }
+                    TrayMsg::Menu(entries) => {
+                        if let Ok((m, item)) = build_menu(&entries, &status_text) {
+                            status_item = item;
+                            tray.set_menu(Some(Box::new(m)));
                         }
                     }
                 }
-                gtk::glib::ControlFlow::Continue
-            });
-            gtk::main();
+            }
         });
         let running = sync_running.clone();
         std::thread::spawn(move || {
@@ -382,12 +400,42 @@ mod linux {
             }
         });
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(())) => Ok(Box::new(GtkTray {
+            Ok(Ok(())) => Ok(Box::new(SniTray {
                 tx: status_tx,
                 sync_running,
             })),
             Ok(Err(e)) => Err(PlatformError::Other(e)),
             Err(_) => Err(PlatformError::Other("tray did not start".into())),
+        }
+    }
+
+    #[cfg(test)]
+    mod icon_tests {
+        use super::{ICON_SIZE, StatusClass, icon_rgba};
+
+        const ALL: [StatusClass; 4] = [StatusClass::Off, StatusClass::Ok, StatusClass::Busy, StatusClass::Error];
+
+        fn alpha(rgba: &[u8], x: u32, y: u32) -> u8 {
+            rgba[((y * ICON_SIZE + x) * 4 + 3) as usize]
+        }
+
+        #[test]
+        fn icon_is_a_disc_with_a_hole() {
+            for status in ALL {
+                let rgba = icon_rgba(status);
+                assert_eq!(alpha(&rgba, 0, 0), 0, "corner {status:?}");
+                assert_eq!(alpha(&rgba, 16, 16), 0, "hole {status:?}");
+                assert_eq!(alpha(&rgba, 16, 6), 0xff, "ring {status:?}");
+            }
+        }
+
+        #[test]
+        fn every_status_looks_different() {
+            for (i, a) in ALL.iter().enumerate() {
+                for b in &ALL[i + 1..] {
+                    assert_ne!(icon_rgba(*a), icon_rgba(*b), "{a:?} vs {b:?}");
+                }
+            }
         }
     }
 }

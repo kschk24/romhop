@@ -140,6 +140,7 @@ impl Shell {
         };
         // Later pushes only happen on change, and sync may stay off for the whole run.
         if let Some(tray) = &shell.tray {
+            tray.set_tooltip(&shell.tray_vm.tooltip());
             tray.set_menu(&shell.tray_vm.entries(), false);
         }
         let detail = shell.detail.clone();
@@ -236,11 +237,13 @@ impl Shell {
         // The sync indicator's vm is the truth for sync state (it also folds in `Stopped`, restarts and
         // toggles); the tray follows it for icon colour, tooltip and the Start/Stop menu entry.
         let before = (self.tray_vm.sync_running(), self.tray_vm.tooltip());
+        // Read first: `on_event` already stores the state of a sync event.
+        let state_before = self.tray_vm.sync_state();
         self.tray_vm.on_event(ev);
         let sync_state = self.sync.read(cx).vm().state();
-        let state_changed = self.tray_vm.set_sync_state(sync_state);
+        self.tray_vm.set_sync_state(sync_state);
         if let Some(tray) = &self.tray {
-            if state_changed {
+            if state_before != Some(sync_state) {
                 tray.set_status(status_class(sync_state));
             }
             if before != (self.tray_vm.sync_running(), self.tray_vm.tooltip()) {
