@@ -1,9 +1,11 @@
 ---
 id: TASK-088.08
 title: 'Downloads screen: speed graph'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 21:16'
+updated_date: '2026-12-22 23:16'
 labels:
   - rust-gui
   - downloads-view
