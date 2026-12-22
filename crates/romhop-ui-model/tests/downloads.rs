@@ -4,9 +4,10 @@ use std::time::{Duration, SystemTime};
 
 use romhop_ui_model::fakes::{downloads_state, queued_game};
 use romhop_ui_model::vm::downloads::CardAction::{self, *};
-use romhop_ui_model::vm::downloads::{Art, Card, DownloadsVm, about};
+use romhop_ui_model::vm::downloads::{Art, Card, DownloadsVm, about, edge_speed, pointed_row, reveal};
+use romhop_ui_model::vm::motion::{Motion, Placed, QueueCause, Shift, Transition};
 use romhop_ui_model::{
-    Current, DownloadsState, Error, Finished, Halt, LoginMissing, Outcome, Phase, Problem, QueueEntry, Rom,
+    Current, DownloadsState, EntryId, Error, Finished, Halt, LoginMissing, Outcome, Phase, Problem, QueueEntry, Rom,
     RomsRootIssue,
 };
 
@@ -344,4 +345,111 @@ fn progress_alone_does_not_rebuild_the_rows() {
     s.halt = Halt::Paused;
     assert!(v.apply(&Arc::new(s)));
     assert!(v.waiting_rows().is_empty());
+}
+
+/// Three games waiting while another one downloads.
+fn three() -> DownloadsVm {
+    vm(state(
+        Some(Phase::Downloading),
+        (2..=4).map(entry).collect(),
+        Halt::None,
+    ))
+}
+
+fn game_id(id: i64) -> EntryId {
+    EntryId::Game(id)
+}
+
+#[test]
+fn a_drop_names_the_row_it_lands_before() {
+    let vm = three();
+    // On itself, and next to itself.
+    assert_eq!(vm.drop_target(game_id(3), 1, false), None);
+    assert_eq!(vm.drop_target(game_id(3), 1, true), None);
+    assert_eq!(vm.drop_target(game_id(3), 0, true), None);
+    assert_eq!(vm.drop_target(game_id(3), 2, false), None);
+    // Above and below a row.
+    assert_eq!(vm.drop_target(game_id(4), 0, false), Some(Some(game_id(2))));
+    assert_eq!(vm.drop_target(game_id(4), 0, true), Some(Some(game_id(3))));
+    // At the end, from below the last row too.
+    assert_eq!(vm.drop_target(game_id(2), 2, true), Some(None));
+    assert_eq!(vm.drop_target(game_id(2), 9, false), Some(None));
+    // Left the queue, or became the card's game.
+    assert_eq!(vm.drop_target(game_id(1), 2, true), None);
+    assert_eq!(vm.drop_gap(game_id(9), 0, false), None);
+}
+
+#[test]
+fn alt_up_and_down_step_over_one_row() {
+    let vm = three();
+    assert_eq!(vm.step_target(game_id(2), true), None);
+    assert_eq!(vm.step_target(game_id(4), false), None);
+    assert_eq!(vm.step_target(game_id(3), true), Some(Some(game_id(2))));
+    assert_eq!(vm.step_target(game_id(2), false), Some(Some(game_id(4))));
+    assert_eq!(vm.step_target(game_id(3), false), Some(None));
+}
+
+#[test]
+fn focus_after_a_removal() {
+    // The middle row went: the next one stands in its place. The last went: the one before.
+    let left = |ids: &[i64]| {
+        vm(state(
+            Some(Phase::Downloading),
+            ids.iter().copied().map(entry).collect(),
+            Halt::None,
+        ))
+    };
+    assert_eq!(left(&[2, 4]).focus_after_remove(1), Some(1));
+    assert_eq!(left(&[2, 3]).focus_after_remove(2), Some(1));
+    assert_eq!(three().focus_after_remove(0), Some(0));
+    assert_eq!(left(&[]).focus_after_remove(0), None);
+}
+
+#[test]
+fn only_a_drop_and_clicks_slide() {
+    use QueueCause::*;
+    let vm = three();
+    let moved = |cause| vm.motion_after(cause, game_id(3), Some(2));
+    for cause in [Drop, MoveToTop, Remove] {
+        assert_eq!(moved(cause), Motion::Reorder);
+    }
+    assert_eq!(moved(Key), Motion::Instant);
+    assert_eq!(moved(Other), Motion::Instant);
+    // The action changed nothing.
+    assert_eq!(vm.motion_after(Remove, game_id(3), Some(1)), Motion::Instant);
+}
+
+#[test]
+fn the_edge_scrolls_faster_the_closer_the_pointer_is() {
+    assert_eq!(edge_speed(40.), 0.);
+    assert_eq!(edge_speed(20.), 300.);
+    assert_eq!(edge_speed(0.), 600.);
+    assert_eq!(edge_speed(300.), 0.);
+}
+
+#[test]
+fn pointer_and_scroll_positions() {
+    assert_eq!(pointed_row(-10., 40.), (0, false));
+    assert_eq!(pointed_row(39., 40.), (0, false));
+    assert_eq!(pointed_row(59., 40.), (0, false));
+    assert_eq!(pointed_row(60., 40.), (0, true));
+    assert_eq!(pointed_row(125., 40.), (2, false));
+    // Visible: stays. Above or below: just into view.
+    assert_eq!(reveal(100., 200., 120., 158.), 100.);
+    assert_eq!(reveal(100., 200., 36., 82.), 36.);
+    assert_eq!(reveal(100., 200., 396., 442.), 242.);
+}
+
+#[test]
+fn the_drag_hint_needs_two_rows() {
+    assert_eq!(three().drag_hint(), Some("Drag to change the order"));
+    assert_eq!(vm(state(None, vec![entry(1), entry(2)], Halt::None)).drag_hint(), None);
+}
+
+#[test]
+fn a_reorder_slides_the_rows_that_stay_and_adds_others_at_once() {
+    let from = vec![Placed { id: 1, x: 0., y: 80. }];
+    let moving = Transition::new(Motion::Reorder, from).unwrap();
+    assert_eq!(moving.shift(1, (0., 40.), 0.).dy, 40.);
+    assert_eq!(moving.shift(2, (0., 40.), 0.), Shift::NONE);
 }

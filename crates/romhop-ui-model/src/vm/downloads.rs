@@ -16,6 +16,7 @@ use romhop_core::download_manager::{
 
 use super::download::front_entry;
 use super::failure;
+use super::motion::{Motion, QueueCause, motion_for_queue};
 use crate::{human_size, human_speed};
 
 pub const TITLE: &str = "Downloads";
@@ -31,6 +32,11 @@ pub const EMPTY_TEXT: &str = "Select games in the library to download them.";
 pub const GO_TO_LIBRARY: &str = "Go to library";
 const INSTALLING: &str = "Installing the update\u{2026}";
 const PAUSED: &str = "Paused";
+const DRAG_HINT: &str = "Drag to change the order";
+/// How close to the top or bottom of the list a drag scrolls it, in px.
+const EDGE: f32 = 40.;
+/// Scroll speed at the very edge, in px per second.
+const EDGE_SPEED: f32 = 600.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardAction {
@@ -130,6 +136,19 @@ impl FinishedRow {
     pub fn failed(&self) -> bool {
         self.time.is_none()
     }
+
+    pub fn key(&self) -> RowKey {
+        RowKey::Finished(self.rom_id, self.settled)
+    }
+}
+
+/// What stands in one place of the list, told apart across changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowKey {
+    Waiting(EntryId),
+    FinishedHeader,
+    /// Rom id and when it was done with.
+    Finished(i64, SystemTime),
 }
 
 #[derive(Debug, Default)]
@@ -266,6 +285,70 @@ impl DownloadsVm {
     pub fn finished_cover(&self, row: &FinishedRow) -> Option<&Rom> {
         let game = &self.state.as_ref()?.finished.get(row.at)?.game;
         (!game.needs_lookup).then_some(&game.rom)
+    }
+
+    pub fn drag_hint(&self) -> Option<&'static str> {
+        (self.waiting.len() >= 2).then_some(DRAG_HINT)
+    }
+
+    /// The place of `entry` in "Up next".
+    pub fn row_of(&self, entry: EntryId) -> Option<usize> {
+        self.waiting.iter().position(|r| r.id == entry)
+    }
+
+    /// The gap before which the dragged row would land (0 is above the first row) while the pointer is
+    /// over `row`; rows past the end mean below the last. `None`: the dragged entry left "Up next".
+    pub fn drop_gap(&self, dragged: EntryId, row: usize, lower_half: bool) -> Option<usize> {
+        self.row_of(dragged)?;
+        Some(row.saturating_add(usize::from(lower_half)).min(self.waiting.len()))
+    }
+
+    /// What a drop does, for [`move_before`](crate::DownloadService::move_before): `None` is no move,
+    /// `Some(None)` to the end.
+    pub fn drop_target(&self, dragged: EntryId, row: usize, lower_half: bool) -> Option<Option<EntryId>> {
+        let gap = self.drop_gap(dragged, row, lower_half)?;
+        let from = self.row_of(dragged)?;
+        // Just above and just below itself is where it is.
+        (gap != from && gap != from + 1).then(|| self.waiting.get(gap).map(|r| r.id))
+    }
+
+    /// What Alt+Up (`up`) or Alt+Down does with `entry`, as [`drop_target`](Self::drop_target).
+    pub fn step_target(&self, entry: EntryId, up: bool) -> Option<Option<EntryId>> {
+        let from = self.row_of(entry)?;
+        if up {
+            self.drop_target(entry, from.checked_sub(1)?, false)
+        } else {
+            self.drop_target(entry, from + 1, true)
+        }
+    }
+
+    /// The row of "Up next" that takes the focus when the focused row `row` is gone: the next one, else
+    /// the one before. `None`: no row is left.
+    pub fn focus_after_remove(&self, row: usize) -> Option<usize> {
+        nearest(row, self.waiting.len())
+    }
+
+    /// Whether the queue change which `cause` led to slides. `was` is the row of `entry` before it: an
+    /// entry that stayed put means the action changed nothing.
+    pub fn motion_after(&self, cause: QueueCause, entry: EntryId, was: Option<usize>) -> Motion {
+        if self.row_of(entry) == was {
+            Motion::Instant
+        } else {
+            motion_for_queue(cause)
+        }
+    }
+
+    /// Every row and the "Finished" header with its place in the list, the "Up next" header being 0.
+    pub fn slots(&self) -> impl Iterator<Item = (RowKey, usize)> + '_ {
+        let upper = if self.waiting.is_empty() {
+            0
+        } else {
+            self.waiting.len() + 1
+        };
+        let waiting = self.waiting.iter().map(|r| RowKey::Waiting(r.id)).zip(1..);
+        let header = (!self.finished.is_empty()).then_some((RowKey::FinishedHeader, upper));
+        let finished = self.finished.iter().map(FinishedRow::key).zip(upper + 1..);
+        waiting.chain(header).chain(finished)
     }
 
     /// "1 failed, 2 done".
@@ -461,6 +544,32 @@ impl DownloadsVm {
             ..blank(Art::Cover((!game.needs_lookup).then(|| Box::new(game.rom.clone()))))
         }
     }
+}
+
+/// `row`, or the last of `len` rows when the list got shorter; `None` in an empty list.
+pub fn nearest(row: usize, len: usize) -> Option<usize> {
+    len.checked_sub(1).map(|last| row.min(last))
+}
+
+/// The row of "Up next" under a pointer `y` px below the top of the list's content, and whether it is in
+/// the lower half. The first item is the header: above the rows.
+pub fn pointed_row(y: f32, item_h: f32) -> (usize, bool) {
+    if y < item_h {
+        return (0, false);
+    }
+    let item = (y / item_h) as usize;
+    (item - 1, y - item as f32 * item_h >= item_h / 2.)
+}
+
+/// How fast a drag scrolls, in px per second, `distance` px inside an edge of the list.
+pub fn edge_speed(distance: f32) -> f32 {
+    EDGE_SPEED * ((EDGE - distance) / EDGE).clamp(0., 1.)
+}
+
+/// The scroll position that shows `top..bottom` of the content in a viewport `height` px high, moving
+/// as little as needed from `scrolled`.
+pub fn reveal(scrolled: f32, height: f32, top: f32, bottom: f32) -> f32 {
+    scrolled.max(bottom - height).min(top).max(0.)
 }
 
 /// "less than a minute", "about 20 min", "about 1 h 20 min".

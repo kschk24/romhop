@@ -1,6 +1,7 @@
-//! Gallery tile motion (TASK-075): which layout changes move, and where a tile is mid-way.
-//! Positions are px relative to the top left corner of the grid viewport.
+//! Gallery tile and download row motion: which changes move, and where something is mid-way.
+//! Positions are px relative to the top left corner of the grid or list viewport.
 use std::collections::HashSet;
+use std::hash::Hash;
 use std::time::Duration;
 
 use super::gallery::{GAP, Grid, PAD};
@@ -34,6 +35,28 @@ pub enum LayoutChange {
     DetailPanel,
 }
 
+/// What changed the download queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueCause {
+    /// A row was dropped somewhere else.
+    Drop,
+    /// A click on "Move to top".
+    MoveToTop,
+    /// A click on "Remove from queue".
+    Remove,
+    /// Alt+Up, Alt+Down, Alt+Home or Delete. Held keys would lag behind a slide.
+    Key,
+    /// The queue moved on, rows came, "Clear" or "Remove all": the list would never rest.
+    Other,
+}
+
+pub fn motion_for_queue(cause: QueueCause) -> Motion {
+    match cause {
+        QueueCause::Drop | QueueCause::MoveToTop | QueueCause::Remove => Motion::Reorder,
+        QueueCause::Key | QueueCause::Other => Motion::Instant,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
     /// The new layout appears at once.
@@ -42,6 +65,8 @@ pub enum Motion {
     Fade,
     /// Tiles that stay slide to their new slot; the others fade in or out.
     Slide,
+    /// Rows that stay slide to their new slot; the others appear or go at once.
+    Reorder,
 }
 
 /// Every change slides for now, search keystrokes included (TASK-075).
@@ -49,10 +74,10 @@ pub fn motion_for(_change: LayoutChange) -> Motion {
     Motion::Slide
 }
 
-/// A tile as it was last painted.
+/// A tile or row as it was last on screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Placed {
-    pub id: i64,
+pub struct Placed<K = i64> {
+    pub id: K,
     pub x: f32,
     pub y: f32,
 }
@@ -96,25 +121,26 @@ pub fn progress(elapsed: Duration) -> f32 {
 /// One running change. `from` is what was on screen when it started, including tiles that were still
 /// moving, so a second change picks them up where they are.
 #[derive(Debug, Clone)]
-pub struct Transition {
+pub struct Transition<K = i64> {
     motion: Motion,
-    from: Vec<Placed>,
+    from: Vec<Placed<K>>,
 }
 
-impl Transition {
+impl<K: Copy + Eq + Hash> Transition<K> {
     /// `None` when there is nothing to animate.
-    pub fn new(motion: Motion, from: Vec<Placed>) -> Option<Self> {
+    pub fn new(motion: Motion, from: Vec<Placed<K>>) -> Option<Self> {
         (motion != Motion::Instant).then_some(Self { motion, from })
     }
 
     /// The tile `id` whose slot is at `(x, y)`, at progress `p`.
-    pub fn shift(&self, id: i64, (x, y): (f32, f32), p: f32) -> Shift {
+    pub fn shift(&self, id: K, (x, y): (f32, f32), p: f32) -> Shift {
         match self.from.iter().find(|f| f.id == id) {
-            Some(f) if self.motion == Motion::Slide => Shift {
+            Some(f) if self.motion != Motion::Fade => Shift {
                 dx: (f.x - x) * (1. - p),
                 dy: (f.y - y) * (1. - p),
                 opacity: 1.,
             },
+            _ if self.motion == Motion::Reorder => Shift::NONE,
             _ => Shift {
                 dx: 0.,
                 dy: 0.,
@@ -125,7 +151,7 @@ impl Transition {
 
     /// Tiles to draw while they fade out: those of `from` which the new layout does not show.
     /// A fade moves nothing, so there every old tile leaves.
-    pub fn leaving<'a>(&'a self, stays: &'a HashSet<i64>) -> impl Iterator<Item = Placed> + 'a {
+    pub fn leaving<'a>(&'a self, stays: &'a HashSet<K>) -> impl Iterator<Item = Placed<K>> + 'a {
         self.from
             .iter()
             .copied()
