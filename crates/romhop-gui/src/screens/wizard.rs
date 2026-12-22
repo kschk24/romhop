@@ -2,15 +2,18 @@
 use std::path::PathBuf;
 
 use gpui::{
-    AnyElement, App, Context, Entity, IntoElement, PathPromptOptions, Render, SharedString, Subscription, Window, div,
-    prelude::*,
+    AnyElement, Context, Div, Entity, Focusable as _, IntoElement, PathPromptOptions, Render, SharedString,
+    Subscription, Window, div, prelude::*, px,
 };
 use romhop_ui_model::vm::activity::connected_line;
-use romhop_ui_model::vm::wizard::{self, NextAction, TestState, WizardPage, WizardVm};
+use romhop_ui_model::vm::wizard::{self, DetectState, NextAction, TestState, WizardPage, WizardVm, tilde};
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, ServiceResult};
 
+use super::upload::{dialog_button, note};
+use crate::theme::Theme;
+use crate::widgets::glyph::Icon;
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{Button, Checkbox, Dialog};
+use crate::widgets::{Checkbox, Dialog};
 use crate::{Ui, run_bg, theme};
 
 /// Which path field a Browse/Changed belongs to.
@@ -33,6 +36,8 @@ pub struct WizardDialog {
     /// Finish refused (unusable ROMs folder) or save failed: shown above the footer.
     error: Option<String>,
     saving: bool,
+    /// The page of the last frame: a change moves the focus.
+    shown: WizardPage,
     _subs: Vec<Subscription>,
 }
 
@@ -46,12 +51,11 @@ impl WizardDialog {
                 i
             })
         };
-        let path_text = |p: &PathBuf| p.to_string_lossy().into_owned();
-        let url = input(cx, "http://romm.local", false, vm.url().to_string());
-        let token = input(cx, "rmm_...", true, String::new());
-        let roms = input(cx, "/path/to/roms", false, path_text(vm.roms_root()));
-        let saves = input(cx, "RetroArch saves", false, path_text(vm.saves_dir()));
-        let states = input(cx, "RetroArch states", false, path_text(vm.states_dir()));
+        let url = input(cx, "http://romm.local:8080", false, vm.url().to_string());
+        let token = input(cx, "rmm_\u{2026}", true, String::new());
+        let roms = input(cx, "/home/you/ROMs", false, tilde(vm.roms_root()));
+        let saves = input(cx, "Default folder", false, tilde(vm.saves_dir()));
+        let states = input(cx, "Default folder", false, tilde(vm.states_dir()));
 
         let subs = vec![
             cx.subscribe(&url, |this: &mut Self, _, ev: &TextInputEvent, cx| {
@@ -95,6 +99,7 @@ impl WizardDialog {
             states,
             error: None,
             saving: false,
+            shown: WizardPage::Connection,
             _subs: subs,
         }
     }
@@ -131,7 +136,7 @@ impl WizardDialog {
 
     /// Programmatic path change (detect / browse): VM + input text.
     fn set_path(&mut self, field: PathField, p: PathBuf, cx: &mut Context<Self>) {
-        let text = p.to_string_lossy().into_owned();
+        let text = tilde(&p);
         self.store_path(field, p);
         self.input_for(field).clone().update(cx, |i, cx| i.set_text(&text, cx));
         cx.notify();
@@ -167,7 +172,7 @@ impl WizardDialog {
             (PathField::Saves, self.vm.saves_dir().clone()),
             (PathField::States, self.vm.states_dir().clone()),
         ] {
-            let text = p.to_string_lossy().into_owned();
+            let text = tilde(&p);
             self.input_for(field).clone().update(cx, |i, cx| i.set_text(&text, cx));
         }
         cx.notify();
@@ -180,10 +185,7 @@ impl WizardDialog {
             move || (svc.detect_retroarch(), svc.detect_roms_root()),
             |this: &mut Self, (ra, esde), cx| {
                 this.vm.apply_esde_roms_root(esde);
-                match ra {
-                    Some(d) => this.vm.apply_detect(d),
-                    None => this.error = Some("RetroArch not found".into()),
-                }
+                this.vm.detect_finished(ra);
                 this.sync_paths(cx);
             },
         );
@@ -254,100 +256,117 @@ impl WizardDialog {
         cx.notify();
     }
 
-    fn row(label: &str, field: AnyElement, cx: &App) -> AnyElement {
-        let t = theme::theme(cx);
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(
-                div()
-                    .w_32()
-                    .text_color(t.text_dim)
-                    .child(SharedString::from(label.to_string())),
-            )
-            .child(div().flex_1().child(field))
-            .into_any_element()
+    /// Label above the field, anything else (hint) below it.
+    fn field(label: &'static str, field: impl IntoElement) -> Div {
+        div().flex().flex_col().gap_1().child(label).child(field)
     }
 
-    fn path_row(&self, label: &str, id: &'static str, field: PathField, cx: &mut Context<Self>) -> AnyElement {
+    fn path_field(&self, label: &'static str, id: &'static str, field: PathField, cx: &mut Context<Self>) -> Div {
         let t = theme::theme(cx);
-        let input = self.input_for(field).clone();
-        let browse = Button::new(id, "Browse\u{2026}")
-            .on_surface(t.raised)
-            .on_click(cx.listener(move |this, _, _, cx| this.browse(field, cx)));
-        Self::row(
+        let browse =
+            dialog_button(id, "Browse\u{2026}", &t).on_click(cx.listener(move |this, _, _, cx| this.browse(field, cx)));
+        Self::field(
             label,
             div()
                 .flex()
                 .gap_2()
-                .child(div().flex_1().child(input))
-                .child(browse)
-                .into_any_element(),
-            cx,
+                .child(div().flex_1().min_w_0().child(self.input_for(field).clone()))
+                .child(browse),
         )
     }
 
-    fn body(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let t = theme::theme(cx);
-        match self.vm.page() {
-            WizardPage::Connection => {
-                let test_btn = if self.vm.can_test() {
-                    Button::new("wiz-test", "Test connection")
-                        .on_surface(t.raised)
-                        .on_click(cx.listener(|this, _, _, cx| this.start_test(cx)))
-                        .into_any_element()
-                } else {
-                    Button::new("wiz-test", "Testing\u{2026}")
-                        .on_surface(t.raised)
-                        .disabled(true)
-                        .into_any_element()
-                };
-                let status_color = match self.vm.test() {
-                    TestState::Ok => t.ok,
-                    TestState::Failed(_) => t.error,
-                    _ => t.text_dim,
-                };
+    /// Three bars in the stripe colors, filled up to the current page.
+    fn step_bars(&self, t: &Theme) -> Div {
+        let step = self.vm.step();
+        div()
+            .flex()
+            .gap_2()
+            .children([t.olive, t.yellow, t.orange].into_iter().enumerate().map(|(i, color)| {
                 div()
+                    .flex_1()
+                    .h(px(4.))
+                    .rounded(px(2.))
+                    .bg(if i < step { color } else { t.control })
+            }))
+    }
+
+    fn connection_page(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
+        let test_btn = if self.vm.can_test() {
+            dialog_button("wiz-test", "Test connection", t).on_click(cx.listener(|this, _, _, cx| this.start_test(cx)))
+        } else {
+            dialog_button("wiz-test", "Testing\u{2026}", t).disabled(true)
+        };
+        let status = match self.vm.test() {
+            TestState::Ok => Some(note(Icon::Check, t.ok, self.vm.test_status())),
+            TestState::Failed(_) => Some(note(Icon::Alert, t.error, self.vm.test_status())),
+            TestState::Untested | TestState::Testing => None,
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(Self::field("RomM URL", self.url.clone()))
+            .child(
+                Self::field("API token", self.token.clone()).child(
+                    div()
+                        .text_size(px(t.font_size_sm))
+                        .text_color(t.text_dim)
+                        .child("Kept in the system keyring, never in a file."),
+                ),
+            )
+            .child(div().flex().child(test_btn))
+            .children(status)
+    }
+
+    fn paths_page(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
+        let detect = dialog_button("wiz-detect", "Detect from RetroArch", t)
+            .on_click(cx.listener(|this, _, _, cx| this.detect(cx)));
+        let found = self.vm.detect_state();
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(self.path_field("ROMs folder", "wiz-browse-roms", PathField::Roms, cx))
+            .child(self.path_field("Saves folder", "wiz-browse-saves", PathField::Saves, cx))
+            .child(self.path_field("States folder", "wiz-browse-states", PathField::States, cx))
+            .child(
+                div()
+                    .mt_2()
                     .flex()
-                    .flex_col()
+                    .items_center()
                     .gap_3()
-                    .child(Self::row("RomM URL", self.url.clone().into_any_element(), cx))
-                    .child(Self::row("API token", self.token.clone().into_any_element(), cx))
-                    .child(
-                        div().flex().items_center().gap_3().child(test_btn).child(
-                            div()
-                                .text_color(status_color)
-                                .child(SharedString::from(self.vm.test_status())),
-                        ),
-                    )
-                    .into_any_element()
-            }
-            WizardPage::Paths => div()
+                    .child(detect)
+                    .children((found == DetectState::Found).then(|| note(Icon::Check, t.ok, "Folders found"))),
+            )
+            .children(
+                (found == DetectState::NotFound)
+                    .then(|| note(Icon::Alert, t.warn, "RetroArch not found. Choose the folders by hand.")),
+            )
+    }
+
+    fn finish_page(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
+        let on = self.vm.scan();
+        let rows = self.vm.summary().into_iter().map(|(label, value)| {
+            div()
                 .flex()
-                .flex_col()
-                .gap_3()
-                .child(self.path_row("ROMs folder", "wiz-browse-roms", PathField::Roms, cx))
-                .child(self.path_row("RetroArch saves", "wiz-browse-saves", PathField::Saves, cx))
-                .child(self.path_row("RetroArch states", "wiz-browse-states", PathField::States, cx))
-                .child(
-                    div().child(
-                        Button::new("wiz-detect", "Detect from RetroArch")
-                            .on_surface(t.raised)
-                            .on_click(cx.listener(|this, _, _, cx| this.detect(cx))),
-                    ),
-                )
-                .into_any_element(),
-            WizardPage::Finish => {
-                let on = self.vm.scan();
+                .child(div().flex_none().w(px(64.)).text_color(t.text_dim).child(label))
+                .child(div().flex_1().min_w_0().truncate().child(SharedString::from(value)))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child("romhop saves these settings:")
+            .child(div().flex().flex_col().gap_1().children(rows))
+            .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap_3()
                     .child(
                         Checkbox::new("wiz-scan", on)
                             .on_surface(t.raised)
-                            .label("Scan local library now to enable save sync for existing games")
+                            .disabled(self.saving)
+                            .label("Scan the local library now")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let on = !this.vm.scan();
                                 this.vm.set_scan(on);
@@ -356,79 +375,94 @@ impl WizardDialog {
                     )
                     .child(
                         div()
+                            .pl_6()
+                            .text_size(px(t.font_size_sm))
                             .text_color(t.text_dim)
-                            .child("Click Finish to save your settings."),
-                    )
-                    .into_any_element()
-            }
-        }
+                            .child("Lets saves sync for games you already have."),
+                    ),
+            )
+            .children(self.error.clone().map(|e| note(Icon::Alert, t.error, e)))
     }
 
-    fn footer(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let t = theme::theme(cx);
-        let mut out = vec![
-            Button::new("wiz-cancel", "Cancel")
-                .on_surface(t.raised)
+    fn footer(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        if let Some(hint) = self.vm.footer_hint() {
+            out.push(
+                div()
+                    .mr_auto()
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(t.font_size_sm))
+                    .text_color(t.text_dim)
+                    .child(hint)
+                    .into_any_element(),
+            );
+        }
+        out.push(
+            dialog_button("wiz-cancel", "Cancel", t)
+                .ghost()
+                .disabled(self.saving)
                 .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
                 .into_any_element(),
-        ];
-        out.push(if self.vm.can_back() {
-            Button::new("wiz-back", "Back")
-                .on_surface(t.raised)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.vm.back();
-                    this.error = None;
-                    cx.notify();
-                }))
-                .into_any_element()
-        } else {
-            Button::new("wiz-back", "Back")
-                .on_surface(t.raised)
-                .disabled(true)
-                .into_any_element()
-        });
-        out.push(match self.vm.page() {
-            WizardPage::Finish if !self.saving => Button::new("wiz-finish", "Finish")
-                .on_surface(t.raised)
-                .primary()
-                .on_click(cx.listener(|this, _, _, cx| this.finish(cx)))
-                .into_any_element(),
-            WizardPage::Finish => Button::new("wiz-finish", "Saving\u{2026}")
-                .on_surface(t.raised)
-                .disabled(true)
-                .into_any_element(),
-            _ if self.vm.next_enabled() => Button::new("wiz-next", self.vm.next_label())
-                .on_surface(t.raised)
-                .primary()
-                .on_click(cx.listener(|this, _, _, cx| {
+        );
+        if self.vm.can_back() {
+            out.push(
+                dialog_button("wiz-back", "Back", t)
+                    .disabled(self.saving)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.vm.back();
+                        this.error = None;
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            );
+        }
+        // One id on every page, so the focus stays on the main button when the page changes.
+        let main = |label: &'static str| dialog_button("wiz-next", label, t);
+        out.push(
+            match self.vm.page() {
+                WizardPage::Finish if self.saving => main("Saving\u{2026}").disabled(true),
+                WizardPage::Finish => main("Finish")
+                    .primary()
+                    .on_click(cx.listener(|this, _, _, cx| this.finish(cx))),
+                _ if self.vm.next_enabled() => main("Next").primary().on_click(cx.listener(|this, _, _, cx| {
                     if this.vm.next_clicked() == NextAction::StartTest {
                         this.run_test(cx);
                     }
                     cx.notify();
-                }))
-                .into_any_element(),
-            _ => Button::new("wiz-next", self.vm.next_label())
-                .on_surface(t.raised)
-                .disabled(true)
-                .into_any_element(),
-        });
+                })),
+                _ => main("Next").disabled(true),
+            }
+            .into_any_element(),
+        );
         out
     }
 }
 
 impl Render for WizardDialog {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::theme(cx);
-        let title = match self.vm.page() {
-            WizardPage::Connection => "romhop setup: Connect to RomM",
-            WizardPage::Paths => "romhop setup: Local folders",
-            WizardPage::Finish => "romhop setup: Finish",
-        };
-        let mut body = div().flex().flex_col().gap_3().child(self.body(cx));
-        if let Some(err) = &self.error {
-            body = body.child(div().text_color(t.error).child(SharedString::from(err.clone())));
+        let page = self.vm.page();
+        // A new page starts in its first field; the Finish page keeps the focus on the main button.
+        if std::mem::replace(&mut self.shown, page) != page {
+            match page {
+                WizardPage::Connection => window.focus(&self.url.focus_handle(cx), cx),
+                WizardPage::Paths => window.focus(&self.roms.focus_handle(cx), cx),
+                WizardPage::Finish => {}
+            }
         }
-        let footer = self.footer(cx);
-        Dialog::new(title, 560.).body(body).footer(footer)
+        let content = match page {
+            WizardPage::Connection => self.connection_page(&t, cx),
+            WizardPage::Paths => self.paths_page(&t, cx),
+            WizardPage::Finish => self.finish_page(&t, cx),
+        };
+        let body = div().flex().flex_col().gap_4().child(self.step_bars(&t)).child(content);
+        let footer = self.footer(&t, cx);
+        Dialog::new(self.vm.title(), 560.)
+            .height(390.)
+            .aside(self.vm.step_label())
+            .body(body)
+            .footer(footer)
     }
 }

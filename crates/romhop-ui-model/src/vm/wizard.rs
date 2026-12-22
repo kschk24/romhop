@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use romhop_core::config::Settings;
 
-use super::activity::connected_line;
+use super::activity::{connected_line, url_host};
 use crate::services::{RetroarchDetect, ServiceResult, SettingsService};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,15 @@ pub struct WizardVm {
     scan: bool,
     /// The running test was started by Next: a pass advances to the Paths page.
     advance_on_ok: bool,
+    detect: DetectState,
+}
+
+/// Outcome of the last "Detect from RetroArch" click.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetectState {
+    NotRun,
+    Found,
+    NotFound,
 }
 
 /// What a Next click did; the view starts the off-thread test on `StartTest`.
@@ -99,6 +108,7 @@ impl WizardVm {
             states_dir,
             scan: true,
             advance_on_ok: false,
+            detect: DetectState::NotRun,
         }
     }
     pub fn page(&self) -> WizardPage {
@@ -190,13 +200,31 @@ impl WizardVm {
             self.next();
         }
     }
+    /// Number of the page, 1 to 3: the step bars filled so far.
+    pub fn step(&self) -> usize {
+        match self.page {
+            WizardPage::Connection => 1,
+            WizardPage::Paths => 2,
+            WizardPage::Finish => 3,
+        }
+    }
+    pub fn step_label(&self) -> String {
+        format!("Step {} of 3", self.step())
+    }
+    pub fn title(&self) -> &'static str {
+        match self.page {
+            WizardPage::Connection => "Connect to RomM",
+            WizardPage::Paths => "Choose your folders",
+            WizardPage::Finish => "Ready to go",
+        }
+    }
     /// Status line under the Test button.
     pub fn test_status(&self) -> String {
         match &self.test {
             TestState::Untested => String::new(),
             TestState::Testing => "Testing\u{2026}".into(),
             TestState::Ok => connected_line(&self.url),
-            TestState::Failed(msg) => msg.clone(),
+            TestState::Failed(msg) => failure_text(&self.url, msg),
         }
     }
     pub fn roms_root(&self) -> &PathBuf {
@@ -225,6 +253,33 @@ impl WizardVm {
         if !is_unset(&d.states_dir) {
             self.states_dir = d.states_dir;
         }
+    }
+    /// The "Detect from RetroArch" button came back.
+    pub fn detect_finished(&mut self, found: Option<RetroarchDetect>) {
+        self.detect = match found {
+            Some(d) => {
+                self.apply_detect(d);
+                DetectState::Found
+            }
+            None => DetectState::NotFound,
+        };
+    }
+    pub fn detect_state(&self) -> DetectState {
+        self.detect
+    }
+    /// Why Next is disabled, shown left of the buttons.
+    pub fn footer_hint(&self) -> Option<&'static str> {
+        (self.page == WizardPage::Paths && is_unset(&self.roms_root)).then_some("Set a ROMs folder first")
+    }
+    /// The "romhop saves these settings" table.
+    pub fn summary(&self) -> [(&'static str, String); 3] {
+        let url = self.url.trim().trim_end_matches('/');
+        let url = url.split_once("://").map_or(url, |(_, rest)| rest);
+        [
+            ("RomM", url.to_string()),
+            ("ROMs", tilde(&self.roms_root)),
+            ("Saves", tilde(&self.saves_dir)),
+        ]
     }
     /// Startup detection: like `apply_detect` but never replaces a value already set or typed.
     pub fn apply_detect_if_unset(&mut self, d: RetroarchDetect) {
@@ -286,6 +341,7 @@ impl WizardVm {
     /// The view shows it and keeps the wizard open.
     pub fn finish_problem(&self) -> Option<String> {
         romhop_core::config::roms_root_problem(&romhop_core::config::expanduser(&self.roms_root))
+            .map(|problem| folder_problem_text(&problem))
     }
     /// Only on Finish. Settings = base with url/paths replaced.
     pub fn finish(&self) -> Option<WizardResult> {
@@ -307,6 +363,34 @@ impl WizardVm {
             scan: self.scan,
         })
     }
+}
+
+/// A path as shown to the user: the home folder written as `~`.
+pub fn tilde(path: &std::path::Path) -> String {
+    let home = romhop_core::config::expanduser(std::path::Path::new("~"));
+    match path.strip_prefix(&home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.to_string_lossy().into_owned(),
+    }
+}
+
+/// A failed connection test in GUI words: the core messages are long or name CLI commands.
+fn failure_text(url: &str, message: &str) -> String {
+    if message.starts_with("Could not reach RomM") {
+        let host = url_host(url).unwrap_or_else(|| "RomM".into());
+        return format!("Could not reach {host}. Check the address and that RomM is running.");
+    }
+    if message.starts_with("RomM rejected the request") {
+        return "RomM rejected the token. It needs the scopes roms.read and assets.read/write.".into();
+    }
+    message.to_string()
+}
+
+/// `roms_root_problem` is worded for the CLI; this is the text the wizard shows instead.
+fn folder_problem_text(problem: &str) -> String {
+    // TODO(human): reword `problem` for the GUI (spec §11).
+    problem.to_string()
 }
 
 /// Finish side effects (blocking, run off the UI thread): save settings, then store the token

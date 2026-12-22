@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use gpui::{AppContext as _, HeadlessAppContext, px, size};
+use gpui::{
+    App, AppContext as _, HeadlessAppContext, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, Window, px, size,
+};
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
@@ -85,6 +87,17 @@ fn notice_events() -> Vec<AppEvent> {
     ]
 }
 
+fn press(key: &'static str, window: &mut Window, cx: &mut App) {
+    let keystroke = Keystroke::parse(key).unwrap();
+    let down = KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    };
+    window.dispatch_event(PlatformInput::KeyDown(down), cx);
+    window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+}
+
 /// "library-many" has more games than fit, so tiles wrap and the scrollbar shows.
 fn fakes(shot: &str) -> Fakes {
     let mut fakes = Fakes::new();
@@ -148,6 +161,14 @@ fn screenshots() {
         Shot {
             dialog: Some(DialogRequest::Wizard),
             ..shot("wizard", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-folders", 820., 600., Theme::moss_dark(), Route::Library)
+        },
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard-finish", 1280., 800., Theme::moss_dark(), Route::Library)
         },
         Shot {
             dialog: Some(DialogRequest::Upload),
@@ -311,6 +332,20 @@ fn screenshots() {
                 view.read(cx).scroll().set_offset(gpui::point(px(0.), px(-4000.)));
             })
             .unwrap();
+        }
+        // Through the wizard by keyboard: five stops to "Next", nine more on the folders page.
+        if s.name == "wizard-folders" || s.name == "wizard-finish" {
+            let pages: &[usize] = if s.name == "wizard-finish" { &[5, 9] } else { &[5] };
+            for &tabs in pages {
+                for key in std::iter::repeat_n("tab", tabs).chain(["enter"]) {
+                    cx.update_window(window.into(), |_, window, cx| press(key, window, cx))
+                        .unwrap();
+                    cx.advance_clock(Duration::from_millis(100));
+                    cx.run_until_parked();
+                    cx.update_window(window.into(), |_, window, _| window.refresh())
+                        .unwrap();
+                }
+            }
         }
         // After the sleep, so the info toast is still up.
         if s.name.starts_with("notices") {

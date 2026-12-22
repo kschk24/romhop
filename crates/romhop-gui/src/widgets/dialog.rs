@@ -15,6 +15,7 @@ type ModifiersHandler = Box<dyn Fn(&ModifiersChangedEvent, &mut Window, &mut App
 #[derive(IntoElement)]
 pub struct Dialog {
     title: SharedString,
+    aside: Option<SharedString>,
     width: f32,
     height: Option<f32>,
     body: Option<AnyElement>,
@@ -26,6 +27,7 @@ impl Dialog {
     pub fn new(title: impl Into<SharedString>, width: f32) -> Self {
         Self {
             title: title.into(),
+            aside: None,
             width,
             height: None,
             body: None,
@@ -37,6 +39,12 @@ impl Dialog {
     /// Fixed height (still capped by the window); the footer then stays at the bottom.
     pub fn height(mut self, height: f32) -> Self {
         self.height = Some(height);
+        self
+    }
+
+    /// Small dim text at the right end of the title row ("Step 1 of 3").
+    pub fn aside(mut self, text: impl Into<SharedString>) -> Self {
+        self.aside = Some(text.into());
         self
     }
 
@@ -82,9 +90,23 @@ impl RenderOnce for Dialog {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(t.font_size_title))
-                    .font_weight(FontWeight::BOLD)
-                    .child(self.title),
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_size(px(t.font_size_title))
+                            .font_weight(FontWeight::BOLD)
+                            .child(self.title),
+                    )
+                    .children(self.aside.map(|a| {
+                        div()
+                            .flex_none()
+                            .text_size(px(t.font_size_sm))
+                            .text_color(t.text_dim)
+                            .child(a)
+                    })),
             )
             .child(
                 div()

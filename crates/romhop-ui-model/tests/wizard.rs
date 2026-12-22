@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use romhop_core::config::default_settings;
 use romhop_ui_model::fakes::FakeSettings;
-use romhop_ui_model::vm::wizard::{TestState, WizardPage, WizardVm, persist, should_auto_launch};
+use romhop_ui_model::vm::wizard::{DetectState, TestState, WizardPage, WizardVm, persist, should_auto_launch, tilde};
 use romhop_ui_model::{RetroarchDetect, SettingsService};
 
 fn configured_vm(roms: &str) -> WizardVm {
@@ -267,4 +267,71 @@ fn startup_detect_keeps_set_values() {
     vm.apply_detect_if_unset(d);
     assert_eq!(vm.saves_dir(), &PathBuf::from("/ra/saves"));
     assert_eq!(vm.states_dir(), &PathBuf::from("/mine"));
+}
+
+#[test]
+fn page_titles_steps_and_footer_hint() {
+    let mut vm = WizardVm::new(default_settings(), None);
+    assert_eq!(
+        (vm.title(), vm.step_label().as_str()),
+        ("Connect to RomM", "Step 1 of 3")
+    );
+    assert_eq!(vm.footer_hint(), None);
+    vm.test_started();
+    vm.test_finished(Ok(()));
+    vm.next();
+    vm.set_roms_root(PathBuf::new());
+    assert_eq!((vm.title(), vm.step()), ("Choose your folders", 2));
+    assert_eq!(vm.footer_hint(), Some("Set a ROMs folder first"));
+    vm.set_roms_root("/games/roms".into());
+    assert_eq!(vm.footer_hint(), None);
+    vm.next();
+    assert_eq!((vm.title(), vm.step()), ("Ready to go", 3));
+}
+
+#[test]
+fn detect_button_reports_what_it_found() {
+    let mut vm = WizardVm::new(default_settings(), None);
+    assert_eq!(vm.detect_state(), DetectState::NotRun);
+    vm.detect_finished(None);
+    assert_eq!(vm.detect_state(), DetectState::NotFound);
+    vm.detect_finished(Some(RetroarchDetect {
+        saves_dir: "/ra/saves".into(),
+        states_dir: "/ra/states".into(),
+    }));
+    assert_eq!(vm.detect_state(), DetectState::Found);
+    assert_eq!(vm.saves_dir(), &PathBuf::from("/ra/saves"));
+}
+
+#[test]
+fn summary_drops_scheme_and_writes_home_as_tilde() {
+    let home = romhop_core::config::expanduser(std::path::Path::new("~"));
+    let mut vm = configured_vm(home.join("ROMs").to_str().unwrap());
+    vm.set_url("http://romm.local:8080/");
+    vm.set_saves_dir("/srv/saves".into());
+    assert_eq!(
+        vm.summary(),
+        [
+            ("RomM", "romm.local:8080".to_string()),
+            ("ROMs", "~/ROMs".to_string()),
+            ("Saves", "/srv/saves".to_string()),
+        ]
+    );
+    assert_eq!(tilde(&home), "~");
+}
+
+#[test]
+fn connection_errors_name_the_host_and_no_cli_command() {
+    let fail = |message: &str| {
+        let mut vm = WizardVm::new(default_settings(), None);
+        vm.set_url("http://romm.local:8080");
+        vm.test_started();
+        vm.test_finished(Err(message.into()));
+        vm.test_status()
+    };
+    assert_eq!(
+        fail("Could not reach RomM: connection refused"),
+        "Could not reach romm.local:8080. Check the address and that RomM is running."
+    );
+    assert!(!fail("RomM rejected the request (401). Re-run `romhop login`.").contains("romhop"));
 }
