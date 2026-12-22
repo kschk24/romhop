@@ -143,6 +143,7 @@ fn finish_builds_result_only_on_last_page() {
     assert!(!r.scan);
 }
 
+#[cfg(unix)]
 #[test]
 fn finish_problem_flags_unwritable_roms_root() {
     use std::os::unix::fs::PermissionsExt;

@@ -1,3 +1,6 @@
+// The installer is for the Linux AppImage; its tests create symlinks.
+#![cfg(unix)]
+
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
