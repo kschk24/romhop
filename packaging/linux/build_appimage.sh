@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Build the bootstrap AppImage from a prior `pyinstaller packaging/romhop.spec`.
-# Requires: appimagetool on PATH. Run from repo root.
+# Build the installer AppImage from a stripped release build.
+# Requires: cargo, appimagetool on PATH. Release builds run on Ubuntu 22.04 (glibc 2.35).
 set -euo pipefail
+cd "$(dirname "$0")/../.."
 
-VERSION="$(.venv/bin/python -c 'import romhop; print(romhop.__version__)')"
+CARGO_PROFILE_RELEASE_STRIP=symbols cargo build --release --locked -p romhop
+
+VERSION="$(cargo pkgid -p romhop | sed 's/.*[#@]//')"
 APPDIR="packaging/build/AppDir"
+OUT="dist/romhop-installer-${VERSION}-x86_64.AppImage"
 
 rm -rf "$APPDIR"
-mkdir -p "$APPDIR/usr/bin"
-cp -r packaging/dist/romhop "$APPDIR/usr/bin/romhop"
-
+# `--appimage-bootstrap` installs the whole of usr/bin/romhop/.
+install -Dm 0755 "${CARGO_TARGET_DIR:-target}/release/romhop" "$APPDIR/usr/bin/romhop/romhop"
+# License of the UI font built into the program (JetBrains Mono, SIL OFL 1.1).
+install -m 0644 crates/romhop-gui/assets/fonts/OFL.txt "$APPDIR/usr/bin/romhop/OFL.txt"
 install -m 0755 packaging/linux/AppRun "$APPDIR/AppRun"
 cp packaging/linux/romhop.desktop "$APPDIR/romhop.desktop"
-cp src/romhop/gui/assets/romhop.png "$APPDIR/romhop.png"
+cp docs/design/256.png "$APPDIR/romhop.png"
 
 mkdir -p dist
-appimagetool "$APPDIR" "dist/romhop-installer-${VERSION}-x86_64.AppImage"
-echo "built dist/romhop-installer-${VERSION}-x86_64.AppImage"
+ARCH=x86_64 appimagetool "$APPDIR" "$OUT"
+echo "built $OUT"

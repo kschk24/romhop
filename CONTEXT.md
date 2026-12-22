@@ -4,6 +4,33 @@ Syncs a self-hosted RomM library with a local ES-DE / RetroArch setup: downloads
 games into the on-disk layout ES-DE expects, and syncs RetroArch saves/savestates
 back to RomM. Typer CLI + optional PySide6 desktop GUI.
 
+## Architecture (Rust)
+
+The Rust crates follow **Hexagonal Architecture** (Ports and Adapters).
+
+**Service Layer**:
+`romhop-core`. Every application operation (use case) is ONE core function:
+download a batch, scan, remove games, resolve the queue.
+
+**Driving adapter**:
+A frontend that calls the Service Layer: `romhop-cli/src/cmd_*.rs` and
+`romhop-ui-model/src/real/*.rs`.
+
+**Driven adapter**:
+An implementation of something core needs from outside: the RomM HTTP client,
+the keyring token store, the filesystem. Sits behind a port (trait) where one exists.
+
+**Adapter rule**:
+A driving adapter only picks inputs and maps core events/results to text or
+`AppEvent`s. No loops over games, skip decisions, cache seeding, path computing
+or error classification. `vm/*` holds presentation state only. Logic one adapter
+needs and another duplicates is a bug. Each frontend words core's typed errors
+itself.
+
+**Review checklist**: a loop or decision in `cmd_*.rs` or `real/*.rs` is a bug;
+move it to core. CI (`scripts/check_core_rule.sh`) rejects calls to core building
+blocks from outside `romhop-core`.
+
 ## Language
 
 ### Library & browsing

@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/romhop-core", "crates/romhop-cli", "crates/romhop-ui-model", "crates/romhop-gui", "crates/romhop"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+# GPUI: gpui-pre snapshot (crates.io `gpui` 0.2.2 no longer builds). Pinned exact, spec §7.
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["wayland", "x11"] }
+
+# Every test binary links all of GPUI; full debuginfo made each one ~1 GB. Line numbers keep backtraces useful.
+# For a debugger session: CARGO_PROFILE_DEV_DEBUG=full cargo build --workspace
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies (image decode/resize, etc.) are slow at opt-level 0; optimise them, keep our own crates fast to rebuild.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

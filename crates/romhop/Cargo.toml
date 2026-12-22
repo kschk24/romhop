@@ -1,0 +1,25 @@
+[package]
+name = "romhop"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "romhop"
+path = "src/main.rs"
+
+[dependencies]
+romhop-cli = { path = "../romhop-cli" }
+anyhow = "1"
+clap = { version = "4.6.10", features = ["derive"] }
+log = "0.4"
+romhop-core = { path = "../romhop-core" }
+
+# GUI is Linux-only for now (spec §11: Windows deferred).
+[target.'cfg(target_os = "linux")'.dependencies]
+romhop-gui = { path = "../romhop-gui" }
+romhop-ui-model = { path = "../romhop-ui-model" }
+
+[dev-dependencies]
+romhop-cli = { path = "../romhop-cli" }
+tempfile = "3.27.0"
+tiny_http = "0.12.0"

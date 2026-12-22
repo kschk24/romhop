@@ -1,0 +1,29 @@
+[package]
+name = "romhop-gui"
+edition.workspace = true
+version.workspace = true
+
+# GPUI app. Depends on romhop-ui-model only, never on romhop-core directly (spec §4, §11).
+[dependencies]
+romhop-ui-model = { path = "../romhop-ui-model" }
+gpui = { workspace = true }
+gpui_platform = { workspace = true }
+image = "0.25"
+anyhow = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# ksni backend: the default libappindicator one cannot show a hover tooltip.
+tray-icon = { version = "0.27", default-features = false, features = ["ksni"] }
+# Rasterizes the tray SVGs; same version GPUI already pulls in.
+resvg = { version = "0.46", default-features = false }
+
+[dev-dependencies]
+# Headless windows for the keyboard tests.
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+tempfile = "3.27.0"
+
+# Opens a real window; runs only with ROMHOP_GUI_SMOKE=1 (CI: under xvfb-run). Own main thread.
+[[test]]
+name = "smoke"
+harness = false

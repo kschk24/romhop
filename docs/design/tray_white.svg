@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="37.862816mm"
+   height="37.862823mm"
+   viewBox="0 0 37.862816 37.862823"
+   version="1.1"
+   id="svg1"
+   xml:space="preserve"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"><defs
+     id="defs1"><linearGradient
+       id="linearGradient8"><stop
+         style="stop-color:#c1c1c1;stop-opacity:1;"
+         offset="0"
+         id="stop9" /><stop
+         style="stop-color:#ffffff;stop-opacity:1;"
+         offset="0.5"
+         id="stop11" /><stop
+         style="stop-color:#c1c1c1;stop-opacity:1;"
+         offset="1"
+         id="stop10" /></linearGradient><linearGradient
+       id="swatch12"><stop
+         style="stop-color:#008c25;stop-opacity:1;"
+         offset="0"
+         id="stop12" /></linearGradient><linearGradient
+       xlink:href="#linearGradient8"
+       id="linearGradient10"
+       x1="25.243156"
+       y1="124.44022"
+       x2="52.016212"
+       y2="97.66716"
+       gradientUnits="userSpaceOnUse" /></defs><g
+     id="g1"
+     style="fill:#ffffff;fill-opacity:1"
+     transform="translate(-19.698275,-92.122282)"><path
+       id="path2-9-6"
+       style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#ffffff;stroke-width:0.2;stroke-dasharray:none;stroke-opacity:1;paint-order:stroke markers fill"
+       d="m 38.629683,105.0649 a 5.9888773,5.9888773 0 0 0 -5.988781,5.98879 5.9888773,5.9888773 0 0 0 5.988781,5.98878 5.9888773,5.9888773 0 0 0 5.988782,-5.98878 5.9888773,5.9888773 0 0 0 -5.988782,-5.98879 z m 0,3.50987 a 2.4789627,2.4789627 0 0 1 2.478919,2.47892 2.4789627,2.4789627 0 0 1 -2.478919,2.47891 2.4789627,2.4789627 0 0 1 -2.478918,-2.47891 2.4789627,2.4789627 0 0 1 2.478918,-2.47892 z" /><path
+       id="path1"
+       style="fill:url(#linearGradient10);fill-opacity:1;stroke:#ffffff;stroke-width:0.2;stroke-dasharray:none;stroke-opacity:1;paint-order:stroke markers fill"
+       d="M 38.629683,92.222278 A 18.8316,18.8316 0 0 0 19.798275,111.05369 18.8316,18.8316 0 0 0 38.629683,129.8851 18.8316,18.8316 0 0 0 57.461092,111.05369 18.8316,18.8316 0 0 0 38.629683,92.222278 Z m 0,12.842622 a 5.9888773,5.9888773 0 0 1 5.988782,5.98879 5.9888773,5.9888773 0 0 1 -5.988782,5.98878 5.9888773,5.9888773 0 0 1 -5.988781,-5.98878 5.9888773,5.9888773 0 0 1 5.988781,-5.98879 z" /></g></svg>

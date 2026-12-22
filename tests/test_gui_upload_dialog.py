@@ -111,6 +111,29 @@ def test_platform_filter_narrows_rows(qtbot):
     assert dlg._inner_layout.count() == 1
 
 
+def test_platform_filter_hides_filtered_out_rows(qtbot):
+    from romhop.gui.upload_dialog import UploadDialog
+
+    cands = _make_candidates(
+        resolvable=[
+            (_local("snes", "A.sfc"), _platform(1, "snes")),
+            (_local("nes", "B.nes"), _platform(2, "nes")),
+        ],
+    )
+    dlg = UploadDialog(cands)
+    qtbot.addWidget(dlg)
+    dlg._platform_combo.setCurrentText("snes")
+    snes_row = next(r for r in dlg._rows if r.game.system == "snes")
+    nes_row = next(r for r in dlg._rows if r.game.system == "nes")
+    # Filtered-out rows must actually disappear, not just leave the layout.
+    assert nes_row.container.isHidden()
+    assert not snes_row.container.isHidden()
+    # Switching filter must hide the previously-shown row.
+    dlg._platform_combo.setCurrentText("nes")
+    assert snes_row.container.isHidden()
+    assert not nes_row.container.isHidden()
+
+
 # --- sort ---
 
 def test_sort_name_orders_alphabetically(qtbot):

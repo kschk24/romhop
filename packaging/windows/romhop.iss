@@ -31,6 +31,8 @@ ChangesEnvironment=yes
 
 [Files]
 Source: "..\dist\romhop\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+; License of the bundled UI font (JetBrains Mono, SIL OFL 1.1).
+Source: "..\..\crates\romhop-gui\assets\fonts\OFL.txt"; DestDir: "{app}\licenses"; DestName: "JetBrainsMono-OFL.txt"; Flags: ignoreversion
 
 [Registry]
 ; Append {app} to the user PATH (HKCU, no admin). Removed on uninstall.

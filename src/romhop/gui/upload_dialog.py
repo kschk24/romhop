@@ -210,14 +210,20 @@ class UploadDialog(QDialog):
     def _refresh_rows(self) -> None:
         plat_filter = self._platform_combo.currentText()
 
-        # Remove all items from the layout (widgets stay children of _scroll_inner)
+        # Remove all items from the layout. takeAt detaches the layout item but
+        # leaves the container parented to _scroll_inner and still visible, so we
+        # must hide each one explicitly or filtered-out rows linger on screen.
         while self._inner_layout.count():
-            self._inner_layout.takeAt(0)
+            item = self._inner_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
 
         for row in self._sorted_rows():
             if plat_filter != "All" and row.game.system != plat_filter:
                 continue
             self._inner_layout.addWidget(row.container)
+            row.container.show()
 
     # --- select helpers ---
 
