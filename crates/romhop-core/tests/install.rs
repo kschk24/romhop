@@ -101,7 +101,7 @@ fn bundle(root: &Path, version: &str) -> PathBuf {
 }
 
 #[test]
-fn first_install_copies_the_program_and_adds_link_entries_and_icons() {
+fn first_install_copies_the_program_and_adds_link_and_entries() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().join("home");
 
@@ -111,13 +111,12 @@ fn first_install_copies_the_program_and_adds_link_entries_and_icons() {
     let launcher = install_dir(&home).join("romhop");
     assert_eq!(fs::read_to_string(&launcher).unwrap(), "1");
     assert_eq!(fs::read_link(cli_link(&home)).unwrap(), launcher);
-    let [menu, uninstall, png, svg] = desktop_files(&home);
+    let files = desktop_files(&home);
+    let (menu, uninstall) = (&files[0], &files[1]);
     let exec = format!("Exec={}\n", launcher.display());
     assert!(fs::read_to_string(menu).unwrap().contains(&exec));
     let exec = format!("Exec={} --uninstall\n", launcher.display());
     assert!(fs::read_to_string(uninstall).unwrap().contains(&exec));
-    assert!(fs::metadata(png).unwrap().len() > 0);
-    assert!(fs::metadata(svg).unwrap().len() > 0);
 }
 
 #[test]
@@ -128,8 +127,8 @@ fn upgrade_replaces_the_whole_folder_and_rewrites_entries() {
     put(&install_dir(&home).join("romhop"));
     put(&install_dir(&home).join("_internal/lib.so"));
     put(&cli_link(&home));
-    let [menu, ..] = desktop_files(&home);
-    put(&menu);
+    let menu = &desktop_files(&home)[0];
+    put(menu);
 
     let done = install(&home, &bundle(tmp.path(), "2")).unwrap();
 
@@ -159,7 +158,7 @@ fn exec_path_with_a_space_is_quoted() {
 
     install(&home, &bundle(tmp.path(), "1")).unwrap();
 
-    let [menu, ..] = desktop_files(&home);
+    let menu = &desktop_files(&home)[0];
     let exec = format!("Exec=\"{}\"\n", install_dir(&home).join("romhop").display());
     assert!(fs::read_to_string(menu).unwrap().contains(&exec));
 }
@@ -169,4 +168,31 @@ fn only_the_appimage_layout_is_a_bundle() {
     let ok = Path::new("/tmp/.mount_x/usr/bin/romhop/romhop");
     assert_eq!(bundle_dir(ok), ok.parent());
     assert_eq!(bundle_dir(Path::new("/repo/target/debug/romhop")), None);
+}
+
+#[test]
+fn icons_of_every_design_size_are_installed_and_uninstalled() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let design = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/design");
+    let hicolor = home.join(".local/share/icons/hicolor");
+    let icons: Vec<_> = [16, 32, 48, 64, 128, 256]
+        .map(|n| (format!("{n}.png"), hicolor.join(format!("{n}x{n}/apps/romhop.png"))))
+        .into_iter()
+        .chain([("icon.svg".to_owned(), hicolor.join("scalable/apps/romhop.svg"))])
+        .collect();
+
+    install(&home, &bundle(tmp.path(), "1")).unwrap();
+    for (source, installed) in &icons {
+        assert_eq!(fs::read(installed).ok(), fs::read(design.join(source)).ok(), "{source}");
+    }
+
+    let job = Uninstall {
+        home: home.clone(),
+        autostart_entry: home.join(".config/autostart/romhop.desktop"),
+        user_dirs: vec![],
+        keep: vec![],
+    };
+    job.run(false).unwrap();
+    assert!(icons.iter().all(|(_, installed)| !installed.exists()));
 }

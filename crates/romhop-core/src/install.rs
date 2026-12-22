@@ -18,19 +18,33 @@ pub fn cli_link(home: &Path) -> PathBuf {
     home.join(".local/bin/romhop")
 }
 
-/// Menu entries and icons the installer writes (same names as the Python app).
-pub fn desktop_files(home: &Path) -> [PathBuf; 4] {
-    let share = home.join(".local/share");
-    [
-        share.join("applications/romhop.desktop"),
-        share.join("applications/romhop-uninstall.desktop"),
-        share.join("icons/hicolor/256x256/apps/romhop.png"),
-        share.join("icons/hicolor/scalable/apps/romhop.svg"),
-    ]
-}
+/// Icons below `~/.local/share/icons/hicolor`, one per size the theme looks up.
+const ICONS: [(&str, &[u8]); 7] = [
+    ("16x16/apps/romhop.png", include_bytes!("../../../docs/design/16.png")),
+    ("32x32/apps/romhop.png", include_bytes!("../../../docs/design/32.png")),
+    ("48x48/apps/romhop.png", include_bytes!("../../../docs/design/48.png")),
+    ("64x64/apps/romhop.png", include_bytes!("../../../docs/design/64.png")),
+    (
+        "128x128/apps/romhop.png",
+        include_bytes!("../../../docs/design/128.png"),
+    ),
+    (
+        "256x256/apps/romhop.png",
+        include_bytes!("../../../docs/design/256.png"),
+    ),
+    (
+        "scalable/apps/romhop.svg",
+        include_bytes!("../../../docs/design/icon.svg"),
+    ),
+];
 
-const ICON_PNG: &[u8] = include_bytes!("../../../docs/design/256.png");
-const ICON_SVG: &[u8] = include_bytes!("../../../docs/design/icon.svg");
+/// Menu entries (the first two) and icons the installer writes (same names as the Python app).
+pub fn desktop_files(home: &Path) -> Vec<PathBuf> {
+    let share = home.join(".local/share");
+    let entries = ["applications/romhop.desktop", "applications/romhop-uninstall.desktop"];
+    let icons = ICONS.iter().map(|(path, _)| share.join("icons/hicolor").join(path));
+    entries.iter().map(|path| share.join(path)).chain(icons).collect()
+}
 
 /// What [`install`] found: nothing to replace, or an older copy (the Python app counts).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,9 +152,9 @@ fn write_desktop_files(home: &Path, launcher: &Path) -> io::Result<()> {
     };
     let menu = entry("RomHop", "Sync your RomM library with ES-DE/RetroArch", "");
     let uninstall = entry("Uninstall RomHop", "Remove RomHop", " --uninstall");
-    let contents = [menu.as_bytes(), uninstall.as_bytes(), ICON_PNG, ICON_SVG];
-    let files = desktop_files(home);
-    for (file, content) in files.iter().zip(contents) {
+    let icons = ICONS.iter().map(|(_, content)| *content);
+    let contents = [menu.as_bytes(), uninstall.as_bytes()].into_iter().chain(icons);
+    for (file, content) in desktop_files(home).iter().zip(contents) {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
