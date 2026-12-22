@@ -14,6 +14,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - Downloads wait when RomM is not reachable instead of failing. The same goes for a rejected API token, an unusable ROMs folder and a full disk.
 - A single-file download that fails because of a server error, a rejected API token or a full disk now continues where it stopped when you try again.
+- Pressing pause on a game made of several files starts that game over when you resume.
+- After you change the RomM address, romhop asks before it downloads games that were queued with the old one.
 
 ## [v0.2.0-beta.2] — 2026-12-22
 
