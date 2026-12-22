@@ -1,5 +1,5 @@
 //! Small filesystem/JSON helpers shared by the cache writers and the path-safety code.
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -27,6 +27,14 @@ pub(crate) fn tmp_path(path: &Path) -> PathBuf {
     PathBuf::from(tmp)
 }
 
+/// Make a rename in `dir` survive a power loss. Best effort; only Unix can sync a folder.
+pub(crate) fn sync_dir(dir: &Path) {
+    #[cfg(unix)]
+    let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
 /// Write `bytes` to `<path>.tmp` in the same dir, then rename over `path`, so a crash never leaves a torn file.
 /// A failure removes the temp file again (best effort). Creates missing parent dirs.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -34,11 +42,18 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
     let tmp = tmp_path(path);
-    let written = std::fs::write(&tmp, bytes)
+    // Synced before the rename: else a power loss can leave the new name with nothing in it.
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
         .map_err(|e| Error::io(&tmp, e))
         .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| Error::io(path, e)));
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
+    } else if let Some(parent) = path.parent() {
+        sync_dir(parent);
     }
     written
 }

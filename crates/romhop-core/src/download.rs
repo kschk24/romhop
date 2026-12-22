@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crate::cancel::CancelToken;
 use crate::config::{RomsRootIssue, Settings, roms_root_problem};
 use crate::error::{Error, Result};
-use crate::fsutil::{base_name, safe_component, tmp_path, write_atomic};
+use crate::fsutil::{base_name, safe_component, sync_dir, tmp_path, write_atomic};
 use crate::library::{GameWriter, norm};
 use crate::local_index::index_local_library;
 use crate::mapping_cache::{MappingCache, RomEntry, seed_entry, update};
@@ -342,7 +342,8 @@ fn download_and_finalize(
         }
         limiter.tick(downloaded);
     }
-    out.flush().map_err(|e| Error::io(part, e))?;
+    // On disk before the rename makes the game count as downloaded.
+    out.sync_all().map_err(|e| Error::io(part, e))?;
     drop(out);
     if let Some(received) = on_received {
         received();
@@ -367,6 +368,7 @@ fn download_and_finalize(
     } else {
         let target = system_dir.join(file_name);
         fs::rename(part, &target).map_err(|e| Error::io(&target, e))?;
+        sync_dir(system_dir);
         (target, vec![rom.fs_name.clone()])
     };
 
