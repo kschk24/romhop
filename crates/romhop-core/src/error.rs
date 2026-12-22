@@ -27,6 +27,9 @@ pub enum Error {
     /// Operation aborted through a `CancelToken`.
     #[error("cancelled")]
     Cancelled,
+    /// Download stopped through its pause token; the partial file is kept when it can be resumed.
+    #[error("paused")]
+    Paused,
     /// RomM already holds this rom file on the platform (`/api/roms/upload/start` 400 "already exists"). Payload = file name.
     #[error("already exists on RomM: {0}")]
     AlreadyExists(String),

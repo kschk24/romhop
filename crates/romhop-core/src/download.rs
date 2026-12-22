@@ -1,6 +1,6 @@
 //! Rom download into the ES-DE layout. Port of `download.py`.
 use std::fs;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -79,6 +79,8 @@ pub struct DownloadOptions<'a> {
     /// (downloaded, total)
     pub on_progress: Option<&'a mut dyn FnMut(u64, Option<u64>)>,
     pub cancel: Option<&'a CancelToken>,
+    /// Like `cancel`, but keeps the partial file. If both are set, `cancel` wins.
+    pub pause: Option<&'a CancelToken>,
     /// KiB/s cap (0 = unlimited), re-read on every chunk so a caller can change it mid-download.
     pub rate_limit_kbps: RateLimitSource,
 }
@@ -128,28 +130,62 @@ fn extract_bundle(part: &Path, roms_root: &Path, system: &str, game_name: &str) 
     Ok((writer.finish()?, names))
 }
 
+/// ES-DE system dir and file name of `rom`, both checked to be safe path components.
+fn target_names(rom: &Rom, overrides: &Overrides) -> Result<(String, String)> {
+    let system = esde_system_for_slug(&rom.platform_slug, overrides);
+    let file_name = base_name(&rom.fs_name).to_string();
+    if let Some(bad) = [&system, &file_name].into_iter().find(|n| !safe_component(n)) {
+        return Err(Error::UnsafeName(bad.clone()));
+    }
+    Ok((system, file_name))
+}
+
+fn part_path(system_dir: &Path, file_name: &str) -> PathBuf {
+    system_dir.join(format!("{file_name}.part"))
+}
+
+/// Delete the partial file (and its sidecar) of a game that will not be downloaded any further.
+pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
+    let (system, file_name) = target_names(rom, &settings.platform_overrides)?;
+    let part = part_path(&settings.roms_root.join(system), &file_name);
+    for path in [resume_meta_path(&part), part] {
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(Error::io(path, e)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Ends of a download after which a later attempt can continue the partial file.
+fn keeps_partial(e: &Error) -> bool {
+    match e {
+        Error::Network(_) | Error::Paused => true,
+        Error::Http { status, .. } => (500..600).contains(status),
+        Error::Io { source, .. } => source.kind() == ErrorKind::StorageFull,
+        _ => false,
+    }
+}
+
 /// Stream to `<system>/<name>.part`, then finalize (rename single file / extract multi-disc bundle via
 /// `library::GameWriter`), add a `mapping_cache::seed_entry` and save the cache. Cancel -> Err(Cancelled), `.part` removed.
+/// Pause -> Err(Paused), `.part` kept if resumable (see `keeps_partial`); once all bytes are there it is ignored.
 /// Returns the final path (single file) or the .m3u path.
 pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -> Result<PathBuf> {
     if let Some(problem) = roms_root_problem(opts.roms_root) {
         return Err(Error::RomsRoot(problem));
     }
-    let system = esde_system_for_slug(&rom.platform_slug, opts.overrides);
+    let (system, file_name) = target_names(rom, opts.overrides)?;
     let game_name = rom.fs_name_no_ext.as_str();
-    let file_name = base_name(&rom.fs_name).to_string();
-    if let Some(bad) = [&system, &file_name].into_iter().find(|n| !safe_component(n)) {
-        return Err(Error::UnsafeName(bad.clone()));
-    }
     let system_dir = opts.roms_root.join(&system);
     fs::create_dir_all(&system_dir).map_err(|e| Error::io(&system_dir, e))?;
-    let part = system_dir.join(format!("{file_name}.part"));
+    let part = part_path(&system_dir, &file_name);
 
     let meta = resume_meta_path(&part);
     let result = download_and_finalize(rom, client, opts, &system, game_name, &system_dir, &file_name, &part);
-    // A dropped connection keeps `.part` + sidecar so the next attempt can continue with a Range request.
-    // Everything else (done, cancel, other errors) leaves nothing behind.
-    let keep = matches!(result, Err(Error::Network(_))) && meta.exists();
+    // Some failures keep `.part` + sidecar so the next attempt can continue with a Range request. Without both
+    // there is nothing to continue. Everything else (done, cancel, other errors) leaves nothing behind.
+    let keep = result.as_ref().is_err_and(keeps_partial) && meta.exists() && part.exists();
     if !keep {
         let _ = fs::remove_file(&part);
         let _ = fs::remove_file(&meta);
@@ -208,6 +244,7 @@ fn download_and_finalize(
         is_multi_file,
         mut on_progress,
         cancel,
+        pause,
         rate_limit_kbps,
         ..
     } = opts;
@@ -264,6 +301,9 @@ fn download_and_finalize(
         if cancel.is_some_and(|c| c.is_cancelled()) {
             return Err(Error::Cancelled);
         }
+        if pause.is_some_and(|p| p.is_cancelled()) {
+            return Err(Error::Paused);
+        }
         out.write_all(&buf[..n]).map_err(|e| Error::io(part, e))?;
         downloaded += n as u64;
         if let Some(cb) = on_progress.as_mut() {
@@ -295,6 +335,58 @@ fn download_and_finalize(
     cache.add(seed_entry(rom.id, system, game_name, &cache_files));
     cache.save()?;
     Ok(written)
+}
+
+/// What [`download_game`] did; the path is the game's first local file or its `.m3u`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GameOutcome {
+    Downloaded(PathBuf),
+    AlreadyLocal(PathBuf),
+}
+
+pub struct GameOptions<'a> {
+    pub rate_limit_kbps: RateLimitSource,
+    pub cancel: Option<&'a CancelToken>,
+    pub pause: Option<&'a CancelToken>,
+    /// (downloaded, total)
+    pub on_progress: &'a mut dyn FnMut(u64, Option<u64>),
+}
+
+/// One game: an already-local one (same file name in the ES-DE layout) is only mapped for save sync, any other is
+/// downloaded with [`download_rom`]. The mapping of an already-local game is not saved; the caller saves `cache`.
+pub fn download_game(
+    rom: &Rom,
+    client: &RommClient,
+    settings: &Settings,
+    cache: &mut MappingCache,
+    opts: GameOptions<'_>,
+) -> Result<GameOutcome> {
+    let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
+    let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
+    let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
+    if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
+        cache.add(seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names));
+        let path = match local.file_names.first() {
+            Some(f) => game_file_path(local, &settings.roms_root, f),
+            None => settings.roms_root.join(&system).join(&rom.fs_name),
+        };
+        return Ok(GameOutcome::AlreadyLocal(path));
+    }
+    let written = download_rom(
+        rom,
+        client,
+        DownloadOptions {
+            roms_root: &settings.roms_root,
+            cache,
+            overrides: &settings.platform_overrides,
+            is_multi_file: None,
+            on_progress: Some(opts.on_progress),
+            cancel: opts.cancel,
+            pause: opts.pause,
+            rate_limit_kbps: opts.rate_limit_kbps,
+        },
+    )?;
+    Ok(GameOutcome::Downloaded(written))
 }
 
 /// Progress of [`download_batch`]. Borrowed data lives only for the callback.
@@ -352,9 +444,8 @@ pub struct BatchOptions<'a> {
     pub item_cancel: Option<&'a dyn Fn(i64) -> CancelToken>,
 }
 
-/// Download `roms` one after the other. An already-local game (same file name in the ES-DE layout) is mapped for
-/// save sync instead of downloaded. Per-item failures are reported and counted, the batch goes on. The cache is
-/// saved at the end. No printing: frontends turn `on_event` into text or UI events.
+/// [`download_game`] for `roms`, one after the other. Per-item failures are reported and counted, the batch goes on.
+/// The cache is saved at the end. No printing: frontends turn `on_event` into text or UI events.
 pub fn download_batch(
     roms: &[Rom],
     client: &RommClient,
@@ -383,37 +474,26 @@ pub fn download_batch(
             total,
         });
 
-        let system = esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides);
-        let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
-        let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
-        if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
-            cache.add(seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names));
-            let path = match local.file_names.first() {
-                Some(f) => game_file_path(local, &settings.roms_root, f),
-                None => settings.roms_root.join(&system).join(&rom.fs_name),
-            };
-            sum.skipped += 1;
-            log::info!("rom {} already local: {}", rom.id, path.display());
-            on_event(BatchEvent::AlreadyLocal { rom, path });
-            continue;
-        }
-
         let mut progress = |done: u64, total: Option<u64>| on_event(BatchEvent::Progress { rom, done, total });
-        let result = download_rom(
+        let result = download_game(
             rom,
             client,
-            DownloadOptions {
-                roms_root: &settings.roms_root,
-                cache,
-                overrides: &settings.platform_overrides,
-                is_multi_file: None,
-                on_progress: Some(&mut progress),
-                cancel: item.as_ref().or(opts.cancel),
+            settings,
+            cache,
+            GameOptions {
                 rate_limit_kbps: opts.rate_limit_kbps.clone(),
+                cancel: item.as_ref().or(opts.cancel),
+                pause: None,
+                on_progress: &mut progress,
             },
         );
         match result {
-            Ok(path) => {
+            Ok(GameOutcome::AlreadyLocal(path)) => {
+                sum.skipped += 1;
+                log::info!("rom {} already local: {}", rom.id, path.display());
+                on_event(BatchEvent::AlreadyLocal { rom, path });
+            }
+            Ok(GameOutcome::Downloaded(path)) => {
                 sum.downloaded += 1;
                 log::info!("rom {} downloaded to {}", rom.id, path.display());
                 on_event(BatchEvent::ItemFinished { rom, path });
@@ -436,4 +516,31 @@ pub fn download_batch(
     cache.save()?;
     log::info!("download batch done: {sum:?}");
     Ok(sum)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disk_full_keeps_the_part() {
+        let http = |status| Error::Http {
+            status,
+            body: String::new(),
+        };
+        let disk_full = Error::io("Big.gba.part", std::io::ErrorKind::StorageFull.into());
+        for e in [
+            Error::Network("reset".into()),
+            Error::Paused,
+            http(500),
+            http(503),
+            disk_full,
+        ] {
+            assert!(keeps_partial(&e), "{e:?}");
+        }
+        let denied = Error::io("Big.gba.part", std::io::ErrorKind::PermissionDenied.into());
+        for e in [Error::Cancelled, http(404), denied] {
+            assert!(!keeps_partial(&e), "{e:?}");
+        }
+    }
 }
