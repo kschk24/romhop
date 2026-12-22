@@ -498,6 +498,9 @@ PROBLEMS = {  # reason -> (text on the card, buttons)
     "token": ("RomM rejected the API token.", ["Try again", "Open Settings"]),
     "roms": ("ROMs folder '/mnt/roms' is not writable \u2014 no write permission on '/mnt/roms'. "
              "Pick a folder you own, e.g. under your home directory.", ["Try again", "Open Settings"]),
+    "roms_long": ("ROMs folder '/mnt/external/retro/library/roms' is not writable \u2014 no write permission on "
+                  "'/mnt/external/retro/library/roms'. Pick a folder you own, e.g. under your home directory.",
+                  ["Try again", "Open Settings"]),
     "disk": ("The disk is full. Free some space, then try again.", ["Try again"]),
     "server": ("These games were queued from another RomM address.", ["Continue", "Remove all"])}
 
@@ -543,7 +546,7 @@ def download_card(d, x0, x1, y, state="downloading", small=False):
     if problem:
         text, buttons = problem
         d.icon("alert", tx + 7, y + 35, "error", "raised")
-        d.para(tx + 22, y + 35, text, r - tx - 22, "error", "raised", 12, 15)
+        d.para(tx + 22, y + 35, text, r - tx - 22, "error", "raised", 12, 15, most=4)  # full text: tooltip
         x = tx
         for b in buttons:
             x += d.button(x, y + 90, b, bg="raised") + 8
@@ -696,6 +699,8 @@ def downloads_states(done):
     cw = narrow[1] - narrow[0]
     for i, (name, state) in enumerate(cards):
         x = 24 + (i % 2) * (cw + 32)
+        if state == "roms":
+            name, state = "ROMs folder unusable, longest text: cut after 4 lines", "roms_long"
         s.text(x, y, name, "text_dim", "bg", 12)
         s.rect(x, y + 12, cw + 16, 140, "panel", 6)
         download_card(s, x + 8, x + 8 + cw, y + 20, state, True)

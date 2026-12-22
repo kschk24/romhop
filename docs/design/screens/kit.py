@@ -367,7 +367,7 @@ def _template():
 
 TPL = _template()
 # Footer wording for a stopped download queue.
-REASONS = {"unreachable": "Could not reach RomM", "token": "RomM rejected the API token", "roms": "ROMs folder is not writable",
+REASONS = {"unreachable": "Could not reach RomM", "token": "RomM rejected the API token", "roms": "ROMs folder cannot be used",
            "disk": "The disk is full", "server": "Queued from another RomM address"}
 TABS = [("Library", "olive", "on_olive"), ("Settings", "yellow", "ink"), ("Activity", "orange", "ink")]
 
@@ -538,11 +538,16 @@ class Shell(Doc):
                 num += " · 3 queued"
             if w < 250:
                 num = "30%"
-            self.text(x, y + 14, "2/5 Frog Quest", "text", "panel", 12, w=w - tw(num, 12) - 12)
-            self.text(r, y + 14, num, "text_dim", "panel", 12, anchor="end")
-            self.progress(x, y + 27, w, 0 if unknown else .3)
-            if unknown:
-                self.rect(x + w * .35, y + 27, w * .3, 4, "accent", 2)
+            self.progress_block(x, r, y, "2/5 Frog Quest", num, None if unknown else .3)
+
+    def progress_block(self, x, r, y, name, num, frac):
+        """Footer progress from x to r: name, numbers, bar. frac None: unknown size, a moving segment."""
+        w = r - x
+        self.text(x, y + 14, name, "text", "panel", 12, w=w - tw(num, 12) - 12)
+        self.text(r, y + 14, num, "text_dim", "panel", 12, anchor="end")
+        self.progress(x, y + 27, w, frac or 0)
+        if frac is None:
+            self.rect(x + w * .35, y + 27, w * .3, 4, "accent", 2)
 
     def download_group(self, dl, x, r, y, label, selected, reason, state):
         """Left footer group with the Downloads button. x .. r is the room left of the lamp.
@@ -589,16 +594,12 @@ class Shell(Doc):
             num = "12.0 MB · 4.0 MB/s" if unknown else "62% · 4.0 MB/s"
             if tw("6 left · Star Ferry" + num, 12) + 12 > w:
                 num = "12.0 MB" if unknown else "62%"
-            self.text(x, y + 14, "6 left · Star Ferry", "text", "panel", 12, w=w - tw(num, 12) - 12)
-            self.text(r, y + 14, num, "text_dim", "panel", 12, anchor="end")
-            self.progress(x, y + 27, w, 0 if unknown else .62)
-            if unknown:
-                self.rect(x + w * .35, y + 27, w * .3, 4, "accent", 2)
+            self.progress_block(x, r, y, "6 left · Star Ferry", num, None if unknown else .62)
             return
         for b in buttons:
             x += self.button(x, y + 6, b[0], b[1]) + 8
         if buttons:
-            x += 8
+            x -= 2  # 6 px to the text: "1 failed, 4 downloaded" stays whole at 820 px
         color = "error" if icon else "text_dim"
         if icon:
             self.icon(icon, x + 7, cy, "error")

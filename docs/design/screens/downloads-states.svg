@@ -523,7 +523,7 @@
 <text x="831" y="3384.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <rect x="921" y="3366" width="125" height="28" rx="3" fill="#383b2e"/>
 <text x="933" y="3384.55" font-size="13" fill="#ede8d8" xml:space="preserve">Open Settings</text>
-<text x="24" y="3436.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: ROMs folder unusable</text>
+<text x="24" y="3436.2" font-size="12" fill="#a69e8d" xml:space="preserve">ROMs folder unusable, longest text: cut after 4 lines</text>
 <rect x="24" y="3444" width="668" height="140" rx="6" fill="#1b1d13"/>
 <rect x="32" y="3452" width="652" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="3476.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
@@ -540,10 +540,10 @@
 <text x="135" y="3472.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="225" y="3472.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
 <path d="M142 3481l6.5 11.5h-13zM142 3485.5v3M142 3490.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="157" y="3491.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder '/mnt/roms' is not writable</text>
-<text x="157" y="3506.2" font-size="12" fill="#ef6662" xml:space="preserve">— no write permission on '/mnt/roms'.</text>
-<text x="157" y="3521.2" font-size="12" fill="#ef6662" xml:space="preserve">Pick a folder you own, e.g. under your</text>
-<text x="157" y="3536.2" font-size="12" fill="#ef6662" xml:space="preserve">home directory.</text>
+<text x="157" y="3491.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder</text>
+<text x="157" y="3506.2" font-size="12" fill="#ef6662" xml:space="preserve">'/mnt/external/retro/library/roms' is</text>
+<text x="157" y="3521.2" font-size="12" fill="#ef6662" xml:space="preserve">not writable — no write permission on</text>
+<text x="157" y="3536.2" font-size="12" fill="#ef6662" xml:space="preserve">'/mnt/external/retro/library/roms'…</text>
 <rect x="135" y="3542" width="94" height="28" rx="3" fill="#383b2e"/>
 <text x="147" y="3560.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <rect x="237" y="3542" width="125" height="28" rx="3" fill="#383b2e"/>
@@ -1086,7 +1086,7 @@
 <text x="80" y="7942.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="7924" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="7942.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<text x="312" y="7942.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused · 6 left</text>
+<text x="302" y="7942.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused · 6 left</text>
 <text x="1002" y="7942.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused, games selected</text>
 <rect x="56" y="7964" width="922" height="40" rx="6" fill="#1b1d13"/>
 <rect x="832" y="7970" width="134" height="28" rx="3" fill="#383b2e"/>
@@ -1125,7 +1125,7 @@
 <rect x="438" y="8062" width="94" height="28" rx="3" fill="#383b2e"/>
 <text x="450" y="8080.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <path d="M75 8070l6.5 11.5h-13zM75 8074.5v3M75 8079.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="88" y="8080.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder is not writable</text>
+<text x="88" y="8080.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder cannot be used</text>
 <text x="1002" y="8080.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped: ROMs folder</text>
 <rect x="56" y="8102" width="922" height="40" rx="6" fill="#1b1d13"/>
 <rect x="832" y="8108" width="134" height="28" rx="3" fill="#383b2e"/>
@@ -1163,8 +1163,8 @@
 <text x="80" y="8218.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="8200" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="8218.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<path d="M319 8208l6.5 11.5h-13zM319 8212.5v3M319 8217.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="332" y="8218.2" font-size="12" fill="#ef6662" xml:space="preserve">Could not reach RomM</text>
+<path d="M309 8208l6.5 11.5h-13zM309 8212.5v3M309 8217.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="322" y="8218.2" font-size="12" fill="#ef6662" xml:space="preserve">Could not reach RomM</text>
 <text x="1002" y="8218.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped, games selected</text>
 <rect x="56" y="8240" width="922" height="40" rx="6" fill="#1b1d13"/>
 <rect x="832" y="8246" width="134" height="28" rx="3" fill="#383b2e"/>
@@ -1178,8 +1178,8 @@
 <text x="80" y="8264.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="8246" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="8264.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<path d="M319 8254l6.5 11.5h-13zM319 8258.5v3M319 8263.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="332" y="8264.2" font-size="12" fill="#ef6662" xml:space="preserve">1 failed, 4 downloaded</text>
+<path d="M309 8254l6.5 11.5h-13zM309 8258.5v3M309 8263.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="322" y="8264.2" font-size="12" fill="#ef6662" xml:space="preserve">1 failed, 4 downloaded</text>
 <text x="1002" y="8264.2" font-size="12" fill="#a69e8d" xml:space="preserve">Finished with failures</text>
 <rect x="56" y="8286" width="922" height="40" rx="6" fill="#1b1d13"/>
 <rect x="832" y="8292" width="134" height="28" rx="3" fill="#383b2e"/>
@@ -1216,7 +1216,7 @@
 <text x="80" y="8402.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="8384" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="8402.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<text x="312" y="8402.2" font-size="12" fill="#a69e8d" xml:space="preserve">4 downloaded, 2 already local</text>
+<text x="302" y="8402.2" font-size="12" fill="#a69e8d" xml:space="preserve">4 downloaded, 2 already local</text>
 <text x="1002" y="8402.2" font-size="12" fill="#a69e8d" xml:space="preserve">Finished</text>
 <rect x="56" y="8424" width="922" height="40" rx="6" fill="#1b1d13"/>
 <rect x="832" y="8430" width="134" height="28" rx="3" fill="#383b2e"/>
@@ -1230,7 +1230,7 @@
 <text x="80" y="8448.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="8430" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="8448.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<text x="312" y="8448.2" font-size="12" fill="#a69e8d" xml:space="preserve">Download cancelled</text>
+<text x="302" y="8448.2" font-size="12" fill="#a69e8d" xml:space="preserve">Download cancelled</text>
 <text x="1002" y="8448.2" font-size="12" fill="#a69e8d" xml:space="preserve">Cancelled</text>
 <rect x="56" y="8470" width="922" height="40" rx="6" fill="#1b1d13"/>
 <rect x="832" y="8476" width="134" height="28" rx="3" fill="#383b2e"/>
@@ -1326,7 +1326,7 @@
 <text x="80" y="8818.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="8800" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="8818.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<text x="312" y="8818.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused · 6 left</text>
+<text x="302" y="8818.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused · 6 left</text>
 <text x="674" y="8818.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused, games selected</text>
 <rect x="56" y="8840" width="594" height="40" rx="6" fill="#1b1d13"/>
 <rect x="569" y="8846" width="69" height="28" rx="3" fill="#383b2e"/>
@@ -1362,7 +1362,7 @@
 <rect x="387" y="8938" width="94" height="28" rx="3" fill="#383b2e"/>
 <text x="399" y="8956.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <path d="M75 8946l6.5 11.5h-13zM75 8950.5v3M75 8955.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="88" y="8956.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder is not writable</text>
+<text x="88" y="8956.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder cannot be used</text>
 <text x="674" y="8956.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped: ROMs folder</text>
 <rect x="56" y="8978" width="594" height="40" rx="6" fill="#1b1d13"/>
 <rect x="569" y="8984" width="69" height="28" rx="3" fill="#383b2e"/>
@@ -1397,8 +1397,8 @@
 <text x="80" y="9094.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="9076" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="9094.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<path d="M319 9084l6.5 11.5h-13zM319 9088.5v3M319 9093.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="332" y="9094.2" font-size="12" fill="#ef6662" xml:space="preserve">Could not reach RomM</text>
+<path d="M309 9084l6.5 11.5h-13zM309 9088.5v3M309 9093.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="322" y="9094.2" font-size="12" fill="#ef6662" xml:space="preserve">Could not reach RomM</text>
 <text x="674" y="9094.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped, games selected</text>
 <rect x="56" y="9116" width="594" height="40" rx="6" fill="#1b1d13"/>
 <rect x="569" y="9122" width="69" height="28" rx="3" fill="#383b2e"/>
@@ -1411,8 +1411,8 @@
 <text x="80" y="9140.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="9122" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="9140.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<path d="M319 9130l6.5 11.5h-13zM319 9134.5v3M319 9139.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="332" y="9140.2" font-size="12" fill="#ef6662" xml:space="preserve">1 failed, 4 downloa…</text>
+<path d="M309 9130l6.5 11.5h-13zM309 9134.5v3M309 9139.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="322" y="9140.2" font-size="12" fill="#ef6662" xml:space="preserve">1 failed, 4 downloaded</text>
 <text x="674" y="9140.2" font-size="12" fill="#a69e8d" xml:space="preserve">Finished with failures</text>
 <rect x="56" y="9162" width="594" height="40" rx="6" fill="#1b1d13"/>
 <rect x="569" y="9168" width="69" height="28" rx="3" fill="#383b2e"/>
@@ -1446,7 +1446,7 @@
 <text x="80" y="9278.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="9260" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="9278.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<text x="312" y="9278.2" font-size="12" fill="#a69e8d" xml:space="preserve">4 downloaded, 2 alread…</text>
+<text x="302" y="9278.2" font-size="12" fill="#a69e8d" xml:space="preserve">4 downloaded, 2 already…</text>
 <text x="674" y="9278.2" font-size="12" fill="#a69e8d" xml:space="preserve">Finished</text>
 <rect x="56" y="9300" width="594" height="40" rx="6" fill="#1b1d13"/>
 <rect x="569" y="9306" width="69" height="28" rx="3" fill="#383b2e"/>
@@ -1459,7 +1459,7 @@
 <text x="80" y="9324.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
 <rect x="194" y="9306" width="102" height="28" rx="3" fill="#383b2e"/>
 <text x="206" y="9324.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
-<text x="312" y="9324.2" font-size="12" fill="#a69e8d" xml:space="preserve">Download cancelled</text>
+<text x="302" y="9324.2" font-size="12" fill="#a69e8d" xml:space="preserve">Download cancelled</text>
 <text x="674" y="9324.2" font-size="12" fill="#a69e8d" xml:space="preserve">Cancelled</text>
 <rect x="56" y="9346" width="594" height="40" rx="6" fill="#1b1d13"/>
 <rect x="569" y="9352" width="69" height="28" rx="3" fill="#383b2e"/>
