@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 21:25'
+updated_date: '2026-12-22 21:30'
 labels:
   - rust-gui
   - downloads-view
@@ -29,8 +29,14 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 downloads.svg, downloads-min.svg, downloads-light.svg and downloads-states.svg come out of build.py
-- [ ] #2 Every state of spec 4.2 and every footer row of 4.4 is drawn, the footer also at 820 px
-- [ ] #3 build.py reports 0 failing contrast pairs and changes no other SVG
+- [x] #1 downloads.svg, downloads-min.svg, downloads-light.svg and downloads-states.svg come out of build.py
+- [x] #2 Every state of spec 4.2 and every footer row of 4.4 is drawn, the footer also at 820 px
+- [x] #3 build.py reports 0 failing contrast pairs and changes no other SVG
 - [ ] #4 The user approved the new states
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Drawn in 9c6c68c and reviewed. Waiting for the user's approval of the new states.
+<!-- SECTION:NOTES:END -->

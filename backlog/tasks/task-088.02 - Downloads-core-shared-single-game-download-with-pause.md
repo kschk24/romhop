@@ -1,9 +1,11 @@
 ---
 id: TASK-088.02
 title: 'Downloads core: shared single-game download with pause'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 21:16'
+updated_date: '2026-12-22 21:30'
 labels:
   - rust-gui
   - downloads-view
