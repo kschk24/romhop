@@ -588,7 +588,7 @@ impl Focusable for TextInput {
 }
 
 fn active_theme(cx: &App) -> Theme {
-    cx.try_global::<Theme>().copied().unwrap_or_else(Theme::dark)
+    cx.try_global::<Theme>().copied().unwrap_or_else(Theme::moss_dark)
 }
 
 impl Render for TextInput {

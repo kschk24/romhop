@@ -10,7 +10,7 @@ use crate::theme::theme;
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, primary: bool, cx: &App) -> Stateful<Div> {
     let t = theme(cx);
     let (bg, fg) = if primary {
-        (t.accent, gpui::rgb(0xffffff))
+        (t.accent, t.on_accent)
     } else {
         (t.panel, t.text)
     };

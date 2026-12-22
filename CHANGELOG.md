@@ -202,6 +202,7 @@ All notable changes to romhop are documented here. Format loosely follows
   file differs from the RomM copy, a per-file conflict dialog shows both
   timestamps (remote vs. local) so you can choose to keep the local version or
   take the remote one.
+- Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. Moss follows the existing light/dark/system setting; there is no picker for the other two yet.
 
 ## [v0.1.4] — 2026-06-17
 

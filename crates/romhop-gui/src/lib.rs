@@ -103,8 +103,8 @@ pub fn start(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Ap
 /// [`start`] with `start_hidden`: skip the initial window when a tray exists (the tray shows it later).
 pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_hidden: bool, cx: &mut App) {
     cx.set_quit_mode(QuitMode::Explicit);
-    let mode = ui.services.settings.load().theme_mode;
-    cx.set_global(theme::Theme::resolve(&mode, cx.window_appearance()));
+    let s = ui.services.settings.load();
+    cx.set_global(theme::Theme::resolve(&s.theme, &s.theme_mode, cx.window_appearance()));
     cx.set_global(ui.clone());
     let has_tray = tray.is_some();
     let shell = cx.new(|cx| Shell::new(ui, rx, tray, cx));
@@ -133,10 +133,10 @@ pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_
     }
 }
 
-/// Resolve the theme from the saved `theme_mode` and the given system appearance.
+/// Resolve the theme from the saved `theme` + `theme_mode` and the given system appearance.
 fn apply_theme(appearance: gpui::WindowAppearance, cx: &mut App) {
-    let mode = cx.global::<Ui>().services.settings.load().theme_mode;
-    cx.set_global(theme::Theme::resolve(&mode, appearance));
+    let s = cx.global::<Ui>().services.settings.load();
+    cx.set_global(theme::Theme::resolve(&s.theme, &s.theme_mode, appearance));
 }
 
 /// Raise the window, or reopen it after close-to-tray.

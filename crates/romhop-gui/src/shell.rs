@@ -146,7 +146,7 @@ impl Shell {
             // Screens see Quit first (sync cancels its watcher), then the app exits below.
             AppEvent::Quit => {}
             AppEvent::SettingsSaved(ref s) => {
-                cx.set_global(Theme::resolve(&s.theme_mode, cx.window_appearance()));
+                cx.set_global(Theme::resolve(&s.theme, &s.theme_mode, cx.window_appearance()));
                 cx.notify();
             }
             _ => {}
