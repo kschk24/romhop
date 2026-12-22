@@ -1,7 +1,7 @@
 use std::time::{Duration, SystemTime};
 
 use romhop_ui_model::events::{ActivityEvent, ActivityKind};
-use romhop_ui_model::vm::activity::{ActivityVm, log_line};
+use romhop_ui_model::vm::activity::{ActivityVm, time_text};
 
 fn at(kind: ActivityKind, msg: &str, t: SystemTime) -> ActivityEvent {
     ActivityEvent {
@@ -27,10 +27,14 @@ fn history_is_newest_first_and_keeps_everything() {
 }
 
 #[test]
-fn log_line_is_time_two_spaces_message() {
-    let line = log_line(&info("Synced foo.srm", SystemTime::UNIX_EPOCH));
-    let (ts, msg) = line.split_once("  ").expect("two-space separator");
-    assert_eq!(msg, "Synced foo.srm");
-    assert_eq!(ts.len(), 8);
-    assert_eq!(ts.matches(':').count(), 2);
+fn rows_are_newest_first_with_a_time_column() {
+    let mut vm = ActivityVm::new();
+    assert!(vm.is_empty());
+    vm.push(info("old", SystemTime::UNIX_EPOCH));
+    vm.push(info("new", SystemTime::UNIX_EPOCH));
+    assert_eq!(vm.len(), 2);
+    assert_eq!(vm.row(0).map(|e| e.message.as_str()), Some("new"));
+    assert!(vm.row(2).is_none());
+    let time = time_text(vm.row(0).unwrap());
+    assert_eq!((time.len(), time.matches(':').count()), (8, 2));
 }

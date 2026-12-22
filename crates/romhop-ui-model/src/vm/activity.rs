@@ -5,6 +5,11 @@ use chrono::{DateTime, Local};
 
 use crate::events::ActivityEvent;
 
+pub const TITLE: &str = "Activity";
+pub const SUBTITLE: &str = "Since romhop started, newest first";
+pub const EMPTY_TITLE: &str = "Nothing yet";
+pub const EMPTY_TEXT: &str = "Downloads, sync and errors from this session appear here.";
+
 #[derive(Debug, Default)]
 pub struct ActivityVm {
     /// Chronological (oldest first); `history()` reverses it.
@@ -20,16 +25,29 @@ impl ActivityVm {
         self.history.push(event);
     }
 
+    pub fn len(&self) -> usize {
+        self.history.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.history.is_empty()
+    }
+
+    /// Row `ix`, newest first.
+    pub fn row(&self, ix: usize) -> Option<&ActivityEvent> {
+        self.history.iter().rev().nth(ix)
+    }
+
     /// Session history, newest first.
     pub fn history(&self) -> Vec<ActivityEvent> {
         self.history.iter().rev().cloned().collect()
     }
 }
 
-/// Log line, e.g. "14:03:12  Synced foo.srm" (local time).
-pub fn log_line(event: &ActivityEvent) -> String {
+/// Time column of a row, e.g. "14:03:12" (local time).
+pub fn time_text(event: &ActivityEvent) -> String {
     let local: DateTime<Local> = event.timestamp.into();
-    format!("{}  {}", local.format("%H:%M:%S"), event.message)
+    local.format("%H:%M:%S").to_string()
 }
 
 /// Host (and port) of a RomM URL for log lines: scheme, userinfo, path, query and fragment are

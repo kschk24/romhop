@@ -130,6 +130,8 @@ fn screenshots() {
         shot("settings-end", 1280., 800., Theme::moss_dark(), Route::Settings),
         shot("settings-end-min", 820., 600., Theme::moss_dark(), Route::Settings),
         shot("settings-nohit", 1280., 800., Theme::moss_dark(), Route::Settings),
+        shot("activity-empty", 1280., 800., Theme::moss_dark(), Route::ActivityLog),
+        shot("activity-min", 820., 600., Theme::moss_dark(), Route::ActivityLog),
         shot("activity", 1280., 800., Theme::moss_dark(), Route::ActivityLog),
         shot("footer-running", 1280., 800., Theme::moss_dark(), Route::Library),
         shot("footer-running-min", 820., 600., Theme::moss_dark(), Route::Library),
@@ -230,6 +232,41 @@ fn screenshots() {
                 })
                 .unwrap();
             }
+        }
+        // Startup already logged the connection.
+        if s.name == "activity-empty" {
+            cx.update_window(window.into(), |root, _, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                let log = shell.read(cx).activity_log.clone();
+                log.update(cx, |log, cx| {
+                    log.vm = Default::default();
+                    cx.notify();
+                });
+            })
+            .unwrap();
+        }
+        if s.name == "activity" || s.name == "activity-min" {
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                shell.update(cx, |shell, cx| {
+                    for i in 0..30 {
+                        let (kind, message) = if i % 4 == 1 {
+                            let text = "Sync failed for Night Courier.state1: RomM has no game for this save. \
+                                        Run a scan in Settings, then play again.";
+                            (ActivityKind::Error, text)
+                        } else {
+                            (ActivityKind::UploadDone, "Uploaded Copper Gears")
+                        };
+                        let ev = ActivityEvent {
+                            kind,
+                            message: message.into(),
+                            timestamp: SystemTime::now(),
+                        };
+                        shell.handle(AppEvent::Activity(ev), Some(window), cx);
+                    }
+                });
+            })
+            .unwrap();
         }
         if s.name == "settings-invalid" {
             cx.update_window(window.into(), |root, _, cx| {
