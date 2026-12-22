@@ -144,6 +144,9 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - **Game detail panel now hides when switching to Settings or Activity Log (TASK-042).** Previously the panel remained visible behind other screens when a tile was selected before navigating away. `show_settings` and `show_activity_log` now call `detail_panel.hide()`; returning to the library restores the panel only when a rom is already loaded. A new `DetailPanel.has_rom` property exposes the selection state cleanly.
 - Rust core: names from the RomM server can no longer write outside the configured folders. Download rejects an unsafe system or file name, pull skips and reports an item with an unsafe file name or emulator (TASK-085.01).
+- Settings are no longer lost when `settings.ini` cannot be read: on Windows an ANSI code page file (as written by the Python app) loads with non-ASCII paths intact, anything still unreadable is copied to `settings.ini.bak` before defaults are used, and a leading `~` in the ROMs, saves and states paths is expanded.
+- Removing a game with delete saves no longer deletes the saves of a same-named game on another system: a save in a known core folder is deleted only if that core maps to the game's system, elsewhere it is kept when another cached game shares the name, and the result line says how many were kept.
+- Rust core: kept resume files (`.part`, `.part.json`) are no longer listed as local games or offered for upload, and an upload whose scan failed no longer caches the game as rom 0, which sent saves to the wrong place; old rom 0 entries are dropped. The upload message now says to scan in RomM, then run `romhop scan`.
 
 ### Changed
 
@@ -254,8 +257,6 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
-- Removing a game with delete saves no longer deletes the saves of a same-named game on another system: a save in a known core folder is deleted only if that core maps to the game's system, elsewhere it is kept when another cached game shares the name, and the result line says how many were kept.
-- Settings are no longer lost when `settings.ini` cannot be read: on Windows an ANSI code page file (as written by the Python app) loads with non-ASCII paths intact, anything still unreadable is copied to `settings.ini.bak` before defaults are used, and a leading `~` in the ROMs, saves and states paths is expanded.
 - **Ctrl-C now exits the GUI cleanly from a terminal.** Previously a forced
   second Ctrl-C could tear down Qt mid-state and segfault. A SIGINT handler now
   schedules a graceful quit (stopping the sync worker and removing the tray

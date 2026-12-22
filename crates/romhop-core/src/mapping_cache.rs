@@ -31,12 +31,13 @@ pub struct MappingCache {
 }
 
 impl MappingCache {
-    /// Missing file -> empty.
+    /// Missing file -> empty. Drops `rom_id: 0` placeholders written by earlier versions: 0 is no rom.
     pub fn load(path: &Path) -> Result<Self> {
         let entries = match std::fs::read_to_string(path) {
             Ok(text) => {
                 let raw: Vec<DiskEntry> = serde_json::from_str(&text)?;
                 raw.into_iter()
+                    .filter(|e| e.rom_id != 0)
                     .map(|e| RomEntry {
                         rom_id: e.rom_id,
                         system: e.system,

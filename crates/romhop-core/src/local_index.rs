@@ -102,6 +102,11 @@ fn warn_missing(from: &Path, reference: &str) {
     );
 }
 
+/// Resume files of `download::download_rom`; kept after a dropped connection, never part of a game.
+fn is_partial_download(name: &str) -> bool {
+    name.ends_with(".part") || name.ends_with(".part.json")
+}
+
 fn sorted_entries(dir: &Path, want_dir: bool) -> Vec<(String, PathBuf)> {
     let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
         .into_iter()
@@ -112,6 +117,7 @@ fn sorted_entries(dir: &Path, want_dir: bool) -> Vec<(String, PathBuf)> {
             if want_dir { p.is_dir() } else { p.is_file() }
         })
         .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
+        .filter(|(n, _)| want_dir || !is_partial_download(n))
         .collect();
     v.sort();
     v

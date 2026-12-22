@@ -3,11 +3,15 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use romhop_core::Rom;
 use romhop_core::cancel::CancelToken;
+use romhop_core::config::default_settings;
 use romhop_core::error::Error;
 use romhop_core::local_index::LocalGame;
+use romhop_core::local_index::{index_local_library, match_to_roms};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::romm_client::RommClient;
+use romhop_core::scan::apply_scan;
 use romhop_core::upload_game::{UploadEvent, UploadOptions, run_upload_batch, upload_game};
 use romhop_core::upload_session::UploadSession;
 
@@ -85,7 +89,7 @@ fn no_scan<'a>() -> UploadOptions<'a> {
 }
 
 #[test]
-fn uploads_real_files_with_cumulative_progress_and_seeds_fallback_entry() {
+fn uploads_real_files_with_cumulative_progress_and_seeds_nothing_without_a_scan() {
     let (client, log) = fake(&[], &[]);
     let mut e = env();
     let root = e.dir.path().join("roms");
@@ -105,7 +109,7 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_fallback_entry() {
     drop(opts);
 
     assert_eq!(r.uploaded_files, vec!["disc1.bin".to_string()]);
-    assert!(r.fallback && r.seeded && !r.pending_metadata);
+    assert!(r.fallback && !r.seeded && !r.pending_metadata);
     assert_eq!(calls, vec![("disc1.bin".into(), 4, 8), ("disc1.bin".into(), 8, 8)]);
     assert_eq!(
         log.lock()
@@ -119,14 +123,13 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_fallback_entry() {
         events,
         vec![UploadEvent {
             is_error: false,
-            message: "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing".into()
+            message:
+                "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing, then run `romhop scan`"
+                    .into()
         }]
     );
-    // Fallback entry: rom_id 0, saved to disk, upload id bracketed away again.
-    let reloaded = MappingCache::load(&e.cache.path).unwrap();
-    let entry = reloaded.find_by_basename("Game", Some("psx")).unwrap();
-    assert_eq!(entry.rom_id, 0);
-    assert!(entry.candidate_basenames.contains("disc1"));
+    // No rom id yet, so no cache entry; upload id bracketed away again.
+    assert!(e.cache.entries().is_empty());
     let s = session_json(&e.session).unwrap();
     assert_eq!(s["active_uploads"], serde_json::json!([]));
 }
@@ -338,4 +341,29 @@ fn scan_success_seeds_cache_with_real_rom_id_and_no_fallback() {
             message: "Uploaded Game (1 file(s))".into()
         }]
     );
+}
+
+#[test]
+fn scan_after_a_failed_upload_scan_makes_saves_resolvable() {
+    let (client, _log) = fake(&[], &[]);
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    write(&root, "gb/Tetris.gb", b"12345678");
+    let g = game("gb", "Tetris.gb", &["Tetris.gb"]);
+    upload_game(&g, &client, 3, "gb", &root, &mut e.cache, &e.session, &mut no_scan()).unwrap();
+
+    // What `romhop scan` does once RomM has imported the file.
+    let settings = default_settings();
+    let locals = index_local_library(&root, &settings.platform_overrides, None);
+    let roms = [Rom {
+        id: 42,
+        platform_slug: "gb".into(),
+        fs_name: "Tetris.gb".into(),
+        fs_name_no_ext: "Tetris".into(),
+        ..Default::default()
+    }];
+    let matched = match_to_roms(&locals, &roms, &settings.platform_overrides);
+    apply_scan(&mut e.cache, &settings, &matched).unwrap();
+
+    assert_eq!(e.cache.find_by_basename("Tetris", Some("gb")).unwrap().rom_id, 42);
 }

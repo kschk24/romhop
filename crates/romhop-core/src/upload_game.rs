@@ -5,9 +5,8 @@ use std::time::Duration;
 
 use crate::cancel::CancelToken;
 use crate::error::{Error, Result};
-use crate::library::candidate_basenames;
 use crate::local_index::LocalGame;
-use crate::mapping_cache::{MappingCache, RomEntry, seed_entry};
+use crate::mapping_cache::{MappingCache, seed_entry};
 use crate::romm_client::RommClient;
 use crate::romm_upload::UploadRomOptions;
 use crate::upload_discover::{game_file_path, is_real_rom_file};
@@ -23,7 +22,7 @@ pub struct UploadResult {
     pub seeded: bool,
     /// Always false for now: the list endpoint does not expose `is_identified`.
     pub pending_metadata: bool,
-    /// Scan connect/timeout failed (or `scan_timeout` is zero); a basic cache entry was seeded instead.
+    /// Scan connect/timeout failed (or `scan_timeout` is zero); nothing was cached, `romhop scan` seeds it later.
     pub fallback: bool,
 }
 
@@ -64,10 +63,10 @@ impl Default for UploadOptions<'_> {
 }
 
 /// Upload every real rom file (`upload_discover::is_real_rom_file`, path via `game_file_path`), then quick-scan, then
-/// `find_roms_by_fs_names`, then seed `cache` (`mapping_cache::seed_entry`, saved) so saves sync at once; if the scan failed seed
-/// a `rom_id: 0` entry keyed by `game_name` with `library::candidate_basenames`. `Err(Error::Cancelled)` when `cancel` fires.
-/// Messages exactly as Python (`Uploaded <g> (<n> file(s))`, `, <k> already existed`, `Already in RomM: ...`,
-/// `... - run a Scan in RomM to finish importing`, `Upload skipped: <g> - no real rom files found`).
+/// `find_roms_by_fs_names`, then seed `cache` (`mapping_cache::seed_entry`, saved) so saves sync at once. Without a scan there
+/// is no rom id, so nothing is cached. `Err(Error::Cancelled)` when `cancel` fires.
+/// Messages: `Uploaded <g> (<n> file(s))`, `, <k> already existed`, `Already in RomM: ...`,
+/// `... - run a Scan in RomM to finish importing, then run `romhop scan``, `Upload skipped: <g> - no real rom files found`.
 #[allow(clippy::too_many_arguments)]
 pub fn upload_game(
     game: &LocalGame,
@@ -179,23 +178,13 @@ pub fn upload_game(
         }
         cache.save()?;
         result.seeded = true;
-    } else if result.fallback || !scan_ok {
-        // Basic entry keyed by game_name so saves can still sync.
-        cache.add(RomEntry {
-            rom_id: 0,
-            system: game.system.clone(),
-            game_name: game.game_name.clone(),
-            candidate_basenames: candidate_basenames(&game.game_name, &game.file_names),
-        });
-        cache.save()?;
-        result.seeded = true;
     }
 
     // 5. Activity line.
     let (n_up, n_sk) = (result.uploaded_files.len(), result.skipped_files.len());
     let msg = if result.fallback {
         format!(
-            "Uploaded {} ({n_up} file(s)) \u{2014} run a Scan in RomM to finish importing",
+            "Uploaded {} ({n_up} file(s)) \u{2014} run a Scan in RomM to finish importing, then run `romhop scan`",
             game.game_name
         )
     } else {

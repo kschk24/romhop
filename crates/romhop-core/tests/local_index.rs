@@ -237,3 +237,17 @@ fn downloaded_rom_ids_cases() {
     assert_eq!(downloaded_rom_ids(&roms, d.path(), &none()), BTreeSet::from([1, 7]));
     assert!(downloaded_rom_ids(&roms, &d.path().join("nope"), &none()).is_empty());
 }
+
+#[test]
+fn partial_downloads_are_not_listed() {
+    let d = tempfile::tempdir().unwrap();
+    touch(d.path().join("gba/Big.gba.part"), b"x");
+    touch(d.path().join("gba/Big.gba.part.json"), b"{}");
+    touch(d.path().join("psx/Game/disc1.bin"), b"x");
+    touch(d.path().join("psx/Game/disc2.bin.part"), b"x");
+    touch(d.path().join("psx/Game/disc2.bin.part.json"), b"{}");
+
+    let games = index_local_library(d.path(), &none(), None);
+
+    assert_eq!(games, vec![lg("psx", "Game", &["disc1.bin"], "game")]);
+}

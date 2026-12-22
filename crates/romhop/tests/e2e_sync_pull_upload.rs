@@ -1,6 +1,6 @@
 //! End-to-end for sync/pull/upload against one in-process fake RomM:
 //! a save pushed by `sync` comes back through `pull` on a fresh machine, a savestate is routed by extension,
-//! and `upload_game` uploads in chunks, survives an unreachable Socket.IO scan and seeds a fallback cache entry.
+//! and `upload_game` uploads in chunks, survives an unreachable Socket.IO scan and leaves the cache for `romhop scan`.
 //! No network beyond loopback, no keyring: the token goes straight into the core client.
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -190,13 +190,12 @@ fn upload_game_chunks_and_falls_back_when_scan_socket_is_down() {
     let result = upload_game(&game, &client, 3, "gb", &roms_root, &mut cache, &session, &mut opts).unwrap();
 
     assert_eq!(result.uploaded_files, vec!["Tetris (World).gb".to_string()]);
-    assert!(result.fallback && result.seeded);
+    assert!(result.fallback && !result.seeded);
     {
         let st = store.lock().unwrap();
         assert_eq!(st.chunks["u1"], 3, "2500 bytes at 1000/chunk = 3 chunks");
         assert_eq!(st.completed, vec!["u1".to_string()]);
     }
-    // Fallback entry (rom_id 0) lets saves for this game sync before RomM finished importing it.
-    assert_eq!(cache.entries().len(), 1);
-    assert_eq!(cache.entries()[0].rom_id, 0);
+    // RomM has not given the rom an id yet, so nothing may be cached.
+    assert!(cache.entries().is_empty());
 }

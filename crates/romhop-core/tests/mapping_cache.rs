@@ -114,3 +114,20 @@ fn save_escapes_non_ascii_like_python_and_round_trips() {
     assert!(text.contains("Pok\\u00e9mon"));
     assert_eq!(MappingCache::load(&path).unwrap().entries()[0].game_name, "Pokémon");
 }
+
+#[test]
+fn load_drops_rom_id_zero_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.json");
+    std::fs::write(
+        &path,
+        r#"[{"rom_id":0,"system":"gb","game_name":"Tetris","candidate_basenames":["Tetris"]},
+            {"rom_id":7,"system":"gb","game_name":"Tetris","candidate_basenames":["Tetris"]}]"#,
+    )
+    .unwrap();
+
+    let cache = MappingCache::load(&path).unwrap();
+
+    assert_eq!(cache.entries().len(), 1);
+    assert_eq!(cache.find_by_basename("Tetris", Some("gb")).unwrap().rom_id, 7);
+}
