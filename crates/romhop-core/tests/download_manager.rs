@@ -1451,7 +1451,8 @@ fn no_ping_beyond(env: &Env, pings: usize) {
 /// more afterwards.
 fn pinged(env: &Env, pings: usize) {
     env.until("ping and the next one set", |e| {
-        e.server.set(|b| b.pings == pings && b.clock_reads.load(Ordering::SeqCst) >= b.reads_at_ping + 2)
+        e.server
+            .set(|b| b.pings == pings && b.clock_reads.load(Ordering::SeqCst) >= b.reads_at_ping + 2)
     });
 }
 
@@ -1741,7 +1742,10 @@ fn a_switch_whose_request_breaks_is_still_a_switch() {
     env.server.release(1);
     env.until_requested(3);
     let state = env.manager.state();
-    assert_eq!((state.halt.clone(), waiting(&state)), (Halt::None, vec![game(1), game(2)]));
+    assert_eq!(
+        (state.halt.clone(), waiting(&state)),
+        (Halt::None, vec![game(1), game(2)])
+    );
     assert!(state.finished.is_empty());
     env.server.set(|b| b.cut.clear());
     env.server.release(3);
