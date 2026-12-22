@@ -20,9 +20,11 @@ pub mod vm {
     pub mod detail;
     pub mod download;
     pub mod gallery;
+    pub mod menu;
     pub mod notify;
     pub mod remove;
     pub mod scan;
+    pub mod scroll;
     pub mod selection;
     pub mod settings;
     pub mod sync;

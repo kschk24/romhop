@@ -1,11 +1,11 @@
 //! Keyboard behaviour of the shared widgets, in a headless GPUI window.
 use gpui::{
-    AppContext as _, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Render, TestAppContext,
-    VisualTestContext, Window, div, prelude::*,
+    AppContext as _, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render,
+    ScrollHandle, TestAppContext, VisualTestContext, Window, div, point, prelude::*, px,
 };
 use romhop_gui::theme::Theme;
 use romhop_gui::widgets::text_input::TextInput;
-use romhop_gui::widgets::{Button, Checkbox, focus};
+use romhop_gui::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollbar, Segmented, focus};
 
 #[derive(Default)]
 struct Page {
@@ -98,4 +98,138 @@ fn tab_moves_from_a_button_into_an_input_and_out_again(cx: &mut TestAppContext) 
     press(cx, "shift-tab");
     press(cx, "enter");
     cx.read(|cx| assert_eq!(form.read(cx).clicks, 1));
+}
+
+struct Menus {
+    menu: Entity<Dropdown>,
+    picked: Vec<usize>,
+    segment: usize,
+}
+
+impl Render for Menus {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = cx.entity();
+        div().size_full().child(self.menu.clone()).child(
+            Segmented::new("mode", ["System", "Light", "Dark"], self.segment).on_change(move |i, _, cx| {
+                page.update(cx, |m, cx| {
+                    m.segment = i;
+                    cx.notify();
+                })
+            }),
+        )
+    }
+}
+
+#[gpui::test]
+fn dropdown_and_segmented_choice_work_by_keyboard(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(Theme::moss_dark());
+        focus::bind_keys(cx);
+    });
+    let (page, cx) = cx.add_window_view(|_, cx| {
+        let menu = cx.new(|cx| {
+            let mut d = Dropdown::new(cx, 160.);
+            let items = ["All", "Game Boy", "Nintendo", "Sega"].map(DropItem::new).to_vec();
+            d.set_items(items, cx);
+            d
+        });
+        cx.subscribe(&menu, |m: &mut Menus, _, ev: &Picked, _| m.picked.push(ev.0))
+            .detach();
+        Menus {
+            menu,
+            picked: Vec::new(),
+            segment: 0,
+        }
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let open = |cx: &mut VisualTestContext| cx.read(|cx| page.read(cx).menu.read(cx).is_open());
+
+    press(cx, "tab");
+    press(cx, "enter");
+    assert!(open(cx));
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(!open(cx));
+    // Space opens, End then a letter move the highlight.
+    press(cx, "space");
+    press(cx, "end");
+    press(cx, "n");
+    press(cx, "space");
+    // Down opens too, Escape closes without picking and the focus stays on the trigger.
+    press(cx, "down");
+    press(cx, "escape");
+    assert!(!open(cx));
+    press(cx, "enter");
+    assert!(open(cx));
+    // Tab closes the menu and moves on to the segmented choice.
+    press(cx, "tab");
+    assert!(!open(cx));
+    press(cx, "right");
+    press(cx, "right");
+    press(cx, "right");
+    press(cx, "left");
+
+    cx.read(|cx| {
+        assert_eq!(page.read(cx).picked, [1, 2]);
+        assert_eq!(page.read(cx).segment, 1);
+    });
+}
+
+struct Scroller {
+    handle: ScrollHandle,
+}
+
+impl Render for Scroller {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .w(px(200.))
+            .h(px(100.))
+            .child(
+                div()
+                    .id("area")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.handle)
+                    .child(div().h(px(500.))),
+            )
+            .child(Scrollbar::new("bar", &self.handle))
+    }
+}
+
+#[gpui::test]
+fn dragging_the_scrollbar_thumb_scrolls(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Theme::moss_dark()));
+    let handle = ScrollHandle::new();
+    let inner = handle.clone();
+    let (_, cx) = cx.add_window_view(|_, _| Scroller { handle: inner });
+    cx.run_until_parked();
+
+    // Track: x 190..196, y 4..96; the thumb starts at the top and is the 24 px minimum.
+    let none = Modifiers::none();
+    cx.simulate_mouse_down(point(px(193.), px(10.)), MouseButton::Left, none);
+    cx.simulate_mouse_move(point(px(193.), px(300.)), MouseButton::Left, none);
+    cx.simulate_mouse_up(point(px(193.), px(300.)), MouseButton::Left, none);
+    assert_eq!(handle.offset().y, px(-400.));
+}
+
+#[gpui::test]
+fn a_click_outside_closes_the_menu(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Theme::moss_dark()));
+    let (menu, cx) = cx.add_window_view(|_, cx| {
+        let mut d = Dropdown::new(cx, 160.);
+        d.set_items(vec![DropItem::new("All")], cx);
+        d
+    });
+    cx.run_until_parked();
+
+    let none = Modifiers::none();
+    cx.simulate_click(point(px(20.), px(14.)), none);
+    cx.read(|cx| assert!(menu.read(cx).is_open(), "click on the trigger opens"));
+    cx.simulate_click(point(px(20.), px(14.)), none);
+    cx.read(|cx| assert!(!menu.read(cx).is_open(), "a second click closes"));
+    cx.simulate_click(point(px(20.), px(14.)), none);
+    cx.simulate_click(point(px(600.), px(600.)), none);
+    cx.read(|cx| assert!(!menu.read(cx).is_open(), "a click outside closes"));
 }

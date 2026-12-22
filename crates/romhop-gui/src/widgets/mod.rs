@@ -2,13 +2,19 @@
 pub mod busy;
 mod button;
 mod checkbox;
+pub mod dropdown;
 pub mod focus;
 pub mod glyph;
+mod scrollbar;
+mod segmented;
 pub mod text_input;
 pub mod tooltip;
 
 pub use button::{Button, ButtonKind};
 pub use checkbox::Checkbox;
+pub use dropdown::{DropItem, Dropdown, Picked};
+pub use scrollbar::{Scrollable, Scrollbar};
+pub use segmented::Segmented;
 
 use gpui::{AnyElement, App, Div, SharedString, div, prelude::*, px};
 
