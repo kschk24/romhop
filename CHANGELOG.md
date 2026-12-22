@@ -135,6 +135,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Changed
 
+- Dev builds optimise dependencies (`[profile.dev.package."*"] opt-level = 2`): cover decode+resize 12x faster in debug builds; first build after the change is slow (TASK-072.33).
 - Rust CLI: the frog help now also decorates subcommand `--help`, re-wraps the body to the terminal width and draws coloured panels like the Python CLI (TASK-072.31); piped output stays plain.
 - **Rust: save sync no longer pushes anything at startup (TASK-072.22).** Like the Python app, `romhop sync` and the GUI watcher upload only files that change while watching; the startup reconcile pass and the persisted `sync_seen.json` digests are gone.
 
