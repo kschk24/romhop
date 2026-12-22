@@ -157,7 +157,7 @@ pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
 }
 
 /// Bytes on disk and the whole size of a game whose download can be continued.
-pub fn partial_size(rom: &Rom, settings: &Settings) -> Option<(u64, Option<u64>)> {
+pub(crate) fn partial_size(rom: &Rom, settings: &Settings) -> Option<(u64, Option<u64>)> {
     if matches!(roms_root_problem(&settings.roms_root), Some(RomsRootIssue::NotSet)) {
         return None;
     }

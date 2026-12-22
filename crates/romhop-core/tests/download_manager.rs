@@ -641,7 +641,7 @@ fn token_folder_and_disk_problems_stop_the_queue() {
     env.until_done();
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")] // /dev/full
 #[test]
 fn a_full_disk_stops_the_queue_until_try_again() {
     let mut env = Env::new();
@@ -810,6 +810,7 @@ fn nothing_runs_while_installing() {
     env.start();
     env.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
     env.manager.add(roms(&[3]));
+    env.manager.add_update(None);
     env.manager.cancel_current();
     env.manager.pause();
     env.manager.resume();
@@ -867,4 +868,22 @@ fn commands_from_many_threads_leave_the_file_as_the_state_is() {
         env.saved_ids(),
         "events arrive in the order of the changes"
     );
+}
+
+#[test]
+fn a_looked_up_game_keeps_its_progress_when_paused() {
+    let mut env = Env::new();
+    std::fs::write(env.queue_path(), r#"[{"Rom":{"rom_id":1,"name":"G1"}}]"#).unwrap();
+    env.restart();
+    env.server.set(|b| {
+        b.list = vec![rom(1)];
+        b.stall.insert(1);
+    });
+    env.start();
+    env.until_stalled();
+    env.manager.pause();
+    env.server.release(1);
+    let state = env.until_state("paused", |s| s.current.is_none());
+    let kept = std::fs::metadata(env.part(1)).unwrap().len();
+    assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
 }

@@ -43,6 +43,8 @@ pub struct ManagerDeps {
 }
 
 #[derive(Debug, Clone)]
+// One event per settled game: boxing the rom would only add noise for callers.
+#[allow(clippy::large_enum_variant)]
 pub enum ManagerEvent {
     Changed(Arc<DownloadsState>),
     /// A game is done with, one way or the other. Not sent for a cancelled one.
@@ -59,6 +61,9 @@ pub enum ManagerEvent {
 }
 
 type Listener = Arc<dyn Fn(ManagerEvent) + Send + Sync>;
+
+/// Bytes done and total of a partial file.
+type Partial = (u64, Option<u64>);
 
 /// The game `run` works on. It stays the first queue entry until it is settled.
 struct Running {
@@ -88,7 +93,7 @@ struct Inner {
     saved_settings: u64,
     restored_connections: u64,
     /// Progress of a stopped game, by rom id; `None` inside = it has no partial file.
-    partial: Option<(i64, Option<(u64, Option<u64>)>)>,
+    partial: Option<(i64, Option<Partial>)>,
     /// Newest first.
     finished: Vec<Finished>,
     counts: RunCounts,
@@ -201,8 +206,8 @@ impl DownloadManager {
         self.post(ManagerEvent::Changed(state));
     }
 
-    /// Hand the posted events to the listener. If another call is at it already, that one takes these too, so
-    /// no command waits for the listener and the listener may call commands.
+    /// Hand the posted events to the listener, one at a time and in order. If a call is at it already, it takes
+    /// these too, so the listener may call commands.
     fn deliver(&self) {
         if std::mem::replace(&mut lock(&self.outbox).delivering, true) {
             return;

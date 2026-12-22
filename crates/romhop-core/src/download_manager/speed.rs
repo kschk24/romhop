@@ -126,5 +126,5 @@ impl SpeedHistory {
 
 fn mean(values: impl Iterator<Item = u64>) -> u64 {
     let (sum, count) = values.fold((0, 0), |(sum, count), v| (sum + v, count + 1));
-    if count == 0 { 0 } else { sum / count }
+    sum.checked_div(count).unwrap_or(0)
 }

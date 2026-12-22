@@ -54,7 +54,7 @@ impl DownloadManager {
     /// Queue the app update; there is only one row.
     pub fn add_update(&self, version: Option<String>) {
         self.command(|inner| {
-            if inner.position(EntryId::Update).is_some() {
+            if inner.installing || inner.position(EntryId::Update).is_some() {
                 return false;
             }
             if inner.entries.is_empty() {

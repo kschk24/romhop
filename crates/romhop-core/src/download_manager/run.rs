@@ -156,11 +156,16 @@ impl DownloadManager {
     }
 
     fn measure(&self, rom: &Rom) {
+        let saved_settings = lock(&self.inner).saved_settings;
         let partial = (self.deps.connect)()
             .ok()
             .and_then(|(settings, _)| partial_size(rom, &settings));
         {
             let mut inner = lock(&self.inner);
+            // Measured in the old ROMs folder: measure again.
+            if inner.saved_settings != saved_settings {
+                return;
+            }
             inner.partial = Some((rom.id, partial));
             self.post_changed(&mut inner);
         }
@@ -307,8 +312,10 @@ impl DownloadManager {
             _ => None,
         };
         let settings = connection.map(|c| c.0);
-        let partial = match settings {
-            Some(settings) if result.is_err() => partial_size(&job.game.rom, settings),
+        // Not `job.game`: a looked-up game has its file names only here.
+        let game = lock(&self.inner).running.as_ref().map(|r| r.game.clone());
+        let partial = match (settings, &game) {
+            (Some(settings), Some(game)) if result.is_err() => partial_size(&game.rom, settings),
             _ => None,
         };
         {
