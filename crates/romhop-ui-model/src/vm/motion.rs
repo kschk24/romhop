@@ -42,9 +42,11 @@ pub enum QueueCause {
     Drop,
     /// A click on "Move to top".
     MoveToTop,
+    /// A click on "Download now".
+    DownloadNow,
     /// A click on "Remove from queue".
     Remove,
-    /// Alt+Up, Alt+Down, Alt+Home or Delete. Held keys would lag behind a slide.
+    /// Alt+Up, Alt+Down, Alt+Home, Enter or Delete. Held keys would lag behind a slide.
     Key,
 }
 
@@ -52,7 +54,7 @@ pub enum QueueCause {
 /// list would never rest.
 pub fn motion_for_queue(cause: QueueCause) -> Motion {
     match cause {
-        QueueCause::Drop | QueueCause::MoveToTop | QueueCause::Remove => Motion::Reorder,
+        QueueCause::Drop | QueueCause::MoveToTop | QueueCause::DownloadNow | QueueCause::Remove => Motion::Reorder,
         QueueCause::Key => Motion::Instant,
     }
 }

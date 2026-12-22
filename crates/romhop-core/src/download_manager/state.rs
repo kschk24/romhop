@@ -52,6 +52,8 @@ pub enum Phase {
     Finishing,
     Pausing,
     Cancelling,
+    /// Stopping to let the game of "Download now" run.
+    Switching,
 }
 
 #[derive(Debug, Clone)]

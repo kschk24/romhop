@@ -559,7 +559,7 @@ fn stopped_by(problem: Problem) -> impl Fn(&DownloadsState) -> bool {
 }
 
 #[test]
-fn server_gone_keeps_every_game_and_goes_on_after_the_60_second_ping() {
+fn server_gone_keeps_every_game_and_goes_on_after_a_ping() {
     let mut env = Env::new();
     env.server.set(|b| b.down = true);
     env.manager.add(roms(&[1, 2]));
@@ -570,7 +570,7 @@ fn server_gone_keeps_every_game_and_goes_on_after_the_60_second_ping() {
     assert!(!env.saved().paused);
     assert_eq!(env.server.set(|b| b.pings), 1);
 
-    env.advance(59);
+    env.advance(4);
     env.manager.add(roms(&[3])); // wakes `run`
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert_eq!(env.server.set(|b| b.pings), 1);
@@ -578,7 +578,7 @@ fn server_gone_keeps_every_game_and_goes_on_after_the_60_second_ping() {
     env.until("second ping", |e| e.server.set(|b| b.pings) == 2);
 
     env.server.set(|b| b.down = false);
-    env.advance(60);
+    env.advance(5);
     let state = env.until_done();
     assert_eq!(
         (state.halt.clone(), state.run.downloaded, state.run.failed),
@@ -1185,7 +1185,7 @@ fn a_ping_answered_with_401_or_403_is_a_rejected_token() {
         env.start();
         env.until_state("token", stopped_by(Problem::TokenRejected));
 
-        // The one every 60 seconds.
+        // The one the queue sends by itself.
         let mut env = Env::new();
         env.server.set(|b| b.down = true);
         env.manager.add(roms(&[1]));
@@ -1419,7 +1419,11 @@ fn a_file_name_too_long_for_its_sidecar_still_downloads() {
     env.manager.add(vec![long]);
     env.start();
     let state = env.until_done();
-    assert!(matches!(state.finished[0].outcome, Outcome::Downloaded), "{:?}", state.finished[0].outcome);
+    assert!(
+        matches!(state.finished[0].outcome, Outcome::Downloaded),
+        "{:?}",
+        state.finished[0].outcome
+    );
     assert!(file.exists());
 }
 
@@ -1432,4 +1436,222 @@ fn a_game_found_on_disk_loses_its_old_partial_file() {
     env.start();
     env.until_done();
     assert!(!env.part(1).exists());
+}
+
+/// Nothing to ping for yet: `run` was woken and did not.
+fn no_ping_beyond(env: &Env, pings: usize) {
+    env.manager.add(roms(&[99])); // wakes `run`
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    env.manager.remove(game(99));
+    assert_eq!(env.server.set(|b| b.pings), pings);
+}
+
+fn pinged(env: &Env, pings: usize) {
+    env.until("ping", |e| e.server.set(|b| b.pings) == pings);
+    // The next one is set once the answer is in.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+}
+
+#[test]
+fn pings_come_every_5_seconds_for_5_minutes_then_every_30() {
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.advance(5);
+    pinged(&env, 2);
+    env.advance(4);
+    no_ping_beyond(&env, 2);
+    env.advance(1);
+    pinged(&env, 3);
+    // Five minutes after the outage began.
+    env.advance(290);
+    pinged(&env, 4);
+    env.advance(29);
+    no_ping_beyond(&env, 4);
+    env.advance(1);
+    pinged(&env, 5);
+    // "Try again" that fails again is the same outage.
+    env.manager.retry_problem();
+    pinged(&env, 6);
+    env.until_state("unreachable again", stopped_by(Problem::Unreachable));
+    env.advance(29);
+    no_ping_beyond(&env, 6);
+    env.advance(1);
+    pinged(&env, 7);
+}
+
+#[test]
+fn bytes_that_arrive_end_the_outage() {
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.advance(600);
+    pinged(&env, 2);
+    env.server.set(|b| {
+        b.down = false;
+        b.stall.insert(1);
+        b.cut.insert(1);
+    });
+    env.manager.retry_problem();
+    env.until_stalled();
+    env.server.set(|b| b.down = true);
+    env.server.release(1);
+    env.until_state("unreachable again", stopped_by(Problem::Unreachable));
+    let pings = env.server.set(|b| b.pings);
+    env.advance(5);
+    pinged(&env, pings + 1);
+}
+
+/// Game 1 stalls with its first bytes, games 2 and 3 wait.
+fn three_with_the_first_stalled() -> Env {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1, 2, 3]));
+    env.start();
+    env.until_stalled();
+    env
+}
+
+fn range_of(env: &Env, request: usize) -> Option<String> {
+    env.server.set(|b| b.requests[request].1.clone())
+}
+
+#[test]
+fn download_now_stops_the_running_game_which_resumes_right_after() {
+    let env = three_with_the_first_stalled();
+    env.server.set(|b| b.hold.insert(3));
+    env.manager.download_now(game(3));
+    let state = env.manager.state();
+    assert_eq!(state.current.as_ref().unwrap().phase, Phase::Switching);
+    assert_eq!((current(&state), waiting(&state)), (Some(1), vec![game(3), game(2)]));
+    assert_eq!(env.saved_ids(), [game(1), game(3), game(2)]);
+    assert!(!env.saved().paused);
+    env.server.release(1);
+    env.until_requested(3);
+    let state = env.manager.state();
+    assert_eq!((state.halt.clone(), current(&state)), (Halt::None, Some(3)));
+    assert_eq!(waiting(&state), [game(1), game(2)]);
+    assert_eq!(env.saved_ids(), [game(3), game(1), game(2)]);
+    assert!(state.finished.is_empty());
+    assert_eq!(state.run, Default::default());
+    assert!(env.part(1).exists());
+    env.server.release(3);
+    assert_eq!(env.until_done().run.downloaded, 3);
+    assert_eq!(env.server.requested(), [1, 3, 1, 2]);
+    assert!(range_of(&env, 2).is_some(), "continued, not restarted");
+}
+
+#[test]
+fn download_now_while_unpacking_runs_the_chosen_game_next() {
+    let mut env = Env::new();
+    *env.on_event.lock().unwrap() = Some(Box::new(|manager, event| {
+        if let ManagerEvent::Changed(state) = event
+            && state.current.as_ref().is_some_and(|c| c.phase == Phase::Finishing)
+            && current(state) == Some(1)
+        {
+            manager.download_now(game(3));
+        }
+    }));
+    env.manager.add(roms(&[1, 2, 3]));
+    env.start();
+    assert_eq!(env.until_done().run.downloaded, 3);
+    assert_eq!(env.server.requested(), [1, 3, 2]);
+}
+
+#[test]
+fn download_now_while_paused_resumes_with_the_chosen_game() {
+    let env = three_with_the_first_stalled();
+    env.manager.pause();
+    env.server.release(1);
+    env.until_state("paused", |s| s.current.is_none());
+    env.server.set(|b| b.hold.insert(2));
+    env.manager.download_now(game(2));
+    env.until_requested(2);
+    let state = env.manager.state();
+    assert_eq!((state.halt.clone(), current(&state)), (Halt::None, Some(2)));
+    assert_eq!(waiting(&state), [game(1), game(3)]);
+    assert!(!env.saved().paused);
+    env.server.release(2);
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 2, 1, 3]);
+}
+
+#[test]
+fn the_later_of_two_download_nows_wins() {
+    let env = three_with_the_first_stalled();
+    env.manager.download_now(game(2));
+    env.manager.download_now(game(3));
+    env.server.release(1);
+    env.until_done();
+    assert_eq!(env.server.requested(), [1, 3, 1, 2]);
+}
+
+#[test]
+fn a_pause_during_the_switch_stays_paused_on_the_chosen_game() {
+    let env = three_with_the_first_stalled();
+    env.manager.download_now(game(3));
+    env.manager.pause();
+    assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Pausing);
+    env.server.release(1);
+    let state = env.until_state("paused", |s| s.current.is_none());
+    assert_eq!(state.halt, Halt::Paused);
+    assert_eq!(waiting(&state), [game(3), game(1), game(2)]);
+    assert_eq!(env.server.requested(), [1]);
+}
+
+#[test]
+fn quitting_during_the_switch_keeps_both_games() {
+    let mut env = three_with_the_first_stalled();
+    env.manager.download_now(game(3));
+    env.quit();
+    env.server.release(1);
+    env.stop();
+    assert_eq!(env.saved_ids(), [game(3), game(1), game(2)]);
+    assert!(env.part(1).exists());
+}
+
+#[test]
+fn a_chosen_game_removed_during_the_switch_leaves_the_order_as_it_is() {
+    let env = three_with_the_first_stalled();
+    env.manager.download_now(game(3));
+    env.manager.remove(game(3));
+    env.server.release(1);
+    assert_eq!(env.until_done().run.downloaded, 2);
+    assert_eq!(env.server.requested(), [1, 1, 2]);
+}
+
+#[test]
+fn cancel_still_works_during_the_switch() {
+    let env = three_with_the_first_stalled();
+    env.manager.download_now(game(3));
+    env.manager.cancel_current(1);
+    env.server.release(1);
+    let state = env.until_done();
+    assert_eq!((state.run.cancelled, state.run.downloaded), (1, 2));
+    assert_eq!(env.server.requested(), [1, 3, 2]);
+}
+
+#[test]
+fn download_now_does_nothing_for_the_update_the_running_game_and_a_stopped_queue() {
+    let env = three_with_the_first_stalled();
+    env.manager.add_update(None);
+    let changes = env.changes();
+    env.manager.download_now(EntryId::Update);
+    env.manager.download_now(game(1));
+    env.manager.download_now(game(9));
+    assert_eq!(env.changes(), changes);
+    env.server.release(1);
+    env.until_state("update", |s| s.halt == Halt::InstallingUpdate);
+
+    let mut env = Env::new();
+    env.server.set(|b| b.down = true);
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_state("unreachable", stopped_by(Problem::Unreachable));
+    env.manager.download_now(game(2));
+    assert_eq!(waiting(&env.manager.state()), [game(1), game(2)]);
 }

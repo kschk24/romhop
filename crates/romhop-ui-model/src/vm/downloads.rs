@@ -24,6 +24,7 @@ pub const UP_NEXT: &str = "Up next";
 pub const REMOVE_ALL: &str = "Remove all";
 pub const FINISHED: &str = "Finished";
 pub const CLEAR: &str = "Clear";
+pub const DOWNLOAD_NOW: &str = "Download now";
 pub const MOVE_TO_TOP: &str = "Move to top";
 pub const REMOVE: &str = "Remove from queue";
 pub const TRY_AGAIN: &str = "Try again";
@@ -116,6 +117,8 @@ pub struct WaitingRow {
     pub text: String,
     pub platform: String,
     pub size: String,
+    /// The row has "Download now".
+    pub now: bool,
     /// The row has "Move to top".
     pub to_top: bool,
     at: usize,
@@ -174,6 +177,8 @@ struct Built {
     running: bool,
     /// The front entry is on the card.
     on_card: bool,
+    /// Nothing can start, not even on demand.
+    blocked: bool,
 }
 
 impl DownloadsVm {
@@ -308,6 +313,11 @@ impl DownloadsVm {
         self.waiting.iter().position(|r| r.id == entry)
     }
 
+    /// Whether the row of `entry` has "Download now".
+    pub fn can_download_now(&self, entry: EntryId) -> bool {
+        self.waiting.iter().any(|r| r.id == entry && r.now)
+    }
+
     /// Whether the row of `entry` has "Move to top".
     pub fn can_move_to_top(&self, entry: EntryId) -> bool {
         self.waiting.iter().any(|r| r.id == entry && r.to_top)
@@ -420,10 +430,11 @@ impl DownloadsVm {
             (None, _) => front,
         };
         let running = state.current.is_some();
+        let blocked = matches!(state.halt, Halt::Problem(_) | Halt::InstallingUpdate);
         let same = self.built.as_ref().is_some_and(|b| {
             Arc::ptr_eq(&b.waiting, &state.waiting)
                 && Arc::ptr_eq(&b.finished, &state.finished)
-                && (b.running, b.on_card) == (running, on_card)
+                && (b.running, b.on_card, b.blocked) == (running, on_card, blocked)
         });
         if same {
             return false;
@@ -434,6 +445,7 @@ impl DownloadsVm {
             finished: state.finished.clone(),
             running,
             on_card,
+            blocked,
         });
         self.waiting = state
             .waiting
@@ -446,6 +458,7 @@ impl DownloadsVm {
                     text: game.rom.name.clone(),
                     platform: self.platform(&game.rom),
                     size: game.rom.fs_size_bytes.map(human_size).unwrap_or_default(),
+                    now: !blocked,
                     // While a game downloads the first row is next anyway.
                     to_top: !(running && at == 0),
                     at,
@@ -455,6 +468,7 @@ impl DownloadsVm {
                     text: update_text(version.as_deref(), &state.waiting[at + 1..]),
                     platform: String::new(),
                     size: String::new(),
+                    now: false,
                     to_top: false,
                     at,
                 },
@@ -544,6 +558,7 @@ impl DownloadsVm {
             Phase::Finishing => (Some(1.), "Finishing\u{2026}".into()),
             Phase::Pausing => (done.or(Some(0.)), "Pausing\u{2026}".into()),
             Phase::Cancelling => (done.or(Some(0.)), "Cancelling\u{2026}".into()),
+            Phase::Switching => (done.or(Some(0.)), "Switching\u{2026}".into()),
             Phase::Downloading => (done, amounts(current.done, total)),
         };
         let stopping = matches!(current.phase, Phase::Pausing | Phase::Cancelling);

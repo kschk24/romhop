@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use super::{
-    DownloadManager, Finished, Inner, ManagerEvent, Outcome, Phase, Problem, QueueEntry, QueuedGame, Running, blank,
-    lock, same_server,
+    DownloadManager, EntryId, Finished, Inner, ManagerEvent, Outcome, Phase, Problem, QueueEntry, QueuedGame, Running,
+    blank, lock, same_server,
 };
 use crate::cancel::CancelToken;
 use crate::config::{Settings, roms_root_problem};
@@ -21,8 +21,10 @@ const TICK: Duration = Duration::from_secs(1);
 /// Progress events are at least this far apart.
 const EMIT_EVERY: Duration = Duration::from_millis(100);
 
-/// How often a server that was not reachable is asked again.
-const PING_EVERY: Duration = Duration::from_secs(60);
+/// How long after a failed ping of a server that was not reachable for `outage` the next one comes.
+fn ping_every(outage: Duration) -> Duration {
+    Duration::from_secs(if outage < Duration::from_secs(5 * 60) { 5 } else { 30 })
+}
 
 /// The claimed game and the tokens that stop it.
 struct Job {
@@ -149,6 +151,7 @@ impl DownloadManager {
             cancel: job.cancel.clone(),
             pause: job.pause.clone(),
             again: false,
+            switch_to: None,
         });
         inner.queue_changed();
         self.post_changed(inner);
@@ -166,11 +169,14 @@ impl DownloadManager {
             // Saved meanwhile: the next ping connects with the new settings.
             let current = inner.saved_settings == saved_settings;
             match answer {
-                Ok(Ok(())) => inner.problem = None,
+                Ok(Ok(())) => {
+                    inner.problem = None;
+                    inner.outage = None;
+                }
                 Ok(Err(error)) if current && token_rejected(&error) => inner.problem = Some(Problem::TokenRejected),
                 Err(missing) if current => inner.problem = Some(Problem::LoginMissing(missing)),
                 _ => {
-                    inner.next_ping = (self.deps.clock)() + PING_EVERY;
+                    inner.schedule_ping((self.deps.clock)());
                     return;
                 }
             }
@@ -274,6 +280,7 @@ impl DownloadManager {
                 let mut inner = lock(&self.inner);
                 inner.speed.set_downloading(now, true);
                 inner.speed.add(now, done.saturating_sub(before));
+                inner.outage = None;
                 let Some(running) = inner.running.as_mut() else { return };
                 running.done = done;
                 running.total = total;
@@ -403,6 +410,7 @@ impl DownloadManager {
             // Measured in a folder that may not be the one any more: then `run` measures again.
             let measured = (job.saved_settings == inner.saved_settings)
                 .then(|| (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
+            let (id, switch_to) = (running.game.rom.id, running.switch_to);
             match result {
                 _ if cancelled => {
                     // Under the lock: the game must be gone from the disk when it is gone from the queue.
@@ -440,7 +448,9 @@ impl DownloadManager {
                     Some(Problem::Unreachable) if job.restored_connections != inner.restored_connections => {}
                     Some(problem) => {
                         log::warn!("download queue stopped at rom {}: {error}", running.game.rom.id);
-                        inner.next_ping = now + PING_EVERY;
+                        if problem == Problem::Unreachable {
+                            inner.schedule_ping(now);
+                        }
                         if problem == Problem::OtherServer {
                             inner.address.clone_from(&settings.romm_url);
                         }
@@ -453,6 +463,14 @@ impl DownloadManager {
                         self.finish(&mut inner, running.game, Outcome::Failed(Arc::new(error)));
                     }
                 },
+            }
+            // "Download now": the chosen game goes ahead of the one it stopped, if it still follows it.
+            if inner.problem.is_none()
+                && switch_to.is_some()
+                && inner.entries.first().map(QueueEntry::id) == Some(EntryId::Game(id))
+                && inner.entries.get(1).map(QueueEntry::id) == switch_to
+            {
+                inner.entries.swap(0, 1);
             }
             inner.queue_changed();
             self.post_changed(&mut inner);
@@ -502,11 +520,17 @@ fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
 }
 
 impl Inner {
+    /// Called when RomM did not answer: the outage begins now, unless it did before.
+    fn schedule_ping(&mut self, now: Duration) {
+        let since = *self.outage.get_or_insert(now);
+        self.next_ping = now + ping_every(now.saturating_sub(since));
+    }
+
     fn remove_front(&mut self, game: &QueuedGame) {
         if self
             .entries
             .first()
-            .is_some_and(|e| e.id() == super::EntryId::Game(game.rom.id))
+            .is_some_and(|e| e.id() == EntryId::Game(game.rom.id))
         {
             self.entries.remove(0);
         }

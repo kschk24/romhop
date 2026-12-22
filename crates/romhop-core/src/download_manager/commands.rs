@@ -108,6 +108,38 @@ impl DownloadManager {
         });
     }
 
+    /// "Download now": `entry` runs at once, ending a pause. The running game stops like with a pause and goes
+    /// on right after it; while it is being unpacked or cancelled it is left to finish.
+    pub fn download_now(&self, entry: EntryId) {
+        self.command(|inner| {
+            // A problem would hit this game just the same.
+            if entry == EntryId::Update || inner.installing || (inner.problem.is_some() && !inner.paused) {
+                return false;
+            }
+            let fixed = inner.fixed();
+            let Some(from) = inner.position(entry).filter(|i| *i >= fixed) else {
+                return false;
+            };
+            // Behind the running game, which stays in front until it has stopped: see `settle`.
+            inner.entries[fixed..=from].rotate_right(1);
+            let mut changed = from > fixed;
+            let resumed = std::mem::take(&mut inner.paused);
+            if let Some(running) = inner.running.as_mut()
+                && !matches!(running.phase, Phase::Finishing | Phase::Cancelling)
+                && (resumed || running.switch_to != Some(entry))
+            {
+                running.switch_to = Some(entry);
+                running.pause.cancel();
+                running.phase = Phase::Switching;
+                changed = true;
+            }
+            if changed || resumed {
+                inner.queue_changed();
+            }
+            changed || resumed
+        });
+    }
+
     /// The running game stays; see [`cancel_current`](Self::cancel_current).
     pub fn remove(&self, entry: EntryId) {
         {
@@ -206,6 +238,7 @@ impl DownloadManager {
     pub fn connection_restored(&self) {
         self.command(|inner| {
             inner.restored_connections += 1;
+            inner.outage = None;
             inner.problem.take_if(|p| *p == Problem::Unreachable).is_some()
         });
     }

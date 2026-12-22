@@ -77,6 +77,8 @@ struct Running {
     pause: CancelToken,
     /// Added again after its cancel: queued once more when that is through.
     again: bool,
+    /// The game of "Download now", which this one stopped for.
+    switch_to: Option<EntryId>,
 }
 
 struct Inner {
@@ -91,6 +93,8 @@ struct Inner {
     address: String,
     /// When to ping next while RomM is not reachable.
     next_ping: Duration,
+    /// Since when RomM is not reachable; kept until it answered or bytes arrived.
+    outage: Option<Duration>,
     /// Count the reports, so one that arrives while a game is failing still counts for it.
     saved_settings: u64,
     restored_connections: u64,
@@ -190,6 +194,7 @@ impl DownloadManager {
                 problem: None,
                 address: String::new(),
                 next_ping: Duration::ZERO,
+                outage: None,
                 saved_settings: 0,
                 restored_connections: 0,
                 partial: None,

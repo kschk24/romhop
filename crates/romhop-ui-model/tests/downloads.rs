@@ -130,6 +130,7 @@ fn card_in_the_other_phases() {
         (Phase::Finishing, "Finishing\u{2026}", 1., true, false),
         (Phase::Pausing, "Pausing\u{2026}", 13. / 21., false, false),
         (Phase::Cancelling, "Cancelling\u{2026}", 13. / 21., false, false),
+        (Phase::Switching, "Switching\u{2026}", 13. / 21., true, true),
     ] {
         let card = card(state(Some(phase), vec![], Halt::None));
         assert_eq!((card.line.as_deref(), card.bar), (Some(line), Some(Some(bar))));
@@ -475,4 +476,34 @@ fn a_reorder_slides_the_rows_that_stay_and_adds_others_at_once() {
 fn pause_is_disabled_once_an_unpacking_game_has_taken_it() {
     let card = card(state(Some(Phase::Finishing), vec![], Halt::Paused));
     assert_eq!(buttons(&card), [(Pause, "Pause", false), (Cancel(1), "Cancel", false)]);
+}
+
+#[test]
+fn download_now_is_on_every_game_row_unless_nothing_can_start() {
+    let rows = vec![entry(2), update(None), entry(3)];
+    let now = |phase, halt| {
+        let v = vm(state(phase, rows.clone(), halt));
+        let ids = [EntryId::Game(2), EntryId::Update, EntryId::Game(3)];
+        ids.map(|id| v.can_download_now(id))
+    };
+    // The first row of a running queue has it too, though not "Move to top".
+    assert_eq!(now(Some(Phase::Downloading), Halt::None), [true, false, true]);
+    assert_eq!(now(Some(Phase::Finishing), Halt::None), [true, false, true]);
+    assert_eq!(now(None, Halt::Problem(Problem::DiskFull)), [false; 3]);
+    assert_eq!(now(None, Halt::InstallingUpdate), [false; 3]);
+    let paused = vm(state(None, vec![entry(1), entry(2)], Halt::Paused));
+    // Game 1 is on the card.
+    assert!(!paused.can_download_now(EntryId::Game(1)));
+    assert!(paused.can_download_now(EntryId::Game(2)));
+}
+
+#[test]
+fn the_download_now_buttons_go_when_a_problem_stops_the_queue() {
+    let mut s = state(None, vec![entry(1), entry(2)], Halt::Paused);
+    let mut v = vm(s.clone());
+    assert!(v.can_download_now(EntryId::Game(2)));
+    // The same lists, another halt.
+    s.halt = Halt::Problem(Problem::Unreachable);
+    v.apply(&Arc::new(s));
+    assert!(!v.can_download_now(EntryId::Game(2)));
 }

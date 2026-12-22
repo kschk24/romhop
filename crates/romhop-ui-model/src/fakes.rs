@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use romhop_core::config::{Settings, default_settings};
 use romhop_core::download_manager::{
-    DownloadsState, EntryId, Finished, Halt, Outcome, QueueEntry, QueuedGame, Remaining, RunCounts, SpeedView,
+    DownloadsState, EntryId, Finished, Halt, Outcome, Phase, QueueEntry, QueuedGame, Remaining, RunCounts, SpeedView,
 };
 use romhop_core::error::Error;
 use romhop_core::{CancelToken, Rom};
@@ -363,6 +363,25 @@ impl DownloadService for FakeDownloads {
         self.edit_waiting("move_to_top", |waiting| {
             if let Some(from) = waiting.iter().position(|e| e.id() == entry) {
                 waiting[..=from].rotate_right(1);
+            }
+        });
+    }
+    fn download_now(&self, entry: EntryId) {
+        self.command("download_now", |s| {
+            if entry == EntryId::Update || matches!(s.halt, Halt::Problem(_) | Halt::InstallingUpdate) {
+                return;
+            }
+            let mut waiting = s.waiting.to_vec();
+            let Some(from) = waiting.iter().position(|e| e.id() == entry) else {
+                return;
+            };
+            waiting[..=from].rotate_right(1);
+            s.waiting = waiting.into();
+            s.halt = Halt::None;
+            if let Some(current) = &mut s.current
+                && !matches!(current.phase, Phase::Finishing | Phase::Cancelling)
+            {
+                current.phase = Phase::Switching;
             }
         });
     }
