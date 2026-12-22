@@ -5,6 +5,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [v0.2.0-beta.2] — 2026-12-22
+
 ### Fixed
 
 - Updating from v0.1.4 no longer fails when romhop was started from the downloaded AppImage file.
