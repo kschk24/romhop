@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use romhop_core::Rom;
 
+use super::busy::BusyState;
 use super::selection::RangeSelection;
 
 /// Filter bar state. Empty `search` = no text filter (case-insensitive substring of the name);
@@ -40,14 +41,22 @@ impl SortOrder {
         SortOrder::FileSize,
         SortOrder::ReleaseYear,
     ];
-    /// Label of the sort control: "Name A-Z", "Name Z-A", "Recently added", "File size", "Release year".
+    /// Menu row: "Name A–Z", "Name Z–A", "Recently added", "File size", "Release year".
     pub fn label(self) -> &'static str {
         match self {
-            SortOrder::NameAsc => "Name A-Z",
-            SortOrder::NameDesc => "Name Z-A",
+            SortOrder::NameAsc => "Name A–Z",
+            SortOrder::NameDesc => "Name Z–A",
             SortOrder::RecentlyAdded => "Recently added",
             SortOrder::FileSize => "File size",
             SortOrder::ReleaseYear => "Release year",
+        }
+    }
+    /// Label of the closed sort control; the narrow layouts drop the "Sort:".
+    pub fn control_label(self, narrow: bool) -> String {
+        if narrow {
+            self.label().into()
+        } else {
+            format!("Sort: {}", self.label())
         }
     }
 }
@@ -110,6 +119,28 @@ impl GalleryVm {
     }
     pub fn available_languages(&self) -> Vec<String> {
         self.distinct(|r| &r.languages)
+    }
+    /// [`Self::available_regions`] with the number of roms that carry each value (menu rows).
+    pub fn region_counts(&self) -> Vec<(String, usize)> {
+        self.value_counts(|r| &r.regions)
+    }
+    pub fn language_counts(&self) -> Vec<(String, usize)> {
+        self.value_counts(|r| &r.languages)
+    }
+    fn value_counts(&self, field: impl Fn(&Rom) -> &Vec<String>) -> Vec<(String, usize)> {
+        let mut counts = std::collections::BTreeMap::<&String, usize>::new();
+        for v in self.roms.iter().flat_map(|r| field(r).iter()) {
+            *counts.entry(v).or_default() += 1;
+        }
+        counts.into_iter().map(|(v, n)| (v.clone(), n)).collect()
+    }
+    /// Number of roms in the library, filtered or not.
+    pub fn total(&self) -> usize {
+        self.roms.len()
+    }
+    /// Drop the search text and every filter. Sort and selection stay.
+    pub fn clear_filters(&mut self) {
+        self.filter = GalleryFilter::default();
     }
     fn distinct(&self, field: impl Fn(&Rom) -> &Vec<String>) -> Vec<String> {
         let set: BTreeSet<&String> = self.roms.iter().flat_map(|r| field(r).iter()).collect();
@@ -264,6 +295,243 @@ pub fn gallery_columns(window_w: f32, panel_open: bool) -> usize {
 /// Rows needed for `count` tiles at `cols` columns.
 pub fn rows_for(count: usize, cols: usize) -> usize {
     count.div_ceil(cols.max(1))
+}
+
+/// Filter rows and states (spec §6.1, §6.5). Padding around the rows, gap between the two.
+pub const FILTER_TOP: f32 = 14.;
+pub const FILTER_SIDE: f32 = 16.;
+pub const FILTER_GAP: f32 = 8.;
+/// Region and language dropdowns, and the "Filters" menu trigger.
+pub const VALUES_W: f32 = 144.;
+/// "Filters" menu: its label column and its dropdowns.
+pub const MENU_LABEL_W: f32 = 88.;
+pub const MENU_DROP_W: f32 = 164.;
+/// Widest line of an empty or error state.
+pub const STATE_TEXT_W: f32 = 400.;
+
+/// Which filters sit in row 1; the rest are in the "Filters" menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterLayout {
+    /// Every filter in the row.
+    Full,
+    /// Platform in the row.
+    Mid,
+    /// Only the search field.
+    Narrow,
+}
+
+impl FilterLayout {
+    /// From the inner width of the main panel (the panel minus `FILTER_SIDE` on each side).
+    pub fn for_inner_width(inner: f32) -> Self {
+        if inner >= 720. {
+            Self::Full
+        } else if inner >= 480. {
+            Self::Mid
+        } else {
+            Self::Narrow
+        }
+    }
+    pub fn for_window(window_w: f32, panel_open: bool) -> Self {
+        Self::for_inner_width(super::layout::main_width(window_w, panel_open) - 2. * FILTER_SIDE)
+    }
+    /// Short labels: "Clear", sort without "Sort:", only the selected count.
+    pub fn narrow(self) -> bool {
+        self != Self::Full
+    }
+    pub fn platform_w(self) -> f32 {
+        if self == Self::Full { 176. } else { 140. }
+    }
+    pub fn sort_w(self) -> f32 {
+        if self == Self::Full { 176. } else { 116. }
+    }
+    pub fn clear_selection_label(self) -> &'static str {
+        if self.narrow() { "Clear" } else { "Clear selection" }
+    }
+    /// Filters in the "Filters" menu that are set: platform, regions, languages and "Downloaded
+    /// only" count one each; the search text never counts.
+    pub fn menu_active(self, f: &GalleryFilter) -> usize {
+        let hidden = [
+            self == Self::Narrow && f.platform.is_some(),
+            self != Self::Full && !f.regions.is_empty(),
+            self != Self::Full && !f.languages.is_empty(),
+            self != Self::Full && f.downloaded_only,
+        ];
+        hidden.into_iter().filter(|h| *h).count()
+    }
+}
+
+pub fn filters_label(active: usize) -> String {
+    if active == 0 {
+        "Filters".into()
+    } else {
+        format!("Filters ({active})")
+    }
+}
+
+/// "412 games", "38 of 412 games", "412 games · 3 selected"; narrow with a selection "3 selected".
+pub fn count_text(total: usize, visible: usize, selected: usize, narrow: bool) -> String {
+    if narrow && selected > 0 {
+        return format!("{selected} selected");
+    }
+    let noun = if total == 1 { "game" } else { "games" };
+    let games = if visible == total {
+        format!("{total} {noun}")
+    } else {
+        format!("{visible} of {total} {noun}")
+    };
+    if selected > 0 {
+        format!("{games} · {selected} selected")
+    } else {
+        games
+    }
+}
+
+/// Closed region/language control in the row: "Regions", "Regions (2)".
+pub fn values_label(name: &str, selected: &[String]) -> String {
+    match selected.len() {
+        0 => name.into(),
+        n => format!("{name} ({n})"),
+    }
+}
+
+/// The same control inside the "Filters" menu, where the name stands beside it.
+pub fn menu_values_label(selected: &[String]) -> String {
+    match selected {
+        [] => "All".into(),
+        [one] => one.clone(),
+        more => format!("{} selected", more.len()),
+    }
+}
+
+pub const ALL_PLATFORMS: &str = "All platforms";
+
+/// Platform menu rows `(slug, label, count)`: "All platforms" first, then by display name.
+pub fn platform_options(
+    counts: Vec<(String, usize)>,
+    name: impl Fn(&str) -> String,
+) -> Vec<(Option<String>, String, usize)> {
+    let total = counts.iter().map(|(_, n)| n).sum();
+    let mut rows: Vec<_> = counts
+        .into_iter()
+        .map(|(slug, n)| {
+            let label = name(&slug);
+            (Some(slug), label, n)
+        })
+        .collect();
+    rows.sort_by_key(|(_, label, _)| label.to_lowercase());
+    rows.insert(0, (None, ALL_PLATFORMS.into(), total));
+    rows
+}
+
+/// What the gallery panel shows under (or instead of) the filter rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GalleryPanel {
+    Grid,
+    /// First load or scan with nothing to show yet; the busy line carries the text.
+    Blank,
+    NotConnected,
+    LoadFailed(String),
+    /// RomM has no games.
+    Empty,
+    NoMatch,
+}
+
+impl GalleryPanel {
+    pub fn select(busy: &BusyState, total: usize, visible: usize) -> Self {
+        match busy {
+            BusyState::NotConfigured => Self::NotConnected,
+            BusyState::Error(e) => Self::LoadFailed(e.clone()),
+            BusyState::Loading | BusyState::Scanning if total == 0 => Self::Blank,
+            _ if total == 0 => Self::Empty,
+            _ if visible == 0 => Self::NoMatch,
+            _ => Self::Grid,
+        }
+    }
+
+    pub fn shows_filters(&self) -> bool {
+        !matches!(self, Self::NotConnected | Self::LoadFailed(_) | Self::Empty)
+    }
+
+    /// Bold line, sentence and buttons of an empty or error state; `None` for grid and blank.
+    /// `filter` and `platform` (display name) are read for [`Self::NoMatch`].
+    pub fn message(&self, filter: &GalleryFilter, platform: Option<&str>) -> Option<StateMessage> {
+        use StateAction::*;
+        let (title, body, actions): (_, String, &'static [StateAction]) = match self {
+            Self::Grid | Self::Blank => return None,
+            Self::NotConnected => (
+                "Not connected to RomM yet",
+                "Set up the connection to see your games here.".into(),
+                &[RunWizard, OpenSettings],
+            ),
+            Self::LoadFailed(reason) => (
+                "Library not loaded",
+                format!(
+                    "{}. Check the connection, then try again.",
+                    reason.trim_end().trim_end_matches('.')
+                ),
+                &[TryAgain, OpenSettings],
+            ),
+            Self::Empty => (
+                "No games in RomM yet",
+                "Upload local games, or add some in RomM and scan it there.".into(),
+                &[UploadLocal],
+            ),
+            Self::NoMatch => ("No games match", no_match_body(filter, platform), &[ClearFilters]),
+        };
+        Some(StateMessage {
+            title,
+            body,
+            error: matches!(self, Self::LoadFailed(_)),
+            actions,
+        })
+    }
+}
+
+fn no_match_body(filter: &GalleryFilter, platform: Option<&str>) -> String {
+    let search = filter.search.trim();
+    let search = (!search.is_empty()).then(|| format!(" for “{search}”"));
+    let platform = platform.map(|p| format!(" in {p}"));
+    if search.is_none() && platform.is_none() {
+        return "No game fits these filters.".into();
+    }
+    format!(
+        "Nothing found{}{}.",
+        search.unwrap_or_default(),
+        platform.unwrap_or_default()
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateMessage {
+    pub title: &'static str,
+    pub body: String,
+    /// The title is drawn as an error.
+    pub error: bool,
+    pub actions: &'static [StateAction],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateAction {
+    RunWizard,
+    OpenSettings,
+    TryAgain,
+    UploadLocal,
+    ClearFilters,
+}
+
+impl StateAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RunWizard => "Run setup wizard",
+            Self::OpenSettings => "Open Settings",
+            Self::TryAgain => "Try again",
+            Self::UploadLocal => "Upload local games",
+            Self::ClearFilters => "Clear filters",
+        }
+    }
+    pub fn primary(self) -> bool {
+        matches!(self, Self::RunWizard | Self::UploadLocal | Self::ClearFilters)
+    }
 }
 
 /// What the gallery shows when the library load fails.

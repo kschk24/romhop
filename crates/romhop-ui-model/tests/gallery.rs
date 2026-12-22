@@ -1,6 +1,10 @@
 //! Gallery VM, ported from Python tests/test_gui_views.py + test_gui_filter_bar.py.
 use romhop_ui_model::Rom;
-use romhop_ui_model::vm::gallery::{GalleryFilter, GalleryVm, PAD, SortOrder, TILE_W, columns_for_width, rows_for};
+use romhop_ui_model::vm::busy::BusyState;
+use romhop_ui_model::vm::gallery::{
+    FilterLayout, GalleryFilter, GalleryPanel, GalleryVm, PAD, SortOrder, StateAction, TILE_W, columns_for_width,
+    count_text, filters_label, menu_values_label, platform_options, rows_for, values_label,
+};
 
 fn rom(id: i64, name: &str, slug: &str) -> Rom {
     Rom {
@@ -302,4 +306,142 @@ fn available_filter_values_are_distinct_and_sorted() {
     vm.set_roms(vec![a, b], []);
     assert_eq!(vm.available_regions(), ["Europe", "USA"]);
     assert_eq!(vm.available_languages(), ["English"]);
+}
+
+#[test]
+fn filter_layout_follows_the_inner_width_and_the_menu_counts_what_it_holds() {
+    use FilterLayout::{Full, Mid, Narrow};
+    for (inner, want) in [(720., Full), (719., Mid), (480., Mid), (479., Narrow)] {
+        assert_eq!(FilterLayout::for_inner_width(inner), want, "{inner}");
+    }
+    assert_eq!(FilterLayout::for_window(1280., true), Full);
+    assert_eq!(FilterLayout::for_window(820., true), Narrow);
+    let f = GalleryFilter {
+        search: "x".into(),
+        platform: Some("snes".into()),
+        regions: vec!["Europe".into(), "USA".into()],
+        languages: vec![],
+        downloaded_only: true,
+    };
+    assert_eq!([Full, Mid, Narrow].map(|l| l.menu_active(&f)), [0, 2, 3]);
+    assert_eq!([filters_label(0), filters_label(2)], ["Filters", "Filters (2)"]);
+    assert_eq!(values_label("Regions", &[]), "Regions");
+    assert_eq!(values_label("Regions", &f.regions), "Regions (2)");
+    assert_eq!(menu_values_label(&[]), "All");
+    assert_eq!(menu_values_label(&f.regions[..1]), "Europe");
+    assert_eq!(menu_values_label(&f.regions), "2 selected");
+    assert_eq!(SortOrder::NameAsc.control_label(false), "Sort: Name A–Z");
+    assert_eq!(SortOrder::NameDesc.control_label(true), "Name Z–A");
+}
+
+#[test]
+fn count_line_and_platform_rows() {
+    assert_eq!(count_text(412, 412, 0, false), "412 games");
+    assert_eq!(count_text(1, 1, 0, true), "1 game");
+    assert_eq!(count_text(412, 38, 0, true), "38 of 412 games");
+    assert_eq!(count_text(412, 38, 3, false), "38 of 412 games · 3 selected");
+    assert_eq!(count_text(412, 412, 3, false), "412 games · 3 selected");
+    assert_eq!(count_text(412, 38, 3, true), "3 selected");
+    let rows = platform_options(vec![("gba".into(), 2), ("snes".into(), 3)], |s| {
+        if s == "snes" { "Arcade".into() } else { s.into() }
+    });
+    assert_eq!(
+        rows,
+        [
+            (None, "All platforms".into(), 5),
+            (Some("snes".into()), "Arcade".into(), 3),
+            (Some("gba".into()), "gba".into(), 2),
+        ],
+        "sorted by display name, not slug"
+    );
+}
+
+#[test]
+fn clear_filters_resets_search_and_every_filter_but_not_sort_or_selection() {
+    let mut vm = letters('C');
+    let mut a = rom(1, "A", "nes");
+    a.regions = vec!["USA".into()];
+    vm.set_roms(vec![a.clone(), Rom { id: 2, ..a }], []);
+    assert_eq!(vm.region_counts(), [("USA".to_string(), 2)]);
+    vm.toggle(1);
+    vm.set_sort(SortOrder::NameDesc);
+    vm.set_filter(GalleryFilter {
+        search: "zz".into(),
+        platform: Some("nes".into()),
+        downloaded_only: true,
+        regions: vec!["USA".into()],
+        languages: vec!["x".into()],
+    });
+    assert_eq!((vm.visible_count(), vm.total()), (0, 2));
+    vm.clear_filters();
+    assert_eq!(vm.filter(), &GalleryFilter::default());
+    assert_eq!((vm.visible_count(), vm.selection_count()), (2, 1));
+    assert_eq!(vm.sort(), SortOrder::NameDesc);
+}
+
+#[test]
+fn each_state_has_its_own_copy_and_buttons() {
+    use StateAction::*;
+    let select = |busy: BusyState, total, visible| GalleryPanel::select(&busy, total, visible);
+    assert_eq!(select(BusyState::Loading, 0, 0), GalleryPanel::Blank);
+    assert_eq!(select(BusyState::Scanning, 0, 0), GalleryPanel::Blank);
+    assert_eq!(
+        select(BusyState::Scanning, 3, 3),
+        GalleryPanel::Grid,
+        "tiles stay usable"
+    );
+    assert_eq!(select(BusyState::Loaded, 3, 3), GalleryPanel::Grid);
+
+    let mut filter = GalleryFilter::default();
+    let message = |p: &GalleryPanel, f: &GalleryFilter, platform| {
+        let m = p.message(f, platform).unwrap();
+        (m.title, m.body, m.actions, p.shows_filters())
+    };
+    let failed = select(BusyState::Error("Could not reach romm.local.".into()), 0, 0);
+    assert_eq!(
+        [
+            select(BusyState::NotConfigured, 0, 0),
+            failed,
+            select(BusyState::Loaded, 0, 0),
+        ]
+        .map(|p| message(&p, &filter, None)),
+        [
+            (
+                "Not connected to RomM yet",
+                "Set up the connection to see your games here.".to_string(),
+                [RunWizard, OpenSettings].as_slice(),
+                false
+            ),
+            (
+                "Library not loaded",
+                "Could not reach romm.local. Check the connection, then try again.".to_string(),
+                [TryAgain, OpenSettings].as_slice(),
+                false
+            ),
+            (
+                "No games in RomM yet",
+                "Upload local games, or add some in RomM and scan it there.".to_string(),
+                [UploadLocal].as_slice(),
+                false
+            ),
+        ]
+    );
+    let none = select(BusyState::Loaded, 3, 0);
+    assert_eq!(
+        message(&none, &filter, None),
+        (
+            "No games match",
+            "No game fits these filters.".to_string(),
+            [ClearFilters].as_slice(),
+            true
+        )
+    );
+    assert_eq!(message(&none, &filter, Some("SNES")).1, "Nothing found in SNES.");
+    filter.search = " zelda ".into();
+    assert_eq!(message(&none, &filter, None).1, "Nothing found for “zelda”.");
+    assert_eq!(
+        message(&none, &filter, Some("SNES")).1,
+        "Nothing found for “zelda” in SNES."
+    );
+    assert!(GalleryPanel::Grid.message(&filter, None).is_none());
 }

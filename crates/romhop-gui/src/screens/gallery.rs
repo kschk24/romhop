@@ -4,26 +4,67 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, Entity, IntoElement, ModifiersChangedEvent, ObjectFit, Render, SharedString, Subscription,
-    Window, div, img, prelude::*, px, uniform_list,
+    AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Global, IntoElement, KeyBinding,
+    ModifiersChangedEvent, MouseDownEvent, ObjectFit, Pixels, Render, Role, SharedString, Subscription, Window,
+    actions, anchored, canvas, deferred, div, img, prelude::*, px, uniform_list,
 };
-use romhop_ui_model::vm::busy::{self, BusyState};
+use romhop_ui_model::vm::busy;
 use romhop_ui_model::vm::gallery::{
-    COVER_H, GAP, GalleryFilter, GalleryVm, LoadFailure, PAD, ROW_H, SortOrder, TILE_W, Tile, classify_load_failure,
-    gallery_columns, rows_for,
+    COVER_H, FILTER_GAP, FILTER_SIDE, FILTER_TOP, FilterLayout, GAP, GalleryFilter, GalleryPanel, GalleryVm,
+    LoadFailure, MENU_DROP_W, MENU_LABEL_W, PAD, ROW_H, STATE_TEXT_W, SortOrder, StateAction, StateMessage, TILE_W,
+    Tile, VALUES_W, classify_load_failure, count_text, filters_label, gallery_columns, menu_values_label,
+    platform_options, rows_for, values_label,
 };
 use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, DownloadEvent, Rom, Route};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState, DEFAULT_MEM_BUDGET, ThumbDisk};
 use crate::screens::detail::DetailPanel;
-use crate::theme::theme;
+use crate::theme::{text_root, theme};
 use crate::widgets::busy::busy_indicator;
+use crate::widgets::focus::ring;
+use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{Button, ButtonKind, Checkbox};
+use crate::widgets::tooltip::tooltip;
+use crate::widgets::{Button, Checkbox, DropItem, Dropdown, Picked};
 
 /// Cover worker threads (memory budget: `covers::DEFAULT_MEM_BUDGET`, thumbnails also persist on disk).
 const COVER_THREADS: usize = 8;
+
+actions!(gallery_filters, [CloseFilters]);
+
+const FILTERS_CONTEXT: &str = "GalleryFilters";
+
+struct KeysBound;
+impl Global for KeysBound {}
+
+fn bind_keys(cx: &mut App) {
+    if cx.has_global::<KeysBound>() {
+        return;
+    }
+    cx.set_global(KeysBound);
+    cx.bind_keys([KeyBinding::new("escape", CloseFilters, Some(FILTERS_CONTEXT))]);
+}
+
+/// The "Filters" menu of the narrower layouts: a panel under its trigger that holds the filters
+/// which do not fit row 1.
+struct FiltersMenu {
+    open: bool,
+    /// The trigger, a tab stop.
+    trigger: FocusHandle,
+    /// The panel itself, when none of its dropdowns can take the focus.
+    panel: FocusHandle,
+    /// Where the trigger was last painted: a press on it must not count as "outside".
+    bounds: Bounds<Pixels>,
+}
+
+/// Menu choices of the loaded library, recomputed with it (not per frame).
+#[derive(Default)]
+struct Options {
+    platforms: Vec<(Option<String>, String, usize)>,
+    regions: Vec<(String, usize)>,
+    languages: Vec<(String, usize)>,
+}
 
 /// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `Download(ItemFinished)` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
 pub struct GalleryView {
@@ -34,6 +75,12 @@ pub struct GalleryView {
     /// Platform slug -> display name (filled off-thread after each load).
     platform_names: HashMap<String, String>,
     search: Entity<TextInput>,
+    platform_menu: Entity<Dropdown>,
+    region_menu: Entity<Dropdown>,
+    language_menu: Entity<Dropdown>,
+    sort_menu: Entity<Dropdown>,
+    filters: FiltersMenu,
+    options: Options,
     covers: Arc<CoverLoader>,
     loading: bool,
     /// A scan runs elsewhere (Settings button, wizard): `Busy { Scanning }`.
@@ -60,6 +107,43 @@ impl GalleryView {
             };
             this.set_filter(filter, cx);
         });
+        bind_keys(cx);
+        let mut subs = vec![sub];
+        let platform_menu = cx.new(|cx| Dropdown::new(cx, FilterLayout::Full.platform_w()));
+        subs.push(cx.subscribe(&platform_menu, |this: &mut Self, _, p: &Picked, cx| {
+            let Some((slug, ..)) = this.options.platforms.get(p.0) else {
+                return;
+            };
+            let filter = GalleryFilter {
+                platform: slug.clone(),
+                ..this.vm.filter().clone()
+            };
+            this.set_filter(filter, cx);
+        }));
+        let region_menu = cx.new(|cx| Dropdown::new(cx, VALUES_W));
+        subs.push(cx.subscribe(&region_menu, |this: &mut Self, _, p: &Picked, cx| {
+            if let Some((value, _)) = this.options.regions.get(p.0).cloned() {
+                this.toggle_value(value, |f| &mut f.regions, cx);
+            }
+        }));
+        let language_menu = cx.new(|cx| Dropdown::new(cx, VALUES_W));
+        subs.push(cx.subscribe(&language_menu, |this: &mut Self, _, p: &Picked, cx| {
+            if let Some((value, _)) = this.options.languages.get(p.0).cloned() {
+                this.toggle_value(value, |f| &mut f.languages, cx);
+            }
+        }));
+        let sort_menu = cx.new(|cx| Dropdown::new(cx, FilterLayout::Full.sort_w()));
+        subs.push(cx.subscribe(&sort_menu, |this: &mut Self, _, p: &Picked, cx| {
+            if let Some(sort) = SortOrder::ALL.get(p.0) {
+                this.set_sort(*sort, cx);
+            }
+        }));
+        let filters = FiltersMenu {
+            open: false,
+            trigger: cx.focus_handle().tab_stop(true),
+            panel: cx.focus_handle(),
+            bounds: Bounds::default(),
+        };
         let settings_at_start = ui.services.settings.load();
         let covers = Arc::new(CoverLoader::with_options(
             ui.services.library.clone(),
@@ -73,6 +157,12 @@ impl GalleryView {
             tiles: Vec::new(),
             platform_names: HashMap::new(),
             search,
+            platform_menu,
+            region_menu,
+            language_menu,
+            sort_menu,
+            filters,
+            options: Options::default(),
             covers,
             loading: true,
             scanning: false,
@@ -81,7 +171,7 @@ impl GalleryView {
             shift_down: false,
             panel_open: false,
             library_key: ui_settings_key(&settings_at_start),
-            _subs: vec![sub],
+            _subs: subs,
         };
         this.poll_covers(cx);
         this.reload(cx);
@@ -175,7 +265,53 @@ impl GalleryView {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.tiles = self.vm.visible();
+        self.options = Options {
+            platforms: platform_options(self.vm.platforms(), |slug| self.platform_name(slug)),
+            regions: self.vm.region_counts(),
+            languages: self.vm.language_counts(),
+        };
         cx.notify();
+    }
+
+    /// Current filter state (tests).
+    pub fn filter(&self) -> &GalleryFilter {
+        self.vm.filter()
+    }
+
+    /// The "Filters" menu is showing (tests).
+    pub fn filters_open(&self) -> bool {
+        self.filters.open
+    }
+
+    fn platform_name(&self, slug: &str) -> String {
+        self.platform_names
+            .get(slug)
+            .cloned()
+            .unwrap_or_else(|| slug.to_string())
+    }
+
+    fn toggle_value(
+        &mut self,
+        value: String,
+        pick: fn(&mut GalleryFilter) -> &mut Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut filter = self.vm.filter().clone();
+        let list = pick(&mut filter);
+        match list.iter().position(|x| *x == value) {
+            Some(pos) => {
+                list.remove(pos);
+            }
+            None => list.push(value),
+        }
+        self.set_filter(filter, cx);
+    }
+
+    fn clear_filters(&mut self, cx: &mut Context<Self>) {
+        self.covers.cancel_pending();
+        self.search.update(cx, |s, cx| s.set_text("", cx));
+        self.vm.clear_filters();
+        self.refresh(cx);
     }
 
     fn set_filter(&mut self, filter: GalleryFilter, cx: &mut Context<Self>) {
@@ -287,52 +423,6 @@ impl GalleryView {
         }
     }
 
-    /// One row of toggle chips (`label:` then a chip per value); `None` when the library has no values.
-    fn value_row(
-        &self,
-        prefix: &'static str,
-        values: Vec<String>,
-        selected: Vec<String>,
-        pick: fn(&mut GalleryFilter) -> &mut Vec<String>,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        if values.is_empty() {
-            return None;
-        }
-        let t = theme(cx);
-        let chips: Vec<AnyElement> = values
-            .into_iter()
-            .enumerate()
-            .map(|(i, v)| {
-                let on = selected.contains(&v);
-                let label = v.clone();
-                Button::new((prefix, i), label)
-                    .kind(if on { ButtonKind::Primary } else { ButtonKind::Secondary })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let mut filter = this.vm.filter().clone();
-                        let list = pick(&mut filter);
-                        if let Some(pos) = list.iter().position(|x| x == &v) {
-                            list.remove(pos);
-                        } else {
-                            list.push(v.clone());
-                        }
-                        this.set_filter(filter, cx);
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        Some(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_1()
-                .child(div().text_sm().text_color(t.text_dim).child(format!("{prefix}:")))
-                .children(chips)
-                .into_any_element(),
-        )
-    }
-
     fn load_platform_names(&self, slugs: Vec<String>, cx: &mut Context<Self>) {
         let library = self.ui.services.library.clone();
         crate::run_bg(
@@ -344,7 +434,10 @@ impl GalleryView {
                     .map(|(n, s)| (s, n))
                     .collect::<HashMap<_, _>>()
             },
-            |this, names, _cx| this.platform_names = names,
+            |this, names, cx| {
+                this.platform_names = names;
+                this.refresh(cx);
+            },
         );
     }
 
@@ -356,57 +449,102 @@ impl GalleryView {
             .unwrap_or_else(|| rom.platform_slug.clone())
     }
 
-    fn filter_bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let t = theme(cx);
-        let current = self.vm.filter().platform.clone();
-        let mut chips: Vec<AnyElement> = Vec::new();
-        let all = Button::new(
-            "platform-all",
-            format!(
-                "All platforms ({})",
-                self.vm.platforms().iter().map(|(_, n)| n).sum::<usize>()
-            ),
-        )
-        .kind(if current.is_none() {
-            ButtonKind::Primary
+    /// Put labels, rows and widths into the four dropdowns for this layout.
+    fn sync_menus(&mut self, layout: FilterLayout, cx: &mut Context<Self>) {
+        let filter = self.vm.filter().clone();
+        let in_menu = |in_row: bool| !in_row;
+
+        let platform_in_row = layout != FilterLayout::Narrow;
+        let set = self
+            .options
+            .platforms
+            .iter()
+            .find(|(slug, ..)| *slug == filter.platform);
+        let label = set.map(|(_, name, _)| name.clone()).unwrap_or_default();
+        let items = self
+            .options
+            .platforms
+            .iter()
+            .map(|(slug, name, n)| DropItem::new(name.clone()).count(*n).checked(*slug == filter.platform))
+            .collect();
+        let width = if in_menu(platform_in_row) {
+            MENU_DROP_W
         } else {
-            ButtonKind::Secondary
-        })
-        .on_click(cx.listener(|this, _, _, cx| {
-            let filter = GalleryFilter {
-                platform: None,
-                ..this.vm.filter().clone()
-            };
-            this.set_filter(filter, cx);
-        }));
-        chips.push(all.into_any_element());
-        for (i, (slug, count)) in self.vm.platforms().into_iter().enumerate() {
-            let name = self.platform_names.get(&slug).cloned().unwrap_or_else(|| slug.clone());
-            let active = current.as_deref() == Some(slug.as_str());
-            chips.push(
-                Button::new(("platform", i), format!("{name} ({count})"))
-                    .kind(if active {
-                        ButtonKind::Primary
-                    } else {
-                        ButtonKind::Secondary
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let filter = GalleryFilter {
-                            platform: Some(slug.clone()),
-                            ..this.vm.filter().clone()
-                        };
-                        this.set_filter(filter, cx);
-                    }))
-                    .into_any_element(),
-            );
-        }
-        let downloaded_only = self.vm.filter().downloaded_only;
-        let dl = Button::new("downloaded-only", "Downloaded only")
-            .kind(if downloaded_only {
-                ButtonKind::Primary
+            layout.platform_w()
+        };
+        self.platform_menu.update(cx, |d, cx| {
+            d.set_items(items, cx);
+            d.set_label(label, filter.platform.is_some(), cx);
+            d.set_width(width, cx);
+        });
+
+        let values_in_row = layout == FilterLayout::Full;
+        for (menu, name, options, selected) in [
+            (&self.region_menu, "Regions", &self.options.regions, &filter.regions),
+            (
+                &self.language_menu,
+                "Languages",
+                &self.options.languages,
+                &filter.languages,
+            ),
+        ] {
+            let label = if in_menu(values_in_row) {
+                menu_values_label(selected)
             } else {
-                ButtonKind::Secondary
-            })
+                values_label(name, selected)
+            };
+            let items = options
+                .iter()
+                .map(|(v, n)| {
+                    DropItem::new(v.clone())
+                        .count(*n)
+                        .checkbox()
+                        .checked(selected.contains(v))
+                })
+                .collect();
+            let width = if in_menu(values_in_row) { MENU_DROP_W } else { VALUES_W };
+            menu.update(cx, |d, cx| {
+                d.set_items(items, cx);
+                d.set_label(label, !selected.is_empty(), cx);
+                d.set_width(width, cx);
+            });
+        }
+
+        let sort = self.vm.sort();
+        self.sort_menu.update(cx, |d, cx| {
+            d.set_items(
+                SortOrder::ALL
+                    .iter()
+                    .map(|s| DropItem::new(s.label()).checked(*s == sort))
+                    .collect(),
+                cx,
+            );
+            d.set_label(sort.control_label(layout.narrow()), sort != SortOrder::default(), cx);
+            d.set_width(layout.sort_w(), cx);
+        });
+    }
+
+    /// A dropdown whose label may be cut off: hovering shows all of it.
+    fn with_tooltip(id: &'static str, text: String, menu: &Entity<Dropdown>) -> AnyElement {
+        div()
+            .id(id)
+            .flex_none()
+            .tooltip(tooltip(text))
+            .child(menu.clone())
+            .into_any_element()
+    }
+
+    fn platform_control(&self) -> AnyElement {
+        match &self.vm.filter().platform {
+            Some(slug) => Self::with_tooltip("platform-tip", self.platform_name(slug), &self.platform_menu),
+            None => self.platform_menu.clone().into_any_element(),
+        }
+    }
+
+    fn downloaded_checkbox(&self, surface: gpui::Rgba, cx: &mut Context<Self>) -> Checkbox {
+        Checkbox::new("downloaded-only", self.vm.filter().downloaded_only)
+            .label("Downloaded only")
+            .on_surface(surface)
             .on_click(cx.listener(|this, _, _, cx| {
                 let f = this.vm.filter().clone();
                 this.set_filter(
@@ -416,68 +554,285 @@ impl GalleryView {
                     },
                     cx,
                 );
-            }));
-        let select_all = Button::new("select-all", "Select all").on_click(cx.listener(|this, _, _, cx| {
-            this.vm.select_visible();
-            this.emit_selection();
-            this.refresh(cx);
-        }));
-        let clear = if self.vm.selection_count() > 0 {
-            Button::new("clear-selection", "Clear selection")
+            }))
+    }
+
+    fn open_filters(&mut self, layout: FilterLayout, window: &mut Window, cx: &mut Context<Self>) {
+        self.filters.open = true;
+        let first = if layout == FilterLayout::Narrow {
+            Some(&self.platform_menu)
+        } else if !self.options.regions.is_empty() {
+            Some(&self.region_menu)
+        } else if !self.options.languages.is_empty() {
+            Some(&self.language_menu)
+        } else {
+            None
+        };
+        let focus = first.map_or_else(|| self.filters.panel.clone(), |d| d.focus_handle(cx));
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn close_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filters.open = false;
+        window.focus(&self.filters.trigger, cx);
+        cx.notify();
+    }
+
+    /// Trigger and, while open, the panel of the "Filters" menu.
+    fn filters_control(&mut self, layout: FilterLayout, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let t = theme(cx);
+        let active = layout.menu_active(self.vm.filter());
+        let label: SharedString = filters_label(active).into();
+        let open = self.filters.open;
+        let ringed = self.filters.trigger.is_focused(window) && window.last_input_was_keyboard();
+        let this = cx.entity();
+        let trigger = div()
+            .id("filters")
+            .track_focus(&self.filters.trigger)
+            .w(px(VALUES_W))
+            .h(px(28.))
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .gap_1()
+            .rounded(px(t.radius_sm))
+            .bg(if open { t.control_hover } else { t.control })
+            .cursor_pointer()
+            .hover(move |s| s.bg(t.control_hover))
+            .when(ringed, |s| s.shadow(ring(&t, t.panel)))
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .aria_expanded(open)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if this.filters.open {
+                    this.close_filters(window, cx);
+                } else {
+                    this.open_filters(layout, window, cx);
+                }
+            }))
+            .children((active > 0).then(|| icon_stroked(Icon::Check, t.text, 2.)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(active > 0, |s| s.font_weight(FontWeight::BOLD))
+                    .child(label),
+            )
+            .child(icon(Icon::Down, t.text))
+            .child(
+                canvas(
+                    move |bounds, _, cx| this.update(cx, |g, _| g.filters.bounds = bounds),
+                    |_, _, _, _| (),
+                )
+                .absolute()
+                .inset_0(),
+            );
+        let panel = open.then(|| {
+            let row = |name: &'static str, control: AnyElement| {
+                div()
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .w(px(MENU_LABEL_W))
+                            .flex_none()
+                            .text_size(px(t.font_size_sm))
+                            .text_color(t.text_dim)
+                            .child(name),
+                    )
+                    .child(control)
+            };
+            let platform = (layout == FilterLayout::Narrow).then(|| row("Platform", self.platform_control()));
+            let regions =
+                (!self.options.regions.is_empty()).then(|| row("Regions", self.region_menu.clone().into_any_element()));
+            let languages = (!self.options.languages.is_empty())
+                .then(|| row("Languages", self.language_menu.clone().into_any_element()));
+            let downloaded = self.downloaded_checkbox(t.raised, cx);
+            let panel = text_root(div(), cx)
+                .id("filters-panel")
+                .track_focus(&self.filters.panel)
+                .occlude()
+                .mt(px(4.))
+                .p(px(12.))
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(6.))
+                .bg(t.raised)
+                .border_1()
+                .border_color(t.border_strong)
+                .rounded(px(t.radius))
+                .on_mouse_down_out(cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                    // A press in the menu of one of its dropdowns is outside this panel, too.
+                    let nested = [&this.platform_menu, &this.region_menu, &this.language_menu]
+                        .iter()
+                        .any(|d| d.read(cx).is_open());
+                    if !nested && !this.filters.bounds.contains(&ev.position) {
+                        this.filters.open = false;
+                        cx.notify();
+                    }
+                }))
+                .children(platform)
+                .children(regions)
+                .children(languages)
+                .child(downloaded)
+                .child(
+                    Button::new("menu-clear-filters", StateAction::ClearFilters.label())
+                        .on_surface(t.raised)
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
+                );
+            deferred(anchored().snap_to_window_with_margin(px(8.)).child(panel))
+        });
+        div()
+            .when(open, |s| s.key_context(FILTERS_CONTEXT))
+            .on_action(cx.listener(|this, _: &CloseFilters, window, cx| this.close_filters(window, cx)))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(trigger)
+            .children(panel)
+            .into_any_element()
+    }
+
+    /// The two filter rows (spec §6.1). `busy` replaces the count, so the grid never moves.
+    fn filter_bar(
+        &mut self,
+        layout: FilterLayout,
+        busy: Option<&'static str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = theme(cx);
+        let regions =
+            (layout == FilterLayout::Full && !self.options.regions.is_empty()).then(|| self.region_menu.clone());
+        let languages =
+            (layout == FilterLayout::Full && !self.options.languages.is_empty()).then(|| self.language_menu.clone());
+        let platform = (layout != FilterLayout::Narrow).then(|| self.platform_control());
+        let menu = (layout != FilterLayout::Full).then(|| self.filters_control(layout, window, cx));
+        let downloaded = (layout == FilterLayout::Full).then(|| self.downloaded_checkbox(t.panel, cx));
+        let first = div()
+            .flex()
+            .items_center()
+            .gap(px(FILTER_GAP))
+            .child(div().flex_1().min_w_0().child(self.search.clone()))
+            .children(platform)
+            .children(regions)
+            .children(languages)
+            .children(menu)
+            .children(downloaded);
+
+        let count = match busy {
+            Some(label) => busy_indicator("gallery-busy", label, cx),
+            None => div()
+                .truncate()
+                .text_color(t.text_dim)
+                .child(count_text(
+                    self.vm.total(),
+                    self.tiles.len(),
+                    self.vm.selection_count(),
+                    layout.narrow(),
+                ))
+                .into_any_element(),
+        };
+        let select_all = (!self.tiles.is_empty()).then(|| {
+            Button::new("select-all", "Select all")
+                .ghost()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.vm.select_visible();
+                    this.emit_selection();
+                    this.refresh(cx);
+                }))
+        });
+        let clear = (self.vm.selection_count() > 0).then(|| {
+            Button::new("clear-selection", layout.clear_selection_label())
+                .ghost()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.vm.clear_selection();
                     this.emit_selection();
                     this.refresh(cx);
                 }))
-                .into_any_element()
-        } else {
-            Button::new("clear-selection", "Clear selection")
-                .disabled(true)
-                .into_any_element()
-        };
-        let sort_now = self.vm.sort();
-        let next_sort = SortOrder::ALL
-            [(SortOrder::ALL.iter().position(|s| *s == sort_now).unwrap_or(0) + 1) % SortOrder::ALL.len()];
-        let sort_btn = Button::new("sort", format!("Sort: {}", sort_now.label()))
-            .on_click(cx.listener(move |this, _, _, cx| this.set_sort(next_sort, cx)));
-        let f = self.vm.filter().clone();
-        let value_rows: Vec<AnyElement> = [
-            self.value_row("Region", self.vm.available_regions(), f.regions, |f| &mut f.regions, cx),
-            self.value_row(
-                "Language",
-                self.vm.available_languages(),
-                f.languages,
-                |f| &mut f.languages,
-                cx,
-            ),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let summary = format!("{} games · {} selected", self.tiles.len(), self.vm.selection_count());
+        });
+        let sort = self.vm.sort();
+        let sort = Self::with_tooltip("sort-tip", sort.control_label(layout.narrow()), &self.sort_menu);
+        let second = div()
+            .flex()
+            .items_center()
+            .h(px(28.))
+            .when(!layout.narrow(), |s| s.gap(px(12.)))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_size(px(t.font_size_sm))
+                    .when(layout.narrow(), |s| s.mr(px(FILTER_GAP)))
+                    .child(count),
+            )
+            .children(select_all)
+            .children(clear)
+            .child(div().flex_1())
+            .child(sort);
+
         div()
+            .flex_none()
             .flex()
             .flex_col()
-            .gap_2()
-            .px(px(PAD))
-            .py_2()
-            .border_b_1()
-            .border_color(t.border)
+            .gap(px(FILTER_GAP))
+            .px(px(FILTER_SIDE))
+            .pt(px(FILTER_TOP))
+            .child(first)
+            .child(second)
+            .into_any_element()
+    }
+
+    fn run_action(&mut self, action: StateAction, cx: &mut Context<Self>) {
+        match action {
+            StateAction::RunWizard => self.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard)),
+            StateAction::OpenSettings => self.ui.events.emit(AppEvent::Navigate(Route::Settings)),
+            StateAction::UploadLocal => self.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Upload)),
+            StateAction::ClearFilters => self.clear_filters(cx),
+            StateAction::TryAgain => {
+                self.error = None;
+                self.loading = true;
+                self.reload(cx);
+                cx.notify();
+            }
+        }
+    }
+
+    /// An empty or error state: bold line, one sentence, buttons; left-aligned at the grid's top.
+    fn state_message(&self, message: StateMessage, below_filters: bool, cx: &mut Context<Self>) -> AnyElement {
+        let t = theme(cx);
+        let buttons: Vec<Button> = message
+            .actions
+            .iter()
+            .map(|&action| {
+                let button = Button::new(action.label(), action.label())
+                    .on_click(cx.listener(move |this, _, _, cx| this.run_action(action, cx)));
+                if action.primary() { button.primary() } else { button }
+            })
+            .collect();
+        div()
+            .px(px(FILTER_SIDE))
+            .pt(px(if below_filters { GAP } else { FILTER_SIDE }))
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(FILTER_GAP))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().w(px(260.)).child(self.search.clone()))
-                    .child(dl)
-                    .child(select_all)
-                    .child(clear)
-                    .child(sort_btn)
-                    .child(div().flex_1())
-                    .child(div().text_sm().text_color(t.text_dim).child(summary)),
+                    .font_weight(FontWeight::BOLD)
+                    .when(message.error, |s| {
+                        s.text_color(t.error).child(icon(Icon::Alert, t.error))
+                    })
+                    .child(message.title),
             )
-            .child(div().flex().flex_wrap().gap_1().children(chips))
-            .children(value_rows)
+            .child(div().max_w(px(STATE_TEXT_W)).text_color(t.text_dim).child(message.body))
+            .child(div().flex().gap(px(FILTER_GAP)).pt_1().children(buttons))
+            .into_any_element()
     }
 
     // `use<>`: the element owns its data, so tiles can be built in a loop (see spike).
@@ -592,72 +947,24 @@ impl GalleryView {
 impl Render for GalleryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
-        let cols = gallery_columns(f32::from(window.viewport_size().width), self.panel_open);
+        let width = f32::from(window.viewport_size().width);
+        let cols = gallery_columns(width, self.panel_open);
         let rows = rows_for(self.tiles.len(), cols);
-        let bar = self.filter_bar(cx);
         let state = busy::select(!self.not_configured, self.loading, self.scanning, self.error.as_deref());
-        let busy_banner = busy::label(&state).map(|label| {
-            div()
-                .px(px(PAD))
-                .py_1()
-                .border_b_1()
-                .border_color(t.border)
-                .child(busy_indicator("gallery-busy", label, cx))
+        let panel = GalleryPanel::select(&state, self.vm.total(), self.tiles.len());
+        let layout = FilterLayout::for_window(width, self.panel_open);
+        if layout == FilterLayout::Full || !panel.shows_filters() {
+            self.filters.open = false;
+        }
+        let bar = panel.shows_filters().then(|| {
+            self.sync_menus(layout, cx);
+            self.filter_bar(layout, busy::label(&state), window, cx)
         });
-        let body = if state == BusyState::NotConfigured {
-            div()
-                .p_4()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .items_start()
-                .child(div().text_color(t.text_dim).child("Not connected to RomM yet."))
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(
-                            Button::new("gallery-setup", "Run setup wizard")
-                                .primary()
-                                .on_click(cx.listener(|this, _, _, _| {
-                                    this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Wizard))
-                                })),
-                        )
-                        .child(Button::new("gallery-settings", "Open Settings").on_click(
-                            cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::Navigate(Route::Settings))),
-                        )),
-                )
-                .into_any_element()
-        } else if let BusyState::Error(err) = &state {
-            div()
-                .p_4()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .items_start()
-                .child(
-                    div()
-                        .text_color(t.error)
-                        .child(format!("Could not load library: {err}")),
-                )
-                .child(
-                    Button::new("gallery-retry", "Retry").on_click(cx.listener(|this, _, _, cx| {
-                        this.error = None;
-                        this.loading = true;
-                        this.reload(cx);
-                        cx.notify();
-                    })),
-                )
-                .into_any_element()
-        } else if self.tiles.is_empty() && matches!(state, BusyState::Loading | BusyState::Scanning) {
-            // The banner above carries the animated label; nothing else to show yet.
+        let platform = self.vm.filter().platform.as_deref().map(|s| self.platform_name(s));
+        let body = if let Some(message) = panel.message(self.vm.filter(), platform.as_deref()) {
+            self.state_message(message, panel.shows_filters(), cx)
+        } else if panel == GalleryPanel::Blank {
             div().into_any_element()
-        } else if self.tiles.is_empty() {
-            div()
-                .p_4()
-                .text_color(t.text_dim)
-                .child("No games match the filter.")
-                .into_any_element()
         } else {
             uniform_list(
                 "gallery-rows",
@@ -692,8 +999,7 @@ impl Render for GalleryView {
             .flex_col()
             .text_color(t.text)
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)))
-            .child(bar)
-            .children(busy_banner)
+            .children(bar)
             .child(body)
     }
 }
