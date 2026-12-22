@@ -44,7 +44,12 @@ fn screenshots() {
         shot("library-light", 1280., 800., Theme::moss_light(), Route::Library),
         shot("library-min", 820., 600., Theme::moss_dark(), Route::Library),
         shot("settings", 1280., 800., Theme::moss_dark(), Route::Settings),
+        shot("settings-light", 1280., 800., Theme::moss_light(), Route::Settings),
         shot("settings-min", 820., 600., Theme::moss_dark(), Route::Settings),
+        shot("settings-invalid", 1280., 800., Theme::moss_dark(), Route::Settings),
+        shot("settings-end", 1280., 800., Theme::moss_dark(), Route::Settings),
+        shot("settings-end-min", 820., 600., Theme::moss_dark(), Route::Settings),
+        shot("settings-nohit", 1280., 800., Theme::moss_dark(), Route::Settings),
         shot("activity", 1280., 800., Theme::moss_dark(), Route::ActivityLog),
         Shot {
             dialog: Some(DialogRequest::Wizard),
@@ -108,9 +113,43 @@ fn screenshots() {
         }
         // Toasts expire by the wall clock.
         std::thread::sleep(Duration::from_millis(4100));
-        cx.update_window(window.into(), |_, window, _| window.refresh())
+        if s.name == "settings-invalid" {
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                let view = shell.read(cx).settings.clone();
+                let input = view.read(cx).input("sync_delay_seconds").unwrap().clone();
+                input.update(cx, |i, cx| i.edit(cx, |b| b.insert("s")));
+            })
             .unwrap();
-        cx.run_until_parked();
+            // The edit reaches the form only once the update above has ended.
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                let view = shell.read(cx).settings.clone();
+                view.update(cx, |v, cx| v.save(window, cx));
+            })
+            .unwrap();
+        }
+        if s.name == "settings-nohit" {
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                let view = shell.read(cx).settings.clone();
+                view.update(cx, |v, cx| v.test_search("wallpaper", window, cx));
+            })
+            .unwrap();
+        }
+        if s.name.starts_with("settings-end") {
+            cx.update_window(window.into(), |root, _, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                let view = shell.read(cx).settings.clone();
+                view.read(cx).scroll().set_offset(gpui::point(px(0.), px(-4000.)));
+            })
+            .unwrap();
+        }
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update_window(window.into(), |_, window, _| window.refresh())
+                .unwrap();
+        }
         let image = cx.capture_screenshot(window.into()).unwrap();
         image.save(dir.join(format!("{}.png", s.name))).unwrap();
     }
@@ -125,9 +164,11 @@ fn screenshots() {
             .open_window(size(px(900.), px(560.)), |_, cx| cx.new(WidgetsPage::new))
             .unwrap();
         cx.run_until_parked();
-        cx.update_window(window.into(), |_, window, _| window.refresh())
-            .unwrap();
-        cx.run_until_parked();
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update_window(window.into(), |_, window, _| window.refresh())
+                .unwrap();
+        }
         let image = cx.capture_screenshot(window.into()).unwrap();
         image.save(dir.join(format!("{name}.png"))).unwrap();
     }

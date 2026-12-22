@@ -152,7 +152,7 @@ impl Shared {
         match config::check_roms_root(settings) {
             Ok(()) => Ok(()),
             Err(config::RomsRootIssue::NotSet) => {
-                Err("ROMs folder not set. Open Settings and set the Rom directory.".into())
+                Err("ROMs folder not set. Open Settings and set the ROMs folder.".into())
             }
             Err(config::RomsRootIssue::Unusable(problem)) => Err(problem),
         }
