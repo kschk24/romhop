@@ -1,9 +1,10 @@
 ---
 id: TASK-077.16
 title: 'Redesign: save conflict and remove dialogs'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 02:44'
+updated_date: '2026-12-22 05:15'
 labels:
   - rust-rewrite
   - rust-gui
@@ -28,10 +29,16 @@ Mockups: docs/design/screens/conflict-remove.svg
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The conflict dialog names the file, shows both times, marks the newer one only when both are known, and says that the RomM save replaces the local file for good
-- [ ] #2 Esc and closing the conflict dialog keep the local save; focus starts on that button
-- [ ] #3 Remove shows the simple text when every game is in RomM and otherwise lists the local-only games and requires the checkbox
-- [ ] #4 The remove button is red; focus starts on Cancel
-- [ ] #5 If nothing was removed the dialog stays open with the reason; after a partial removal it lists what failed
-- [ ] #6 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
+- [x] #1 The conflict dialog names the file, shows both times, marks the newer one only when both are known, and says that the RomM save replaces the local file for good
+- [x] #2 Esc and closing the conflict dialog keep the local save; focus starts on that button
+- [x] #3 Remove shows the simple text when every game is in RomM and otherwise lists the local-only games and requires the checkbox
+- [x] #4 The remove button is red; focus starts on Cancel
+- [x] #5 If nothing was removed the dialog stays open with the reason; after a partial removal it lists what failed
+- [x] #6 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Both dialogs redesigned per spec 13. Shell no longer overrides a dialog's own initial focus (Remove starts on Cancel). Removing / not-removed / partial states covered by view-model tests, not screenshots.
+<!-- SECTION:FINAL_SUMMARY:END -->

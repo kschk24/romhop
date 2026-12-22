@@ -1,10 +1,10 @@
 ---
 id: TASK-073
 title: 'Rust GUI: custom client-side title bar for unified look'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21 12:00'
-updated_date: '2026-12-22 02:44'
+updated_date: '2026-12-22 05:20'
 labels:
   - rust-rewrite
   - gui
@@ -30,8 +30,8 @@ Replace the OS window decorations with an app-drawn title bar so the window look
 - [ ] #3 Drag on bar moves window; double-click toggles maximize
 - [ ] #4 Window edges still resizable
 - [ ] #5 Works on Linux Wayland + X11 and Windows; tiling WM (Hyprland) not broken
-- [ ] #6 Close, maximize and minimize sit on the olive, yellow and orange stripe ends as in docs/design/screens/shell.svg, with 24x24 hit areas, hover disc and tooltips, and stay usable while a dialog is open
-- [ ] #7 With server-side decorations, or for a control the compositor does not support, the glyph is hidden and the stripes stay
+- [x] #6 Close, maximize and minimize sit on the olive, yellow and orange stripe ends as in docs/design/screens/shell.svg, with 24x24 hit areas, hover disc and tooltips, and stay usable while a dialog is open
+- [x] #7 With server-side decorations, or for a control the compositor does not support, the glyph is hidden and the stripes stay
 - [ ] #8 The outer 8 px (corners 16 px) resize the window; there is no grip and no rounded corner while maximized or tiled
 - [ ] #9 Close hides to the tray when one exists and quits otherwise, as before
 <!-- AC:END -->
@@ -40,4 +40,6 @@ Replace the OS window decorations with an app-drawn title bar so the window look
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-22: part of the GUI redesign plan (TASK-077, label gui-redesign). The title bar is the header of the stripe frame from TASK-077.04. Spec: docs/superpowers/specs/2026-12-22-rust-gui-redesign-design.md §5.3, lamp and sync stay in the footer.
+
+Built. AC1-5, AC8, AC9 need the running app (KDE Wayland, X11, Hyprland, Windows). Windows path (window_control_area) is untested and uncompiled: Linux host only.
 <!-- SECTION:NOTES:END -->

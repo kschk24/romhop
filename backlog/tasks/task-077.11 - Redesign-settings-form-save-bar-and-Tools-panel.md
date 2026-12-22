@@ -1,9 +1,10 @@
 ---
 id: TASK-077.11
 title: 'Redesign: settings form, save bar and Tools panel'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 02:44'
+updated_date: '2026-12-22 04:20'
 labels:
   - rust-rewrite
   - rust-gui
@@ -29,13 +30,19 @@ Mockups: docs/design/screens/settings.svg, docs/design/screens/settings-more.svg
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every setting shows with group, label, help and unit from §9.2; a test checks that every schema key has exactly one display entry
-- [ ] #2 An existing settings.ini loads and saves with the same sections and keys as before (test)
-- [ ] #3 The save bar shows clean, dirty with count, saving, saved, saved with a problem, invalid value and save failed
-- [ ] #4 An invalid value marks its field, scrolls to it and focuses it
-- [ ] #5 Discard changes drops edits; switching tabs keeps them
-- [ ] #6 Tools runs scan, upload, update check and wizard, and shows scan running and failed
-- [ ] #7 Below 1080 px Tools is the last section of the form
-- [ ] #8 Search matches label, help and group; without a hit it shows an empty state with Clear search
-- [ ] #9 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
+- [x] #1 Every setting shows with group, label, help and unit from §9.2; a test checks that every schema key has exactly one display entry
+- [x] #2 An existing settings.ini loads and saves with the same sections and keys as before (test)
+- [x] #3 The save bar shows clean, dirty with count, saving, saved, saved with a problem, invalid value and save failed
+- [x] #4 An invalid value marks its field, scrolls to it and focuses it
+- [x] #5 Discard changes drops edits; switching tabs keeps them
+- [x] #6 Tools runs scan, upload, update check and wizard, and shows scan running and failed
+- [x] #7 Below 1080 px Tools is the last section of the form
+- [x] #8 Search matches label, help and group; without a hit it shows an empty state with Clear search
+- [x] #9 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Grouped form, save bar states, invalid-field scroll+focus, Tools panel. Commit 30a4ef4.
+<!-- SECTION:FINAL_SUMMARY:END -->
