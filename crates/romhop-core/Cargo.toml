@@ -15,6 +15,9 @@ tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 ureq = { version = "3", features = ["json"] }
 zip = "9.10.0"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Globalization"] }
+
 [dev-dependencies]
 tempfile = "3.27.0"
 tiny_http = "0.12.0"

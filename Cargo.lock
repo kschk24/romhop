@@ -5358,6 +5358,7 @@ dependencies = [
  "tiny_http",
  "tungstenite",
  "ureq",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

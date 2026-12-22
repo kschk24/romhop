@@ -254,6 +254,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- Settings are no longer lost when `settings.ini` cannot be read: on Windows an ANSI code page file (as written by the Python app) loads with non-ASCII paths intact, anything still unreadable is copied to `settings.ini.bak` before defaults are used, and a leading `~` in the ROMs, saves and states paths is expanded.
 - **Ctrl-C now exits the GUI cleanly from a terminal.** Previously a forced
   second Ctrl-C could tear down Qt mid-state and segfault. A SIGINT handler now
   schedules a graceful quit (stopping the sync worker and removing the tray

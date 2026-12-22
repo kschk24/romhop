@@ -249,9 +249,9 @@ fn parse_float(raw: &str) -> Option<f64> {
 fn apply_raw(s: &mut Settings, key: &str, raw: &str) -> bool {
     match key {
         "romm_url" => s.romm_url = raw.to_string(),
-        "roms_root" => s.roms_root = PathBuf::from(raw),
-        "saves_dir" => s.saves_dir = PathBuf::from(raw),
-        "states_dir" => s.states_dir = PathBuf::from(raw),
+        "roms_root" => s.roms_root = expanduser(Path::new(raw)),
+        "saves_dir" => s.saves_dir = expanduser(Path::new(raw)),
+        "states_dir" => s.states_dir = expanduser(Path::new(raw)),
         "sort_saves_by_core" => s.sort_saves_by_core = parse_bool(raw),
         "sort_states_by_core" => s.sort_states_by_core = parse_bool(raw),
         "sync_enabled" => s.sync_enabled = parse_bool(raw),
@@ -436,6 +436,42 @@ fn load_legacy_json(path: &Path) -> Option<Settings> {
     Some(s)
 }
 
+/// Decode text written in the Windows ANSI code page (Python `open()` without `encoding=`).
+#[cfg(windows)]
+fn decode_ansi(bytes: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{CP_ACP, MB_ERR_INVALID_CHARS, MultiByteToWideChar};
+
+    let len = i32::try_from(bytes.len()).ok()?;
+    // One byte never yields more than one UTF-16 unit, so `len` is always enough room.
+    let mut wide = vec![0u16; bytes.len()];
+    // SAFETY: both pointers are valid for the lengths passed alongside them.
+    let written = unsafe {
+        MultiByteToWideChar(
+            CP_ACP,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            wide.as_mut_ptr(),
+            len,
+        )
+    };
+    let written = usize::try_from(written).ok().filter(|&n| n > 0)?;
+    String::from_utf16(&wide[..written]).ok()
+}
+
+/// Only Windows wrote `settings.ini` in anything but UTF-8.
+#[cfg(not(windows))]
+fn decode_ansi(_bytes: &[u8]) -> Option<String> {
+    None
+}
+
+/// `None` when the file cannot be read, decoded or parsed.
+fn read_ini(path: &Path) -> Option<Ini> {
+    let bytes = std::fs::read(path).ok()?;
+    let text = String::from_utf8(bytes).map_or_else(|e| decode_ansi(e.as_bytes()), Some)?;
+    parse_ini(&text)
+}
+
 /// Missing/malformed values fall back to the default; legacy `settings.json` next to `path` is migrated.
 pub fn load_settings(path: &Path) -> Settings {
     if !path.exists() {
@@ -449,7 +485,9 @@ pub fn load_settings(path: &Path) -> Settings {
         }
         return default_settings();
     }
-    let Some(ini) = std::fs::read_to_string(path).ok().and_then(|t| parse_ini(&t)) else {
+    let Some(ini) = read_ini(path) else {
+        // The next save overwrites `path`, so keep the user's file (best effort).
+        let _ = std::fs::copy(path, path.with_extension("ini.bak"));
         return default_settings();
     };
     let mut s = default_settings();
@@ -571,14 +609,6 @@ pub fn set_value(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
         )));
     };
     match spec.ty {
-        "path" => {
-            let p = expanduser(Path::new(value));
-            match key {
-                "roms_root" => settings.roms_root = p,
-                "saves_dir" => settings.saves_dir = p,
-                _ => settings.states_dir = p,
-            }
-        }
         "choice" if !spec.options.contains(&value) => {
             return Err(Error::Config(format!(
                 "{key} must be one of {}, got {value:?}",

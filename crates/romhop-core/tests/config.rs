@@ -210,3 +210,57 @@ fn theme_survives_a_restart_and_unknown_values_load_as_moss() {
         assert_eq!(load_settings(&p).theme, "moss", "{ini:?}");
     }
 }
+
+#[test]
+fn unparsable_ini_is_backed_up_before_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.ini");
+    let broken = b"romm_url = no section header\n";
+    std::fs::write(&path, broken).unwrap();
+
+    assert_eq!(load_settings(&path), default_settings());
+    assert_eq!(std::fs::read(dir.path().join("settings.ini.bak")).unwrap(), broken);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn non_utf8_ini_is_backed_up_before_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.ini");
+    let latin1 = b"[paths]\nroms_root = /spiele/\xfc\n";
+    std::fs::write(&path, latin1).unwrap();
+
+    assert_eq!(load_settings(&path), default_settings());
+    assert_eq!(std::fs::read(dir.path().join("settings.ini.bak")).unwrap(), latin1);
+}
+
+/// Assumes a Western ANSI code page (1252), as on the CI runners.
+#[cfg(windows)]
+#[test]
+fn ansi_ini_keeps_non_ascii_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.ini");
+    std::fs::write(&path, b"[paths]\nroms_root = C:\\Spiele\\\xfc\n").unwrap();
+
+    assert_eq!(
+        load_settings(&path).roms_root,
+        std::path::PathBuf::from("C:\\Spiele\\\u{fc}")
+    );
+    assert!(!dir.path().join("settings.ini.bak").exists());
+}
+
+#[test]
+fn tilde_paths_are_expanded_from_ini_and_legacy_json() {
+    let home = std::env::home_dir().unwrap();
+    let ini = "[paths]\nroms_root = ~/roms\nsaves_dir = ~/saves\nstates_dir = ~\n";
+    let json = r#"{"roms_root": "~/roms", "saves_dir": "~/saves", "states_dir": "~"}"#;
+    for (name, text) in [("settings.ini", ini), ("settings.json", json)] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(name), text).unwrap();
+
+        let s = load_settings(&dir.path().join("settings.ini"));
+        assert_eq!(s.roms_root, home.join("roms"), "{name}");
+        assert_eq!(s.saves_dir, home.join("saves"), "{name}");
+        assert_eq!(s.states_dir, home, "{name}");
+    }
+}
