@@ -4,7 +4,7 @@ title: 'A: Condense CHANGELOG and rewrite the release skill'
 status: To Do
 assignee: []
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-22 15:12'
+updated_date: '2026-12-22 15:32'
 labels:
   - rust-cutover
 dependencies:
@@ -35,4 +35,6 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 
 <!-- SECTION:NOTES:BEGIN -->
 Unreleased section rewritten for users (categories, no task ids, no internals), compared against v0.1.4. Waiting for user approval. release skill rewrite still open.
+
+User approved the Unreleased text on 2026-12-22. Older sections stay as they are.
 <!-- SECTION:NOTES:END -->
