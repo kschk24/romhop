@@ -1,4 +1,6 @@
-use romhop_core::download_queue::{DownloadQueue, QueueItem};
+use romhop_core::CancelToken;
+use romhop_core::download::DownloadBatchSummary;
+use romhop_core::download_queue::{DownloadQueue, QueueItem, QueueRunEvent, run, with_queue};
 use romhop_core::model::Rom;
 
 fn rom(id: i64, name: &str) -> Rom {
@@ -46,4 +48,72 @@ fn persists_and_survives_corruption() {
 
     std::fs::write(&path, b"{not json").unwrap();
     assert!(DownloadQueue::load(&path).unwrap().items().is_empty());
+}
+
+fn batch(n: usize) -> DownloadBatchSummary {
+    DownloadBatchSummary {
+        downloaded: n,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn run_stops_at_barrier_pops_on_settle_and_drops_missing_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    with_queue(&path, |q| {
+        q.push_roms(&[rom(1, "a"), rom(9, "gone")]);
+        q.push_update_barrier();
+        q.push_roms(&[rom(2, "b")]);
+    });
+    let mut events = Vec::new();
+    let mut batches = Vec::new();
+    let sum = run(
+        &path,
+        false,
+        &CancelToken::new(),
+        &mut || Ok(vec![rom(1, "a"), rom(2, "b")]),
+        &mut |roms, settled| {
+            batches.push(roms.iter().map(|r| r.id).collect::<Vec<_>>());
+            for r in &roms {
+                settled(r.id);
+            }
+            batch(roms.len())
+        },
+        &mut |e| events.push(e),
+    );
+    assert_eq!(batches, vec![vec![1]], "only the segment before the barrier runs");
+    assert_eq!((sum.downloaded, sum.failed), (1, 1));
+    assert!(events.contains(&QueueRunEvent::MissingOnServer { rom_id: 9 }));
+    assert_eq!(events.last(), Some(&QueueRunEvent::BarrierReached));
+    assert!(!events.iter().any(|e| matches!(e, QueueRunEvent::Restored { .. })));
+    // Barrier is gone, the rom behind it stays.
+    let q = DownloadQueue::load(&path).unwrap();
+    assert_eq!(
+        q.items(),
+        &[QueueItem::Rom {
+            rom_id: 2,
+            name: "b".into()
+        }]
+    );
+}
+
+#[test]
+fn run_reports_restored_and_keeps_queue_when_listing_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    with_queue(&path, |q| q.push_roms(&[rom(1, "a")]));
+    let mut events = Vec::new();
+    let sum = run(
+        &path,
+        true,
+        &CancelToken::new(),
+        &mut || Err("down".into()),
+        &mut |_, _| unreachable!(),
+        &mut |e| events.push(e),
+    );
+    assert_eq!(sum, DownloadBatchSummary::default());
+    assert_eq!(events[0], QueueRunEvent::Restored { count: 1 });
+    assert_eq!(events[1], QueueRunEvent::ResolveFailed("down".into()));
+    assert_eq!(DownloadQueue::load(&path).unwrap().pending_roms(), 1);
 }

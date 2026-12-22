@@ -179,7 +179,7 @@ pub fn services_with(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> AppServic
     let shared = Arc::new(Shared::new(paths, tokens));
     AppServices {
         library: Arc::new(library::RealLibrary(shared.clone())),
-        downloads: Arc::new(download::RealDownloads(shared.clone())),
+        downloads: Arc::new(download::RealDownloads::new(shared.clone())),
         settings: Arc::new(settings::RealSettings(shared.clone())),
         sync: Arc::new(sync::RealSync(shared.clone())),
         pull: Arc::new(misc::RealPull(shared.clone())),

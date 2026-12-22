@@ -82,6 +82,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- Download queue: a queued game that vanished from the server is dropped once and counted failed once, even when it sat behind other items; the queue run loop now lives in romhop-core (TASK-072.27).
 - Rust GUI: Remove updates the gallery ribbon and detail panel at once, and reports only the games actually removed.
 - Rust GUI: scan dialog shows upload byte progress; connection lamp logs only real state changes; a queued update that survives a restart re-checks and installs at the barrier; Settings save no longer causes a spurious sync restart.
 - Rust download: a server answering a resume at the wrong offset now discards the stale `.part` instead of repeating the error.

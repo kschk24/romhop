@@ -1,11 +1,11 @@
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use romhop_core::config;
-use romhop_core::download::{BatchEvent, BatchOptions, RateLimitSource, download_batch};
-use romhop_core::download_queue::{DownloadQueue, QueueItem};
+use romhop_core::download::{BatchEvent, BatchOptions, DownloadBatchSummary, RateLimitSource, download_batch};
+use romhop_core::download_queue::{self, DownloadQueue, QueueCounts, QueueItem, QueueRunEvent, with_queue};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::paths;
 use romhop_core::{CancelToken, Rom};
@@ -14,7 +14,20 @@ use super::{Shared, lock, svc_err};
 use crate::events::{ActivityKind, AppEvent, DownloadEvent, EventSink, QueueEvent};
 use crate::services::{DownloadService, DownloadSummary, QueueSnapshot};
 
-pub struct RealDownloads(pub(super) Arc<Shared>);
+pub struct RealDownloads {
+    shared: Arc<Shared>,
+    /// The queue file already had roms when this service was built (= left over from a previous run); the first
+    /// `run_queue` reports it once.
+    restored: AtomicBool,
+}
+
+impl RealDownloads {
+    pub(super) fn new(shared: Arc<Shared>) -> Self {
+        let path = paths::sibling_data_file(&shared.paths.mapping_cache_path, "download_queue.json");
+        let restored = AtomicBool::new(DownloadQueue::load(&path).is_ok_and(|q| q.pending_roms() > 0));
+        Self { shared, restored }
+    }
+}
 
 /// Progress events are throttled to this interval (the final one always goes out).
 const EMIT_EVERY: Duration = Duration::from_millis(100);
@@ -67,64 +80,29 @@ impl Speed {
     }
 }
 
-/// Drop the front item when it is this rom (items settle in FIFO order).
-fn pop_rom(q: &mut DownloadQueue, id: i64) {
-    if matches!(q.items().first(), Some(QueueItem::Rom { rom_id, .. }) if *rom_id == id) {
-        q.pop_front();
-    }
-}
-
-/// Serializes queue file access (the runner and `enqueue` run on different threads) and remembers which
-/// queue files each service instance (= app run; tests build several) already touched, so only a queue inherited from a previous run counts as "restored".
-static QUEUES: Mutex<Option<HashSet<(PathBuf, usize)>>> = Mutex::new(None);
-
 impl RealDownloads {
-    /// Identity of this service instance.
-    fn owner(&self) -> usize {
-        Arc::as_ptr(&self.0) as usize
-    }
-
     fn queue_path(&self) -> PathBuf {
-        paths::sibling_data_file(&self.0.paths.mapping_cache_path, "download_queue.json")
+        paths::sibling_data_file(&self.shared.paths.mapping_cache_path, "download_queue.json")
     }
 
-    /// Load, mutate and save the queue under the process-wide lock. Returns what `f` returns plus the new snapshot.
-    fn with_queue<T>(&self, f: impl FnOnce(&mut DownloadQueue) -> T) -> (T, QueueSnapshot) {
-        let path = self.queue_path();
-        let mut guard = lock(&QUEUES);
-        guard
-            .get_or_insert_with(HashSet::new)
-            .insert((path.clone(), self.owner()));
-        let mut q = DownloadQueue::load(&path).unwrap_or_else(|_| DownloadQueue::load(Path::new("")).expect("empty"));
-        q.path = path;
-        let out = f(&mut q);
-        // A failed save only costs persistence; the in-memory run carries on.
-        let _ = q.save();
-        let snap = QueueSnapshot {
-            pending: q.pending_roms(),
-            update_queued: q.has_barrier(),
-        };
-        (out, snap)
+    fn snapshot(counts: QueueCounts) -> QueueSnapshot {
+        QueueSnapshot {
+            pending: counts.pending,
+            update_queued: counts.update_queued,
+        }
     }
 
-    fn emit_changed(events: &EventSink, snap: QueueSnapshot) {
+    fn emit_changed(events: &EventSink, counts: QueueCounts) {
         events.emit(AppEvent::Queue(QueueEvent::Changed {
-            pending: snap.pending,
-            update_queued: snap.update_queued,
+            pending: counts.pending,
+            update_queued: counts.update_queued,
         }));
-    }
-
-    /// First `run_queue` of this service instance on a queue file that already existed on disk.
-    fn inherited(&self) -> bool {
-        let path = self.queue_path();
-        let mut guard = lock(&QUEUES);
-        guard.get_or_insert_with(HashSet::new).insert((path, self.owner()))
     }
 }
 
 impl DownloadService for RealDownloads {
     fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
-        let (_, snap) = self.with_queue(|q| {
+        let (_, counts) = with_queue(&self.queue_path(), |q| {
             let fresh: Vec<Rom> = roms
                 .into_iter()
                 .filter(|r| {
@@ -135,95 +113,61 @@ impl DownloadService for RealDownloads {
                 .collect();
             q.push_roms(&fresh);
         });
-        Self::emit_changed(events, snap);
+        Self::emit_changed(events, counts);
     }
     fn enqueue_update(&self, events: &EventSink) {
-        let (_, snap) = self.with_queue(|q| q.push_update_barrier());
-        Self::emit_changed(events, snap);
+        let (_, counts) = with_queue(&self.queue_path(), |q| q.push_update_barrier());
+        Self::emit_changed(events, counts);
     }
     fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
-        let mut total = DownloadSummary::default();
-        if self.inherited() {
-            let n = self.queue_snapshot().pending;
-            if n > 0 {
-                events.emit(AppEvent::Queue(QueueEvent::Restored { count: n }));
-            }
-        }
-        loop {
-            if cancel.is_cancelled() {
-                total.cancelled = true;
-                return total;
-            }
-            // Leading roms up to the first barrier; the barrier itself when it is at the front.
-            let ((segment, barrier_next), _) = self.with_queue(|q| {
-                let mut segment = Vec::new();
-                for item in q.items() {
-                    match item {
-                        QueueItem::Rom { rom_id, .. } => segment.push(*rom_id),
-                        QueueItem::UpdateBarrier => break,
-                    }
+        let restored = self.restored.swap(false, Ordering::SeqCst);
+        let sum = download_queue::run(
+            &self.queue_path(),
+            restored,
+            cancel,
+            &mut || {
+                self.shared
+                    .connect()
+                    .map_err(|e| e.0)
+                    .and_then(|(_, client)| client.list_roms(None).map_err(|e| svc_err(e).0))
+            },
+            &mut |roms, settled| {
+                let s = self.run_roms(roms, events, cancel, settled);
+                DownloadBatchSummary {
+                    downloaded: s.completed,
+                    skipped: s.skipped,
+                    failed: s.failed,
+                    cancelled: s.cancelled,
                 }
-                (segment, q.has_barrier())
-            });
-            if segment.is_empty() {
-                if barrier_next {
-                    let (_, snap) = self.with_queue(|q| q.pop_front());
-                    Self::emit_changed(events, snap);
-                    events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached));
+            },
+            &mut |event| match event {
+                QueueRunEvent::Restored { count } => events.emit(AppEvent::Queue(QueueEvent::Restored { count })),
+                QueueRunEvent::Changed(counts) => Self::emit_changed(events, counts),
+                QueueRunEvent::BarrierReached => events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached)),
+                QueueRunEvent::MissingOnServer { rom_id } => {
+                    events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
+                        rom_id,
+                        message: "Not found on the server any more".into(),
+                    }))
                 }
-                return total;
-            }
-            // Resolve ids to full roms. Failure keeps the queue so a later run can retry.
-            let listed = self
-                .0
-                .connect()
-                .map_err(|e| e.0)
-                .and_then(|(_, client)| client.list_roms(None).map_err(|e| svc_err(e).0));
-            let listed = match listed {
-                Ok(l) => l,
-                Err(message) => {
-                    events.activity(ActivityKind::Error, format!("Queue not run: {message}"));
-                    return total;
+                QueueRunEvent::ResolveFailed(message) => {
+                    events.activity(ActivityKind::Error, format!("Queue not run: {message}"))
                 }
-            };
-            let mut roms = Vec::new();
-            for id in &segment {
-                match listed.iter().find(|r| r.id == *id) {
-                    Some(r) => roms.push(r.clone()),
-                    None => {
-                        // Gone from the server: drop it, count it failed.
-                        let (_, snap) = self.with_queue(|q| pop_rom(q, *id));
-                        Self::emit_changed(events, snap);
-                        events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
-                            rom_id: *id,
-                            message: "Not found on the server any more".into(),
-                        }));
-                        total.failed += 1;
-                    }
-                }
-            }
-            if roms.is_empty() {
-                continue;
-            }
-            let sum = self.run_roms(roms, events, cancel, |id| {
-                let (_, snap) = self.with_queue(|q| pop_rom(q, id));
-                Self::emit_changed(events, snap);
-            });
-            total.completed += sum.completed;
-            total.skipped += sum.skipped;
-            total.failed += sum.failed;
-            if sum.cancelled {
-                total.cancelled = true;
-                return total;
-            }
+            },
+        );
+        DownloadSummary {
+            completed: sum.downloaded,
+            skipped: sum.skipped,
+            failed: sum.failed,
+            cancelled: sum.cancelled,
         }
     }
     fn queue_snapshot(&self) -> QueueSnapshot {
-        self.with_queue(|_| ()).1
+        Self::snapshot(with_queue(&self.queue_path(), |_| ()).1)
     }
     fn clear_queue(&self, events: &EventSink) {
-        let (_, snap) = self.with_queue(|q| q.clear());
-        Self::emit_changed(events, snap);
+        let (_, counts) = with_queue(&self.queue_path(), |q| q.clear());
+        Self::emit_changed(events, counts);
     }
     fn download(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
         self.run_roms(roms, events, cancel, |_| {})
@@ -245,9 +189,9 @@ impl RealDownloads {
         events.emit(AppEvent::Download(DownloadEvent::BatchStarted { total }));
 
         // Setup problems fail every item with the same message; the batch still ends cleanly.
-        let setup = self.0.connect().map_err(|e| e.0).and_then(|(settings, client)| {
+        let setup = self.shared.connect().map_err(|e| e.0).and_then(|(settings, client)| {
             Shared::check_roms_root(&settings)?;
-            let cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(|e| e.to_string())?;
+            let cache = MappingCache::load(&self.shared.paths.mapping_cache_path).map_err(|e| e.to_string())?;
             Ok((settings, client, cache))
         });
         match setup {
@@ -267,7 +211,7 @@ impl RealDownloads {
             }
             Ok((settings, client, mut cache)) => {
                 let opts = BatchOptions {
-                    rate_limit_kbps: live_limit(self.0.paths.settings_path.clone()),
+                    rate_limit_kbps: live_limit(self.shared.paths.settings_path.clone()),
                     cancel: Some(cancel),
                 };
                 let mut speed = Speed::new();
