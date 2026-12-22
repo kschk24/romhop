@@ -165,7 +165,7 @@ impl GalleryView {
             ui.services.library.clone(),
             COVER_THREADS,
             DEFAULT_MEM_BUDGET,
-            ThumbDisk::default_location(),
+            Some(ThumbDisk::new(romhop_ui_model::thumbs_dir())),
         ));
         let this = Self {
             ui,

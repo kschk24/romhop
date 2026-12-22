@@ -6,7 +6,7 @@
 //! Resolution is split into a pure part (`*_for`, takes an explicit `Os` and `Env`)
 //! so every platform's rules can be tested on every host.
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const APP: &str = "romhop";
 
@@ -143,12 +143,51 @@ pub fn platform_names_path() -> PathBuf {
     data_file(Os::current(), &Env::from_process(), "platform_names.json")
 }
 
-/// romhop cache dir for the current platform (covers live in `<cache_dir>/covers`).
+/// romhop cache dir for the current platform.
 pub fn cache_dir() -> PathBuf {
     cache_dir_for(Os::current(), &Env::from_process())
 }
 
-/// State files (`upload_session.json`) live in the data dir next to the mapping cache.
-pub fn sibling_data_file(mapping_cache_path: &std::path::Path, name: &str) -> PathBuf {
+/// Full-size covers, `<cache_dir>/covers`.
+pub fn covers_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("covers")
+}
+
+/// The last rom list, `<cache_dir>/library.json`.
+pub fn library_cache_path(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("library.json")
+}
+
+/// Downscaled cover thumbnails for `os` given `env`: Linux `<cache_dir>/thumbs`; Windows
+/// `%LOCALAPPDATA%\romhop\thumbs`, outside the cache dir, where existing installs have them.
+pub fn thumbs_dir_for(os: Os, env: &Env) -> PathBuf {
+    match os {
+        Os::Linux => cache_dir_for(os, env).join("thumbs"),
+        Os::Windows => data_dir_for(os, env).with_file_name("thumbs"),
+    }
+}
+
+/// Thumbnail dir for the current platform.
+pub fn thumbs_dir() -> PathBuf {
+    thumbs_dir_for(Os::current(), &Env::from_process())
+}
+
+/// State files live in the data dir next to the mapping cache.
+fn sibling_data_file(mapping_cache_path: &Path, name: &str) -> PathBuf {
     mapping_cache_path.with_file_name(name)
+}
+
+/// `download_queue.json` beside the mapping cache.
+pub fn download_queue_path(mapping_cache_path: &Path) -> PathBuf {
+    sibling_data_file(mapping_cache_path, "download_queue.json")
+}
+
+/// `upload_session.json` beside the mapping cache.
+pub fn upload_session_path(mapping_cache_path: &Path) -> PathBuf {
+    sibling_data_file(mapping_cache_path, "upload_session.json")
+}
+
+/// The Python app's old `settings.json`, beside `settings.ini`.
+pub fn legacy_settings_path(settings_path: &Path) -> PathBuf {
+    settings_path.with_file_name("settings.json")
 }

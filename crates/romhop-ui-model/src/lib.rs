@@ -43,6 +43,7 @@ pub use events::*;
 pub use services::*;
 
 pub use romhop_core::config::{CATEGORY_ORDER, FieldSpec, Settings};
+pub use romhop_core::paths::thumbs_dir;
 pub use romhop_core::{CancelToken, Rom};
 
 /// Compact human-readable size, as Python `main_window._human_size`: `"512 B"`, `"1.5 KB"`, `"3.2 GB"`

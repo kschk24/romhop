@@ -1,9 +1,11 @@
 ---
 id: TASK-076.11
 title: 'Core: name every data and cache path in paths'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-12-22 08:29'
+updated_date: '2026-12-22 10:56'
 labels:
   - rust-rewrite
   - core-dedup
@@ -26,7 +28,19 @@ From the TASK-076.01 audit (read at commit 7435c61).
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 File and folder names of romhop data and cache files appear only in core paths
-- [ ] #2 ThumbDisk no longer reads XDG_CACHE_HOME, HOME or LOCALAPPDATA itself
-- [ ] #3 Existing files on Linux and Windows are found at the same locations as before
+- [x] #1 File and folder names of romhop data and cache files appear only in core paths
+- [x] #2 ThumbDisk no longer reads XDG_CACHE_HOME, HOME or LOCALAPPDATA itself
+- [x] #3 Existing files on Linux and Windows are found at the same locations as before
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. core paths: covers_dir, thumbs_dir, library_cache_path, download_queue_path, upload_session_path, legacy_settings_path; sibling_data_file private. 2. Use them; ThumbDisk default_location goes, ui-model re-exports thumbs_dir. 3. Tests pin locations per OS.
+<!-- SECTION:PLAN:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+core paths names covers, thumbs, library.json, download_queue.json, upload_session.json, legacy settings.json. Windows thumbs keep %LOCALAPPDATA%\romhop\thumbs. Only edge difference: a relative XDG_CACHE_HOME is now honoured for thumbs, as it already was for covers. Tests + clippy pass.
+<!-- SECTION:FINAL_SUMMARY:END -->

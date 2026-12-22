@@ -29,7 +29,7 @@ pub struct RealDownloads {
 
 impl RealDownloads {
     pub(super) fn new(shared: Arc<Shared>) -> Self {
-        let path = paths::sibling_data_file(&shared.paths.mapping_cache_path, "download_queue.json");
+        let path = paths::download_queue_path(&shared.paths.mapping_cache_path);
         let restored = AtomicBool::new(DownloadQueue::load(&path).is_ok_and(|q| q.pending_roms() > 0));
         Self {
             shared,
@@ -93,7 +93,7 @@ impl Speed {
 
 impl RealDownloads {
     fn queue_path(&self) -> PathBuf {
-        paths::sibling_data_file(&self.shared.paths.mapping_cache_path, "download_queue.json")
+        paths::download_queue_path(&self.shared.paths.mapping_cache_path)
     }
 
     fn snapshot(counts: QueueCounts) -> QueueSnapshot {

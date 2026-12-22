@@ -106,3 +106,30 @@ fn windows_cache_dir_sits_under_the_doubled_app_dir() {
         PathBuf::from("C:/L/romhop/romhop/Cache")
     );
 }
+
+#[test]
+fn cache_and_data_files_stay_where_installs_have_them() {
+    let mut e = env("/h/u");
+    assert_eq!(
+        paths::thumbs_dir_for(Os::Linux, &e),
+        PathBuf::from("/h/u/.cache/romhop/thumbs")
+    );
+    e.local_app_data = Some(OsString::from("C:/L"));
+    assert_eq!(
+        paths::thumbs_dir_for(Os::Windows, &e),
+        PathBuf::from("C:/L/romhop/thumbs")
+    );
+
+    let cache = PathBuf::from("/c");
+    assert_eq!(paths::covers_dir(&cache), PathBuf::from("/c/covers"));
+    assert_eq!(paths::library_cache_path(&cache), PathBuf::from("/c/library.json"));
+    let map = PathBuf::from("/d/mapping_cache.json");
+    assert_eq!(
+        paths::download_queue_path(&map),
+        PathBuf::from("/d/download_queue.json")
+    );
+    assert_eq!(
+        paths::upload_session_path(&map),
+        PathBuf::from("/d/upload_session.json")
+    );
+}

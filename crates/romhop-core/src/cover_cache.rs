@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use crate::romm_client::RommClient;
-use crate::{Error, Rom};
+use crate::{Error, Rom, paths};
 
 /// Cover of `rom`, from disk when cached, else downloaded and cached. `None` when the rom has no cover.
 /// `connect` runs only on a cache miss, so cached covers show without a login or a reachable server.
@@ -14,7 +14,7 @@ pub fn cover_bytes<E: From<Error>>(
     let Some(url) = rom.url_cover.as_deref().filter(|u| !u.is_empty()) else {
         return Ok(None);
     };
-    let dest = cache_dir.join("covers").join(format!("{}.img", rom.id));
+    let dest = paths::covers_dir(cache_dir).join(format!("{}.img", rom.id));
     // A zero-byte file is a truncated earlier write: refetch instead of serving it forever.
     if let Ok(bytes) = std::fs::read(&dest)
         && !bytes.is_empty()

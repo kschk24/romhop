@@ -67,19 +67,6 @@ impl ThumbDisk {
         Self { dir: dir.into() }
     }
 
-    /// `$XDG_CACHE_HOME|~/.cache` `/romhop/thumbs` (Windows: `%LOCALAPPDATA%\romhop\thumbs`). `None` without a home.
-    pub fn default_location() -> Option<Self> {
-        let base = if cfg!(windows) {
-            std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-        } else {
-            std::env::var_os("XDG_CACHE_HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        }?;
-        Some(Self::new(base.join("romhop").join("thumbs")))
-    }
-
     fn prefix(rom: &Rom) -> String {
         format!("{}-", rom.id)
     }
@@ -218,7 +205,7 @@ pub struct CoverLoader {
 
 impl CoverLoader {
     /// `threads` workers; `mem_budget` in bytes (see `DEFAULT_MEM_BUDGET`); `disk` = thumbnail store
-    /// (`ThumbDisk::default_location()` in the app), `None` disables it.
+    /// (at `romhop_ui_model::thumbs_dir()` in the app), `None` disables it.
     pub fn with_options(
         library: Arc<dyn LibraryService>,
         threads: usize,

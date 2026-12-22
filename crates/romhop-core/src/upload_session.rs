@@ -28,16 +28,7 @@ impl UploadSession {
     }
     /// `upload_session.json` next to the mapping cache (the one place both frontends derive it from).
     pub fn beside(mapping_cache_path: &Path) -> Self {
-        Self::new(&crate::paths::sibling_data_file(
-            mapping_cache_path,
-            "upload_session.json",
-        ))
-    }
-    /// `<paths::data_dir()>/upload_session.json`.
-    pub fn at_default_path() -> Self {
-        UploadSession {
-            path: crate::paths::data_dir().join("upload_session.json"),
-        }
+        Self::new(&crate::paths::upload_session_path(mapping_cache_path))
     }
     /// Write `{"in_progress": true, "active_uploads": []}`.
     pub fn set_in_progress(&self) -> Result<()> {

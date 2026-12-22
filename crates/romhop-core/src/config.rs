@@ -474,7 +474,7 @@ fn read_ini(path: &Path) -> Option<Ini> {
 /// Missing/malformed values fall back to the default; legacy `settings.json` next to `path` is migrated.
 pub fn load_settings(path: &Path) -> Settings {
     if !path.exists() {
-        let legacy = path.with_file_name("settings.json");
+        let legacy = crate::paths::legacy_settings_path(path);
         if legacy.exists() {
             let Some(settings) = load_legacy_json(&legacy) else {
                 return default_settings();

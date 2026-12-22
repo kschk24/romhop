@@ -29,7 +29,7 @@ pub struct RealPaths {
     pub settings_path: PathBuf,
     pub mapping_cache_path: PathBuf,
     pub platform_names_path: PathBuf,
-    /// Cover images live in `<cache_dir>/covers/<rom id>.img`.
+    /// Covers and the last library list; names in `romhop_core::paths`.
     pub cache_dir: PathBuf,
 }
 
@@ -106,7 +106,7 @@ pub(crate) struct Shared {
 impl Shared {
     /// The last server list on disk.
     pub fn library_cache_path(&self) -> PathBuf {
-        self.paths.cache_dir.join("library.json")
+        paths::library_cache_path(&self.paths.cache_dir)
     }
 
     fn new(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> Self {
