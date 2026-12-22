@@ -1061,11 +1061,14 @@ fn a_game_queued_without_an_address_takes_the_one_it_runs_with() {
     assert_eq!(env.until_done().run.downloaded, 2);
 }
 
+/// Phase and total of the current game.
+type Seen = (Phase, Option<u64>);
+
 #[test]
 fn unpacking_is_recognized_without_a_known_size() {
     let mut env = Env::new();
     env.server.set(|b| b.no_length.insert(1));
-    let seen: Arc<Mutex<Vec<(Phase, Option<u64>)>>> = Arc::default();
+    let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
     let phases = seen.clone();
     *env.on_event.lock().unwrap() = Some(Box::new(move |manager, event| {
         let ManagerEvent::Changed(state) = event else { return };
