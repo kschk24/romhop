@@ -16,7 +16,7 @@ use crate::{Ui, run_bg};
 /// Below this slot width the hint is a tooltip (spec §5.4).
 const HINT_MIN_SLOT: f32 = 600.;
 
-/// Header banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `SettingsSaved`.
+/// Header banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `Downloads`, `UpdateReached`, `SettingsSaved`.
 pub struct UpdateBanner {
     pub ui: Ui,
     vm: UpdateVm,
@@ -29,6 +29,7 @@ impl UpdateBanner {
             ui,
             vm: UpdateVm::new(),
         };
+        this.vm.apply_downloads(&this.ui.services.downloads.state());
         if should_check_on_start(settings.auto_update_check) {
             this.check(cx);
         }
@@ -53,18 +54,21 @@ impl UpdateBanner {
                 if self.vm.take_restart() {
                     self.on_restart_clicked(cx);
                 }
+                self.release_queue();
             }
             AppEvent::UpdateCheckRequested => {
                 self.vm.begin_manual_check();
                 self.check(cx);
             }
-            AppEvent::Download(ev) => self.vm.apply_download(ev),
-            AppEvent::Queue(ev) => {
-                if let Some(info) = self.vm.apply_queue(ev) {
+            AppEvent::Downloads(state) => self.vm.apply_downloads(state),
+            AppEvent::UpdateReached => {
+                if let Some(info) = self.vm.update_reached() {
                     self.install(info, cx);
                 } else if self.vm.take_recheck() {
-                    // Barrier survived a restart, so the update to install was forgotten: look it up again.
+                    // The row survived a restart, so the update to install was forgotten: look it up again.
                     self.check(cx);
+                } else if self.vm.take_restart() {
+                    self.on_restart_clicked(cx);
                 }
             }
             _ => return,
@@ -101,15 +105,20 @@ impl UpdateBanner {
         self.install(info, cx);
     }
 
-    /// "Queue update": persist a barrier behind the running downloads.
-    fn on_queue_clicked(&mut self, cx: &mut Context<Self>) {
-        if !self.vm.request_queue() {
-            return;
+    /// "Queue update": the update row goes behind the running downloads.
+    fn on_queue_clicked(&mut self) {
+        if let Some(version) = self.vm.request_queue() {
+            let downloads = &self.ui.services.downloads;
+            downloads.add_update(Some(version));
+            self.vm.apply_downloads(&downloads.state());
         }
-        let svc = self.ui.services.downloads.clone();
-        let events = self.ui.events.clone();
-        run_bg(cx, move || svc.enqueue_update(&events), |_this, (), cx| cx.notify());
-        cx.notify();
+    }
+
+    /// The queue's update will not happen: the games below its row go on.
+    fn release_queue(&mut self) {
+        if self.vm.take_continue() {
+            self.ui.services.downloads.continue_after_update();
+        }
     }
 
     fn install(&mut self, info: UpdateInfo, cx: &mut Context<Self>) {
@@ -146,14 +155,17 @@ impl UpdateBanner {
     fn on_click(&mut self, button: BannerButton, cx: &mut Context<Self>) {
         match button {
             BannerButton::Update => self.on_update_clicked(cx),
-            BannerButton::QueueUpdate => self.on_queue_clicked(cx),
+            BannerButton::QueueUpdate => self.on_queue_clicked(),
             BannerButton::RestartNow => self.on_restart_clicked(cx),
             BannerButton::TryAgain => match self.vm.retry() {
                 Some(Retry::Install(info)) => self.install(info, cx),
                 Some(Retry::Check) => self.check(cx),
                 None => {}
             },
-            BannerButton::Later => self.vm.dismiss(),
+            BannerButton::Later => {
+                self.vm.dismiss();
+                self.release_queue();
+            }
         }
         cx.notify();
     }

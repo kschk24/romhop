@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use romhop_core::config::Settings;
+use romhop_core::download_manager::{DownloadsState, EntryId};
 use romhop_core::{CancelToken, Rom};
 
 use crate::events::EventSink;
@@ -67,40 +68,30 @@ pub trait LibraryService: Send + Sync {
     fn rom_detail(&self, rom: &Rom) -> ServiceResult<RomDetail>;
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DownloadSummary {
-    pub completed: usize,
-    /// Already local: mapped for save sync, nothing downloaded.
-    pub skipped: usize,
-    pub failed: usize,
-    pub cancelled: bool,
-}
-
-/// Persistent download queue state.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct QueueSnapshot {
-    pub pending: usize,
-    pub update_queued: bool,
-}
-
+/// The download queue. Every command is one use case of the core's `DownloadManager`: it returns at once,
+/// and what it changed arrives as `AppEvent::Downloads`.
 pub trait DownloadService: Send + Sync {
-    /// Add roms to the persisted queue (emits `QueueEvent::Changed`). Does not start running.
-    fn enqueue(&self, roms: Vec<Rom>, events: &EventSink);
-    /// Add an update barrier behind everything queued (no-op if one exists). Emits `QueueEvent::Changed`.
-    fn enqueue_update(&self, events: &EventSink);
-    /// Drain the persisted queue (blocks), one batch at a time: `AppEvent::Download(..)` for every step
-    /// (`BatchStarted` first, `BatchFinished` last, also on cancel) plus `ActivityKind::DownloadDone` per
-    /// finished game (an already-local game counts as skipped: `ItemFinished` + an activity line). The rate
-    /// limit is read live from settings by the impl. At startup the download bar calls it when `queue_snapshot().pending > 0`
-    /// (emits `QueueEvent::Restored` first). Stops at an update barrier with `QueueEvent::UpdateBarrierReached`
-    /// (the barrier is removed from the queue before the event). `cancel` stops the whole run.
-    fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary;
-    fn queue_snapshot(&self) -> QueueSnapshot;
-    /// Cancel one game (`None` = the front of the queue, i.e. the running one): it leaves the queue and the
-    /// run moves on to the next entry. Emits `QueueEvent::Changed`.
-    fn cancel_item(&self, rom_id: Option<i64>, events: &EventSink);
-    /// Drop every queued item (Cancel all); emits `QueueEvent::Changed`.
-    fn clear_queue(&self, events: &EventSink);
+    /// Works through the queue until `cancel` is set (blocks); call it once at start. Emits `Downloads`,
+    /// `GameLocal`, `UpdateReached` and `DownloadsRestored`, plus one activity line per settled game.
+    fn run(&self, events: &EventSink, cancel: &CancelToken);
+    fn state(&self) -> Arc<DownloadsState>;
+    fn add(&self, roms: Vec<Rom>);
+    fn add_update(&self, version: Option<String>);
+    fn move_before(&self, entry: EntryId, before: Option<EntryId>);
+    fn move_to_top(&self, entry: EntryId);
+    fn remove(&self, entry: EntryId);
+    fn remove_waiting(&self);
+    fn cancel_current(&self);
+    fn pause(&self);
+    fn resume(&self);
+    fn retry(&self, rom_id: i64);
+    fn clear_finished(&self);
+    fn retry_problem(&self);
+    fn connection_restored(&self);
+    fn settings_changed(&self);
+    fn accept_server(&self);
+    fn remove_other_server(&self);
+    fn continue_after_update(&self);
 }
 
 /// RetroArch install found on this machine (wizard pre-fills saves/states dirs).

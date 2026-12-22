@@ -43,7 +43,13 @@ pub mod vm {
 pub use events::*;
 pub use services::*;
 
-pub use romhop_core::config::{CATEGORY_ORDER, FieldSpec, Settings};
+pub use romhop_core::config::{CATEGORY_ORDER, FieldSpec, RomsRootIssue, Settings};
+pub use romhop_core::connect::LoginMissing;
+pub use romhop_core::download_manager::{
+    Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame, Remaining,
+    RunCounts, SpeedView,
+};
+pub use romhop_core::error::Error;
 pub use romhop_core::paths::thumbs_dir;
 pub use romhop_core::{CancelToken, Rom};
 

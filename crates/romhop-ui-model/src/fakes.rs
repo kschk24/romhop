@@ -6,16 +6,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use romhop_core::config::{Settings, default_settings};
+use romhop_core::download_manager::{
+    DownloadsState, EntryId, Finished, Halt, Outcome, QueueEntry, QueuedGame, Remaining, RunCounts, SpeedView,
+};
+use romhop_core::error::Error;
 use romhop_core::{CancelToken, Rom};
 
-use crate::events::{
-    ActivityKind, AppEvent, DownloadEvent, EventSink, QueueEvent, SyncEvent, SyncState, UpdateEvent, UploadEvent,
-};
+use crate::events::{ActivityKind, AppEvent, EventSink, SyncEvent, SyncState, UpdateEvent, UploadEvent};
 use crate::services::*;
 use crate::vm::conflict::{ConflictChoice, PullConflict};
+use crate::vm::download::settled_line;
 
 const FAKE_ROOT: &str = "/tmp/romhop-fake";
 
@@ -144,150 +147,282 @@ impl LibraryService for FakeLibrary {
     }
 }
 
-/// Every item reports two `Progress` events (half, full) of `item_bytes` at 1 MiB/s.
+/// An empty, idle queue: what tests and screenshots build their states from.
+pub fn downloads_state() -> DownloadsState {
+    DownloadsState {
+        current: None,
+        waiting: Arc::from([]),
+        finished: Arc::from([]),
+        halt: Halt::None,
+        run: RunCounts::default(),
+        speed: SpeedView {
+            samples: Arc::from([]),
+            now: 0,
+            average: 0,
+            peak: 0,
+        },
+        remaining: Remaining {
+            games: 0,
+            bytes: 0,
+            exact: true,
+            total_time: None,
+            current_time: None,
+        },
+        partial: None,
+    }
+}
+
+pub fn queued_game(rom: Rom) -> QueuedGame {
+    QueuedGame {
+        server: "http://romm.test".into(),
+        rom,
+        needs_lookup: false,
+    }
+}
+
+/// A queue that settles its games the moment they are added, unless `hold` is set.
 pub struct FakeDownloads {
-    pub item_bytes: u64,
-    /// These ids emit `ItemFailed` instead of finishing.
+    /// Games stay waiting.
+    pub hold: AtomicBool,
+    /// These ids fail instead of finishing.
     pub fail_ids: Mutex<BTreeSet<i64>>,
-    /// Rom ids of every batch run.
-    pub calls: Mutex<Vec<Vec<i64>>>,
-    /// Persisted-queue stand-in: queued roms and whether an update barrier is queued.
-    pub queued: Mutex<Vec<Rom>>,
-    /// `run_queue` leaves the queue as it is, as if the app quit before the first item settled.
-    pub quit_before_download: AtomicBool,
-    /// How often `run_queue` was called.
+    /// Ids of the settled games, in order.
+    pub ran: Mutex<Vec<i64>>,
+    /// Commands in the order they came, without `add`.
+    pub calls: Mutex<Vec<&'static str>>,
+    /// The cancel token `run` was given.
+    pub quit: Mutex<Option<CancelToken>>,
+    /// How often `run` was called.
     pub runs: AtomicUsize,
-    pub barrier: Mutex<bool>,
+    state: Mutex<DownloadsState>,
+    events: Mutex<Option<EventSink>>,
 }
 
 impl Default for FakeDownloads {
     fn default() -> Self {
         Self {
-            item_bytes: 2 * 1024 * 1024,
+            hold: AtomicBool::new(false),
             fail_ids: Mutex::default(),
+            ran: Mutex::default(),
             calls: Mutex::default(),
-            queued: Mutex::default(),
-            quit_before_download: AtomicBool::new(false),
+            quit: Mutex::default(),
             runs: AtomicUsize::new(0),
-            barrier: Mutex::default(),
+            state: Mutex::new(downloads_state()),
+            events: Mutex::default(),
         }
     }
 }
 
 impl FakeDownloads {
-    fn emit_changed(&self, events: &EventSink) {
-        let s = self.queue_snapshot();
-        events.emit(AppEvent::Queue(QueueEvent::Changed {
-            pending: s.pending,
-            update_queued: s.update_queued,
-        }));
+    /// Show this queue, as it is.
+    pub fn set_state(&self, state: DownloadsState) {
+        *lock(&self.state) = state;
+        self.changed();
     }
 
-    /// Checks `cancel` before each item; once set, emits `BatchFinished { cancelled: true }`.
-    fn run_batch(&self, roms: Vec<Rom>, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
-        lock(&self.calls).push(roms.iter().map(|r| r.id).collect());
-        let total = roms.len();
-        let mut sum = DownloadSummary::default();
-        events.emit(AppEvent::Download(DownloadEvent::BatchStarted { total }));
-        for (i, rom) in roms.iter().enumerate() {
-            if cancel.is_cancelled() {
-                sum.cancelled = true;
-                break;
+    fn emit(&self, event: AppEvent) {
+        if let Some(events) = &*lock(&self.events) {
+            events.emit(event);
+        }
+    }
+
+    fn changed(&self) {
+        let state = self.state();
+        self.emit(AppEvent::Downloads(state));
+    }
+
+    /// Run `change`, count the games left, tell, and settle what may run.
+    fn command(&self, name: &'static str, change: impl FnOnce(&mut DownloadsState)) {
+        lock(&self.calls).push(name);
+        self.change(change);
+        self.settle();
+    }
+
+    fn change(&self, change: impl FnOnce(&mut DownloadsState)) {
+        {
+            let mut state = lock(&self.state);
+            change(&mut state);
+            state.remaining.games = usize::from(state.current.is_some())
+                + state.waiting.iter().filter(|e| e.id() != EntryId::Update).count();
+        }
+        self.changed();
+    }
+
+    fn settle(&self) {
+        while !self.hold.load(Ordering::SeqCst) {
+            let state = self.state();
+            if state.halt != Halt::None || state.current.is_some() {
+                return;
             }
-            events.emit(AppEvent::Download(DownloadEvent::ItemStarted {
-                rom_id: rom.id,
-                name: rom.name.clone(),
-                index: i + 1,
-                total,
-            }));
-            for done in [self.item_bytes / 2, self.item_bytes] {
-                events.emit(AppEvent::Download(DownloadEvent::Progress {
-                    rom_id: rom.id,
-                    done,
-                    total: Some(self.item_bytes),
-                    bytes_per_sec: 1024.0 * 1024.0,
-                }));
-            }
-            if lock(&self.fail_ids).contains(&rom.id) {
-                sum.failed += 1;
-                events.emit(AppEvent::Download(DownloadEvent::ItemFailed {
-                    rom_id: rom.id,
-                    message: format!("Download failed: {}", rom.name),
-                }));
-            } else {
-                sum.completed += 1;
-                events.emit(AppEvent::Download(DownloadEvent::ItemFinished {
-                    rom_id: rom.id,
-                    path: PathBuf::from(FAKE_ROOT)
-                        .join("roms")
-                        .join(&rom.platform_slug)
-                        .join(&rom.fs_name),
-                }));
-                events.activity(ActivityKind::DownloadDone, format!("Downloaded {}", rom.name));
+            match state.waiting.first().cloned() {
+                None => return,
+                Some(QueueEntry::Update { .. }) => {
+                    self.change(|s| {
+                        s.waiting = s.waiting[1..].into();
+                        s.halt = Halt::InstallingUpdate;
+                    });
+                    self.emit(AppEvent::UpdateReached);
+                }
+                Some(QueueEntry::Game(game)) => {
+                    let rom = game.rom.clone();
+                    let outcome = if lock(&self.fail_ids).contains(&rom.id) {
+                        Outcome::Failed(Arc::new(Error::Network("connection refused".into())))
+                    } else {
+                        Outcome::Downloaded
+                    };
+                    lock(&self.ran).push(rom.id);
+                    if matches!(outcome, Outcome::Downloaded) {
+                        self.emit(AppEvent::GameLocal { rom_id: rom.id });
+                    }
+                    let (kind, line) = settled_line(&rom, &outcome);
+                    if let Some(events) = &*lock(&self.events) {
+                        events.activity(kind, line);
+                    }
+                    self.change(|s| {
+                        s.waiting = s.waiting[1..].into();
+                        match outcome {
+                            Outcome::Failed(_) => s.run.failed += 1,
+                            _ => s.run.downloaded += 1,
+                        }
+                        let row = Finished {
+                            game: Arc::new(game),
+                            outcome,
+                            at: SystemTime::UNIX_EPOCH,
+                        };
+                        s.finished = std::iter::once(row).chain(s.finished.iter().cloned()).collect();
+                    });
+                }
             }
         }
-        events.emit(AppEvent::Download(DownloadEvent::BatchFinished {
-            completed: sum.completed,
-            skipped: sum.skipped,
-            failed: sum.failed,
-            cancelled: sum.cancelled,
-        }));
-        sum
+    }
+
+    fn edit_waiting(&self, name: &'static str, edit: impl FnOnce(&mut Vec<QueueEntry>)) {
+        self.command(name, |s| {
+            let mut waiting = s.waiting.to_vec();
+            edit(&mut waiting);
+            s.waiting = waiting.into();
+        });
     }
 }
 
+fn halted(state: &DownloadsState) -> bool {
+    matches!(state.halt, Halt::Paused | Halt::Problem(_))
+}
+
 impl DownloadService for FakeDownloads {
-    fn enqueue(&self, roms: Vec<Rom>, events: &EventSink) {
-        lock(&self.queued).extend(roms);
-        self.emit_changed(events);
-    }
-    fn enqueue_update(&self, events: &EventSink) {
-        *lock(&self.barrier) = true;
-        self.emit_changed(events);
-    }
-    /// Runs the queued roms as one batch, then `UpdateBarrierReached` if a barrier was queued.
-    fn run_queue(&self, events: &EventSink, cancel: &CancelToken) -> DownloadSummary {
+    /// Returns at once: the commands do the work.
+    fn run(&self, events: &EventSink, cancel: &CancelToken) {
         self.runs.fetch_add(1, Ordering::SeqCst);
-        if self.quit_before_download.load(Ordering::SeqCst) {
-            return DownloadSummary::default();
-        }
-        let roms = std::mem::take(&mut *lock(&self.queued));
-        let barrier = std::mem::take(&mut *lock(&self.barrier));
-        let sum = if roms.is_empty() {
-            DownloadSummary::default()
-        } else {
-            self.run_batch(roms, events, cancel)
-        };
-        events.emit(AppEvent::Queue(QueueEvent::Changed {
-            pending: 0,
-            update_queued: false,
-        }));
-        if barrier {
-            events.emit(AppEvent::Queue(QueueEvent::UpdateBarrierReached));
-        }
-        sum
+        *lock(&self.quit) = Some(cancel.clone());
+        *lock(&self.events) = Some(events.clone());
+        self.changed();
+        self.settle();
     }
-    fn queue_snapshot(&self) -> QueueSnapshot {
-        QueueSnapshot {
-            pending: lock(&self.queued).len(),
-            update_queued: *lock(&self.barrier),
-        }
+    fn state(&self) -> Arc<DownloadsState> {
+        Arc::new(lock(&self.state).clone())
     }
-    fn cancel_item(&self, rom_id: Option<i64>, events: &EventSink) {
-        {
-            let mut queued = lock(&self.queued);
-            match rom_id {
-                Some(id) => queued.retain(|r| r.id != id),
-                None if !queued.is_empty() => drop(queued.remove(0)),
-                None => {}
+    fn add(&self, roms: Vec<Rom>) {
+        self.change(|s| {
+            let mut waiting = s.waiting.to_vec();
+            if waiting.is_empty() && s.current.is_none() {
+                s.run = RunCounts::default();
             }
-        }
-        self.emit_changed(events);
+            for rom in roms {
+                let id = EntryId::Game(rom.id);
+                let running = s.current.as_ref().is_some_and(|c| c.game.rom.id == rom.id);
+                if !running && !waiting.iter().any(|e| e.id() == id) {
+                    waiting.push(QueueEntry::Game(queued_game(rom)));
+                }
+            }
+            s.waiting = waiting.into();
+        });
+        self.settle();
     }
-    fn clear_queue(&self, events: &EventSink) {
-        lock(&self.queued).clear();
-        *lock(&self.barrier) = false;
-        self.emit_changed(events);
+    fn add_update(&self, version: Option<String>) {
+        self.edit_waiting("add_update", |waiting| {
+            if !waiting.iter().any(|e| e.id() == EntryId::Update) {
+                waiting.push(QueueEntry::Update { version });
+            }
+        });
+    }
+    fn move_before(&self, entry: EntryId, before: Option<EntryId>) {
+        self.edit_waiting("move_before", |waiting| {
+            if let Some(from) = waiting.iter().position(|e| e.id() == entry) {
+                let moved = waiting.remove(from);
+                let to = before.and_then(|b| waiting.iter().position(|e| e.id() == b));
+                waiting.insert(to.unwrap_or(waiting.len()), moved);
+            }
+        });
+    }
+    fn move_to_top(&self, entry: EntryId) {
+        self.edit_waiting("move_to_top", |waiting| {
+            if let Some(from) = waiting.iter().position(|e| e.id() == entry) {
+                waiting[..=from].rotate_right(1);
+            }
+        });
+    }
+    fn remove(&self, entry: EntryId) {
+        self.edit_waiting("remove", |waiting| waiting.retain(|e| e.id() != entry));
+    }
+    fn remove_waiting(&self) {
+        let keep = usize::from(halted(&self.state()));
+        self.edit_waiting("remove_waiting", |waiting| waiting.truncate(keep));
+    }
+    fn cancel_current(&self) {
+        self.command("cancel_current", |s| {
+            if s.current.take().is_some() {
+                s.run.cancelled += 1;
+            } else if halted(s) && !s.waiting.is_empty() {
+                s.waiting = s.waiting[1..].into();
+                s.run.cancelled += 1;
+            }
+        });
+    }
+    fn pause(&self) {
+        self.command("pause", |s| s.halt = Halt::Paused);
+    }
+    fn resume(&self) {
+        self.command("resume", |s| s.halt = Halt::None);
+    }
+    fn retry(&self, rom_id: i64) {
+        lock(&self.calls).push("retry");
+        let failed = self.state().finished.iter().find(|f| f.game.rom.id == rom_id).cloned();
+        if let Some(row) = failed {
+            self.change(|s| s.finished = s.finished.iter().filter(|f| f.game.rom.id != rom_id).cloned().collect());
+            self.add(vec![row.game.rom.clone()]);
+        }
+    }
+    fn clear_finished(&self) {
+        self.command("clear_finished", |s| s.finished = Arc::from([]));
+    }
+    fn retry_problem(&self) {
+        self.command("retry_problem", |s| {
+            if matches!(s.halt, Halt::Problem(_)) {
+                s.halt = Halt::None;
+            }
+        });
+    }
+    fn connection_restored(&self) {
+        self.command("connection_restored", |_| {});
+    }
+    fn settings_changed(&self) {
+        self.command("settings_changed", |_| {});
+    }
+    fn accept_server(&self) {
+        self.command("accept_server", |s| s.halt = Halt::None);
+    }
+    fn remove_other_server(&self) {
+        self.command("remove_other_server", |s| {
+            s.halt = Halt::None;
+            s.waiting = Arc::from([]);
+        });
+    }
+    fn continue_after_update(&self) {
+        self.command("continue_after_update", |s| {
+            if s.halt == Halt::InstallingUpdate {
+                s.halt = Halt::None;
+            }
+        });
     }
 }
 

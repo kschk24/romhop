@@ -1,9 +1,13 @@
 //! Update banner rules (TASK-072.12), ported from Python tests/test_gui_update_flow.py.
-use romhop_ui_model::events::{DownloadEvent, QueueEvent, UpdateEvent};
+use std::sync::Arc;
+
+use romhop_ui_model::events::UpdateEvent;
+use romhop_ui_model::fakes::{downloads_state, queued_game};
 use romhop_ui_model::services::UpdateInfo;
 use romhop_ui_model::vm::update::{
     BannerButton as B, BannerState, ManualOutcome, Retry, UpdateAction, UpdateVm, should_check_on_start,
 };
+use romhop_ui_model::{Current, DownloadsState, Halt, Phase, Problem, QueueEntry, Rom};
 
 fn info(version: &str) -> UpdateInfo {
     UpdateInfo {
@@ -87,17 +91,38 @@ fn startup_check_follows_setting() {
     assert!(!should_check_on_start(false));
 }
 
-fn batch_started() -> DownloadEvent {
-    DownloadEvent::BatchStarted { total: 2 }
+/// One game downloads, maybe with the update row behind it.
+fn downloading(update_row: bool) -> DownloadsState {
+    let mut state = waiting(update_row, Halt::None);
+    state.current = Some(Current {
+        game: Arc::new(queued_game(Rom::default())),
+        done: 0,
+        total: None,
+        phase: Phase::Downloading,
+    });
+    state
 }
 
-fn batch_finished() -> DownloadEvent {
-    DownloadEvent::BatchFinished {
-        completed: 2,
-        skipped: 0,
-        failed: 0,
-        cancelled: false,
+/// Nothing downloads; a game waits, maybe with the update row behind it.
+fn waiting(update_row: bool, halt: Halt) -> DownloadsState {
+    let mut state = downloads_state();
+    let mut entries = vec![QueueEntry::Game(queued_game(Rom::default()))];
+    if update_row {
+        entries.push(QueueEntry::Update { version: None });
     }
+    state.waiting = entries.into();
+    state.halt = halt;
+    state
+}
+
+fn idle() -> DownloadsState {
+    downloads_state()
+}
+
+fn available(version: &str) -> UpdateVm {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info(version)));
+    vm
 }
 
 #[test]
@@ -107,91 +132,84 @@ fn update_blocked_with_hint_while_downloads_run() {
     vm.apply(&UpdateEvent::Available(info("0.4.0")));
     assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
     assert_eq!(vm.hint(), "");
-    vm.apply_download(&batch_started());
+    vm.apply_downloads(&downloading(false));
     assert_eq!(vm.action(), Some(UpdateAction::Blocked));
     assert_eq!(vm.hint(), "Downloads are running.");
-    vm.apply_download(&batch_finished());
+    vm.apply_downloads(&idle());
     assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
-    // queued items alone also block
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 3,
-        update_queued: false,
-    });
+    // The next game is about to start.
+    vm.apply_downloads(&waiting(false, Halt::None));
     assert_eq!(vm.action(), Some(UpdateAction::Blocked));
+}
+
+#[test]
+fn a_paused_or_stopped_queue_offers_the_update_now() {
+    let mut vm = available("0.4.0");
+    for halt in [Halt::Paused, Halt::Problem(Problem::Unreachable)] {
+        for update_row in [false, true] {
+            vm.apply_downloads(&waiting(update_row, halt.clone()));
+            assert_eq!(vm.action(), Some(UpdateAction::InstallNow), "{halt:?} {update_row}");
+            assert_eq!(vm.message(), "v0.4.0 available");
+        }
+    }
 }
 
 #[test]
 fn queue_update_is_only_offered_while_blocked() {
-    let mut vm = UpdateVm::new();
-    vm.apply(&UpdateEvent::Available(info("0.4.0")));
-    assert!(!vm.request_queue());
-    vm.apply_download(&batch_started());
-    assert!(vm.request_queue());
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 2,
-        update_queued: true,
-    });
+    let mut vm = available("0.4.0");
+    assert_eq!(vm.request_queue(), None);
+    vm.apply_downloads(&downloading(false));
+    assert_eq!(vm.request_queue().as_deref(), Some("0.4.0"));
+    vm.apply_downloads(&downloading(true));
     assert_eq!(vm.action(), Some(UpdateAction::Queued));
-    assert!(!vm.request_queue());
+    assert_eq!(vm.request_queue(), None);
 }
 
 #[test]
-fn barrier_reached_returns_queued_update_once() {
-    let mut vm = UpdateVm::new();
-    vm.apply(&UpdateEvent::Available(info("0.4.0")));
-    vm.apply_download(&batch_started());
-    vm.request_queue();
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 1,
-        update_queued: true,
-    });
+fn update_reached_returns_queued_update_once() {
+    let mut vm = queued("0.4.0");
     // "Later" hides the banner but the queued update still installs
     vm.dismiss();
-    let got = vm.apply_queue(&QueueEvent::UpdateBarrierReached);
-    assert_eq!(got.map(|i| i.version), Some("0.4.0".to_string()));
-    assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
+    assert_eq!(vm.update_reached().map(|i| i.version), Some("0.4.0".to_string()));
+    vm.begin_install(&info("0.4.0"));
+    assert_eq!(vm.update_reached(), None);
+    assert!(!vm.take_recheck(), "it is on its way");
 }
 
 #[test]
-fn cancel_all_drops_the_queued_update() {
-    let mut vm = UpdateVm::new();
-    vm.apply(&UpdateEvent::Available(info("0.4.0")));
-    vm.apply_download(&batch_started());
-    vm.request_queue();
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 1,
-        update_queued: true,
-    });
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 0,
-        update_queued: false,
-    });
-    vm.apply_download(&batch_finished());
-    assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
+fn a_removed_update_row_forgets_the_update() {
+    let mut vm = queued("0.4.0");
+    vm.apply_downloads(&idle());
     assert_eq!(vm.action(), Some(UpdateAction::InstallNow));
+    assert_eq!(vm.update_reached(), None);
 }
 
 #[test]
-fn barrier_without_remembered_update_rechecks_and_installs_found_update() {
-    // Fresh VM = app restarted with a persisted barrier: nothing remembered.
+fn reached_without_remembered_update_rechecks_and_installs_found_update() {
+    // Fresh VM = app restarted with a persisted row: nothing remembered.
     let mut vm = UpdateVm::new();
-    assert_eq!(vm.apply_queue(&QueueEvent::UpdateBarrierReached), None);
+    assert_eq!(vm.update_reached(), None);
     assert!(vm.take_recheck());
     assert!(!vm.take_recheck(), "only once");
     assert!(vm.take_install_ready().is_none());
     vm.apply(&UpdateEvent::Available(info("0.5.0")));
     assert_eq!(vm.take_install_ready().map(|i| i.version), Some("0.5.0".to_string()));
     assert!(vm.take_install_ready().is_none());
+    assert!(!vm.take_continue());
 }
 
 #[test]
-fn recheck_that_finds_nothing_installs_nothing() {
-    let mut vm = UpdateVm::new();
-    vm.apply_queue(&QueueEvent::UpdateBarrierReached);
-    assert!(vm.take_recheck());
-    vm.apply(&UpdateEvent::UpToDate);
-    vm.apply(&UpdateEvent::Available(info("0.5.0")));
-    assert!(vm.take_install_ready().is_none());
+fn recheck_that_finds_nothing_installs_nothing_and_the_games_go_on() {
+    for answer in [UpdateEvent::UpToDate, UpdateEvent::Failed("offline".into())] {
+        let mut vm = UpdateVm::new();
+        vm.update_reached();
+        assert!(vm.take_recheck());
+        vm.apply(&answer);
+        assert!(vm.take_continue());
+        assert!(!vm.take_continue(), "once");
+        vm.apply(&UpdateEvent::Available(info("0.5.0")));
+        assert!(vm.take_install_ready().is_none());
+    }
 }
 
 #[test]
@@ -237,13 +255,10 @@ fn every_state_has_its_text_and_buttons() {
         (vm.message().as_str(), vm.buttons()),
         ("v1.3.0 available", vec![B::Update, B::Later])
     );
-    vm.apply_download(&batch_started());
+    vm.apply_downloads(&downloading(false));
     assert_eq!(vm.buttons(), vec![B::QueueUpdate, B::Later]);
     vm.request_queue();
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 1,
-        update_queued: true,
-    });
+    vm.apply_downloads(&downloading(true));
     assert_eq!(vm.message(), "v1.3.0 installs after the downloads");
     assert_eq!((vm.hint(), vm.buttons()), ("", vec![B::Later]));
     vm.apply(&UpdateEvent::Downloading { percent: 42 });
@@ -278,47 +293,93 @@ fn try_again_repeats_the_step_that_failed() {
     assert_eq!(vm.retry(), Some(Retry::Check));
 }
 
-/// An update queued behind downloads restarts by itself once staged.
-fn queued_to_barrier() -> UpdateVm {
-    let mut vm = UpdateVm::new();
-    vm.apply(&UpdateEvent::Available(info("0.4.0")));
-    vm.apply_download(&batch_started());
+/// An update queued behind a download.
+fn queued(version: &str) -> UpdateVm {
+    let mut vm = available(version);
+    vm.apply_downloads(&downloading(false));
     vm.request_queue();
-    assert!(vm.apply_queue(&QueueEvent::UpdateBarrierReached).is_some());
+    vm.apply_downloads(&downloading(true));
+    vm
+}
+
+/// The queue reached the queued update, whose install runs.
+fn reached() -> UpdateVm {
+    let mut vm = queued("0.4.0");
+    let info = vm.update_reached().expect("the queued update");
+    vm.begin_install(&info);
     vm
 }
 
 #[test]
-fn barrier_install_restarts_once_staged_even_after_a_retry() {
-    let mut vm = queued_to_barrier();
+fn a_queued_install_restarts_once_staged() {
+    let mut vm = reached();
     assert!(!vm.take_restart(), "not staged yet");
-    vm.apply(&UpdateEvent::Failed("offline".into()));
     vm.apply(&UpdateEvent::ReadyToRestart);
     assert!(vm.take_restart());
     assert!(!vm.take_restart(), "only once");
+    assert!(!vm.take_continue());
 }
 
 #[test]
-fn barrier_recheck_restarts_too_but_a_clicked_update_does_not() {
+fn a_failed_queued_install_lets_the_games_go_on() {
+    let mut vm = reached();
+    vm.apply(&UpdateEvent::Failed("offline".into()));
+    assert!(vm.take_continue());
+    assert!(!vm.take_continue(), "once");
+    // "Try again": games run again, so it waits for "Restart now".
+    assert_eq!(vm.retry(), Some(Retry::Install(info("0.4.0"))));
+    vm.begin_install(&info("0.4.0"));
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(!vm.take_restart());
+    assert_eq!(vm.buttons(), vec![B::RestartNow, B::Later]);
+}
+
+#[test]
+fn a_failed_restart_lets_the_games_go_on() {
+    let mut vm = reached();
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(vm.take_restart());
+    vm.apply(&UpdateEvent::Failed("installer".into()));
+    assert!(vm.take_continue());
+}
+
+#[test]
+fn an_install_started_by_hand_restarts_when_the_queue_reaches_its_row() {
+    let mut vm = available("0.4.0");
+    vm.begin_install(&info("0.4.0"));
+    assert_eq!(vm.update_reached(), None);
+    assert!(!vm.take_recheck());
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(vm.take_restart());
+
+    let mut vm = available("0.4.0");
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert_eq!(vm.update_reached(), None);
+    assert!(vm.take_restart());
+}
+
+#[test]
+fn recheck_restarts_too_but_a_clicked_update_does_not() {
     let mut vm = UpdateVm::new();
-    vm.apply_queue(&QueueEvent::UpdateBarrierReached);
+    vm.update_reached();
     vm.take_recheck();
     vm.apply(&UpdateEvent::Available(info("0.5.0")));
     vm.apply(&UpdateEvent::ReadyToRestart);
     assert!(vm.take_restart());
 
-    let mut vm = UpdateVm::new();
-    vm.apply(&UpdateEvent::Available(info("0.5.0")));
+    let mut vm = available("0.5.0");
     vm.begin_install(&info("0.5.0"));
     vm.apply(&UpdateEvent::ReadyToRestart);
     assert!(!vm.take_restart());
 }
 
 #[test]
-fn later_after_a_failed_barrier_install_cancels_the_restart() {
-    let mut vm = queued_to_barrier();
-    vm.apply(&UpdateEvent::Failed("offline".into()));
+fn later_while_the_queue_waits_lets_the_games_go_on() {
+    let mut vm = queued("0.4.0");
+    vm.update_reached();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
     vm.dismiss();
+    assert!(vm.take_continue());
     vm.apply(&UpdateEvent::ReadyToRestart);
     assert!(!vm.take_restart());
 }

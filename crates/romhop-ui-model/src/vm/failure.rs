@@ -2,15 +2,46 @@
 use std::path::Path;
 
 use romhop_core::config::RomsRootIssue;
+use romhop_core::connect::LoginMissing;
+use romhop_core::download_manager::Problem;
 use romhop_core::error::Error;
 use romhop_core::http_error::{Failure, classify, classify_download};
 
 use super::activity::url_host;
 
+const OTHER_SERVER: &str = "These games were queued from another RomM address.";
+
+/// What a login lacks, without what to do about it.
+pub fn login_lacks(missing: LoginMissing) -> &'static str {
+    match missing {
+        LoginMissing::Url => "RomM URL not set",
+        LoginMissing::Token => "No API token stored",
+    }
+}
+
+pub fn login_missing(missing: LoginMissing) -> String {
+    format!("{}. Open Settings or run the setup wizard.", login_lacks(missing))
+}
+
+/// Why the download queue stopped.
+pub fn problem(problem: &Problem) -> String {
+    match problem {
+        Problem::Unreachable => "Could not reach RomM. The queue continues when it is back.".into(),
+        Problem::TokenRejected => "RomM rejected the API token.".into(),
+        Problem::LoginMissing(missing) => login_missing(*missing),
+        Problem::RomsRoot(issue) => roms_folder_problem(issue),
+        Problem::DiskFull => "The disk is full. Free some space, then try again.".into(),
+        Problem::OtherServer => OTHER_SERVER.into(),
+    }
+}
+
 /// Any core error.
 pub fn describe(e: &Error) -> String {
     match e {
         Error::RomsRoot(issue) => roms_folder_problem(issue),
+        Error::LoginMissing(missing) => login_missing(*missing),
+        Error::NotOnServer => "Not found on the server any more".into(),
+        Error::OtherServer => OTHER_SERVER.into(),
         _ => classify(e).map_or_else(|| e.to_string(), |f| word(&f)),
     }
 }
@@ -31,7 +62,7 @@ pub fn download(rom_name: &str, rom_id: i64, e: &Error) -> String {
              It looks unscanned/missing on the server - try a rescan in RomM."
         ),
         Some(f) => word(&f),
-        None => e.to_string(),
+        None => describe(e),
     }
 }
 
@@ -98,6 +129,40 @@ mod tests {
             "RomM returned HTTP 500 Internal Server Error."
         );
         assert_eq!(download("X", 1, &Error::Config("not writable".into())), "not writable");
+    }
+
+    #[test]
+    fn every_problem_has_its_reason() {
+        for (p, text) in [
+            (
+                Problem::Unreachable,
+                "Could not reach RomM. The queue continues when it is back.",
+            ),
+            (Problem::TokenRejected, "RomM rejected the API token."),
+            (
+                Problem::LoginMissing(LoginMissing::Url),
+                "RomM URL not set. Open Settings or run the setup wizard.",
+            ),
+            (
+                Problem::LoginMissing(LoginMissing::Token),
+                "No API token stored. Open Settings or run the setup wizard.",
+            ),
+            (
+                Problem::RomsRoot(RomsRootIssue::NotSet),
+                "ROMs folder not set. Open Settings and set the ROMs folder.",
+            ),
+            (Problem::DiskFull, "The disk is full. Free some space, then try again."),
+            (
+                Problem::OtherServer,
+                "These games were queued from another RomM address.",
+            ),
+        ] {
+            assert_eq!(problem(&p), text);
+        }
+        assert_eq!(
+            download("X", 1, &Error::NotOnServer),
+            "Not found on the server any more"
+        );
     }
 
     #[test]

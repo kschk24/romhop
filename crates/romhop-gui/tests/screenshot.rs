@@ -13,10 +13,10 @@ use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
-use romhop_ui_model::fakes::{FakeLibrary, Fakes, sample_roms};
+use romhop_ui_model::fakes::{FakeLibrary, Fakes, downloads_state, queued_game, sample_roms};
 use romhop_ui_model::services::{SettingsService as _, UpdateInfo};
 use romhop_ui_model::vm::conflict::{ConflictRequest, PullConflict};
-use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, QueueEvent, Route};
+use romhop_ui_model::{ActivityKind, AppEvent, Current, DialogRequest, DownloadsState, Phase, QueueEntry, Route};
 
 #[path = "../examples/widgets/page.rs"]
 mod widgets_page;
@@ -31,37 +31,39 @@ struct Shot {
     dialog: Option<DialogRequest>,
 }
 
-/// A queue of three behind a running download, or a batch that ended with a failure.
-fn footer_events(running: bool) -> Vec<AppEvent> {
-    let selected = sample_roms().into_iter().take(3).collect();
-    let mut events = vec![AppEvent::SelectionChanged(selected)];
-    events.push(AppEvent::Download(DownloadEvent::BatchStarted { total: 5 }));
+/// Game 2 of the sample downloads with three behind it, or a run that ended with a failure.
+fn footer_state(running: bool) -> DownloadsState {
+    let mut state = downloads_state();
     if running {
-        events.push(AppEvent::Queue(QueueEvent::Changed {
-            pending: 3,
-            update_queued: false,
-        }));
-        events.push(AppEvent::Download(DownloadEvent::ItemStarted {
-            rom_id: 1,
-            name: "Frog Quest".into(),
-            index: 2,
-            total: 5,
-        }));
-        events.push(AppEvent::Download(DownloadEvent::Progress {
-            rom_id: 1,
+        let mut rom = sample_roms().remove(1);
+        rom.name = "Frog Quest".into();
+        state.current = Some(Current {
+            game: Arc::new(queued_game(rom)),
             done: 12 << 20,
             total: Some(40 << 20),
-            bytes_per_sec: 1_258_291.,
-        }));
+            phase: Phase::Downloading,
+        });
+        state.waiting = sample_roms()
+            .into_iter()
+            .skip(3)
+            .map(|r| QueueEntry::Game(queued_game(r)))
+            .collect();
+        state.remaining.games = 4;
+        state.speed.now = 1_258_291;
     } else {
-        events.push(AppEvent::Download(DownloadEvent::BatchFinished {
-            completed: 4,
-            skipped: 0,
-            failed: 1,
-            cancelled: false,
-        }));
+        state.run.downloaded = 4;
+        state.run.failed = 1;
     }
-    events
+    state
+}
+
+fn footer_events(running: bool) -> Vec<AppEvent> {
+    let selected = sample_roms().into_iter().take(3).collect();
+    vec![
+        AppEvent::Downloads(Arc::new(footer_state(true))),
+        AppEvent::SelectionChanged(selected),
+        AppEvent::Downloads(Arc::new(footer_state(running))),
+    ]
 }
 
 /// An update blocked by a download, one error toast and one info toast.
@@ -79,7 +81,7 @@ fn notice_events() -> Vec<AppEvent> {
             prerelease: false,
             notes_url: String::new(),
         })),
-        AppEvent::Download(DownloadEvent::BatchStarted { total: 5 }),
+        AppEvent::Downloads(Arc::new(footer_state(true))),
         toast(
             ActivityKind::Error,
             "Pull failed: could not reach romm.local. Check the connection in Settings.",

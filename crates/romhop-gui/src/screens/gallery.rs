@@ -17,7 +17,7 @@ use romhop_ui_model::vm::gallery::{
     platform_options, rows_for, values_label,
 };
 use romhop_ui_model::vm::motion::{self, LayoutChange, Placed, Shift, Transition};
-use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, DownloadEvent, Rom, Route};
+use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, Rom, Route};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState, DEFAULT_MEM_BUDGET, ThumbDisk};
@@ -68,7 +68,7 @@ struct Options {
     languages: Vec<(String, usize)>,
 }
 
-/// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `Download(ItemFinished)` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
+/// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `GameLocal` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
 pub struct GalleryView {
     pub ui: Ui,
     vm: GalleryVm,
@@ -470,7 +470,7 @@ impl GalleryView {
                     cx.notify();
                 }
             }
-            AppEvent::Download(DownloadEvent::ItemFinished { rom_id, .. }) => {
+            AppEvent::GameLocal { rom_id } => {
                 self.vm.mark_downloaded(*rom_id);
                 self.refresh(cx);
             }

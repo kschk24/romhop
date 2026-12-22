@@ -14,11 +14,11 @@ use romhop_ui_model::vm::layout;
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
-use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route};
+use romhop_ui_model::{AppEvent, CancelToken, ConnectionState, DialogRequest, EventReceiver, Route};
 
-use crate::Ui;
 use crate::frame;
 use crate::platform::Tray;
+use crate::{Ui, run_bg};
 use romhop_ui_model::vm::motion::Shift;
 
 use crate::screens::{
@@ -118,6 +118,8 @@ pub struct Shell {
     pub tray: Option<Box<dyn Tray>>,
     /// Tray menu/tooltip state, fed by every event.
     pub tray_vm: TrayVm,
+    /// Set on quit: the download queue stops.
+    downloads_quit: CancelToken,
 }
 
 impl Shell {
@@ -144,8 +146,10 @@ impl Shell {
             whats_new_due: ui.services.settings.whats_new_due(),
             tray,
             tray_vm: TrayVm::new(),
+            downloads_quit: CancelToken::new(),
             ui,
         };
+        shell.run_downloads(cx);
         // Later pushes only happen on change, and sync may stay off for the whole run.
         if let Some(tray) = &shell.tray {
             tray.set_tooltip(&shell.tray_vm.tooltip());
@@ -179,6 +183,20 @@ impl Shell {
         shell
     }
 
+    /// Start the download queue, once for the life of the app.
+    fn run_downloads(&mut self, cx: &mut Context<Self>) {
+        let downloads = self.ui.services.downloads.clone();
+        self.tray_vm.on_event(&AppEvent::Downloads(downloads.state()));
+        let (events, quit) = (self.ui.events.clone(), self.downloads_quit.clone());
+        run_bg(cx, move || downloads.run(&events, &quit), |_, (), _| {});
+        // Not waited for: a stalled download must not hold up the exit.
+        cx.on_app_quit(|shell, _| {
+            shell.downloads_quit.cancel();
+            std::future::ready(())
+        })
+        .detach();
+    }
+
     /// Dispatch one event (shell's own handling first, then every screen).
     pub fn handle(&mut self, event: AppEvent, window: Option<&mut Window>, cx: &mut Context<Self>) {
         let _ = window;
@@ -209,8 +227,10 @@ impl Shell {
                 self.open_dialog(DialogRequest::WhatsNew, cx)
             }
             // Screens see Quit first (sync cancels its watcher), then the app exits below.
-            AppEvent::Quit => {}
+            AppEvent::Quit => self.downloads_quit.cancel(),
+            AppEvent::Connection(ConnectionState::Ok) => self.ui.services.downloads.connection_restored(),
             AppEvent::SettingsSaved(ref s) => {
+                self.ui.services.downloads.settings_changed();
                 cx.set_global(Theme::resolve(&s.theme, &s.theme_mode, cx.window_appearance()));
                 cx.notify();
             }

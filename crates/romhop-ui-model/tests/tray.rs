@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
+use romhop_ui_model::fakes::{downloads_state, queued_game};
 use romhop_ui_model::vm::tray::{TrayAction, TrayVm, action_events};
-use romhop_ui_model::{AppEvent, DownloadEvent, Route, SyncEvent, SyncState};
+use romhop_ui_model::{AppEvent, Current, Halt, Phase, Rom, Route, SyncEvent, SyncState};
 
 fn labels(vm: &TrayVm) -> Vec<String> {
     vm.entries().into_iter().map(|e| e.label).collect()
@@ -20,35 +23,55 @@ fn menu_labels_follow_sync_state() {
     assert_eq!(labels(&vm)[3], "Start sync");
 }
 
+/// "Zelda" at `done` of 100, `games` left.
+fn downloading(done: u64, games: usize, phase: Phase, halt: Halt) -> AppEvent {
+    let mut state = downloads_state();
+    state.current = Some(Current {
+        game: Arc::new(queued_game(Rom {
+            name: "Zelda".into(),
+            ..Rom::default()
+        })),
+        done,
+        total: Some(100),
+        phase,
+    });
+    state.remaining.games = games;
+    state.halt = halt;
+    AppEvent::Downloads(Arc::new(state))
+}
+
 #[test]
 fn tooltip_shows_download_progress_and_sync() {
     let mut vm = TrayVm::new();
     assert_eq!(vm.tooltip(), "romhop: idle - sync off");
     vm.on_event(&AppEvent::Sync(SyncEvent::State(SyncState::Watching)));
-    vm.on_event(&AppEvent::Download(DownloadEvent::ItemStarted {
-        rom_id: 1,
-        name: "Zelda".into(),
-        index: 2,
-        total: 5,
-    }));
+    vm.on_event(&downloading(0, 4, Phase::Connecting, Halt::None));
     assert_eq!(vm.tooltip(), "romhop: Downloading Zelda \u{b7} 4 left - sync watching");
-    assert!(vm.on_event(&AppEvent::Download(DownloadEvent::Progress {
-        rom_id: 1,
-        done: 43,
-        total: Some(100),
-        bytes_per_sec: 1.0,
-    })));
+    assert!(vm.on_event(&downloading(43, 4, Phase::Downloading, Halt::None)));
     assert_eq!(
         vm.tooltip(),
         "romhop: Downloading Zelda 43% \u{b7} 4 left - sync watching"
     );
-    assert!(vm.on_event(&AppEvent::Download(DownloadEvent::BatchFinished {
-        completed: 5,
-        skipped: 0,
-        failed: 0,
-        cancelled: false,
-    })));
+    assert!(vm.on_event(&AppEvent::Downloads(Arc::new(downloads_state()))));
     assert_eq!(vm.tooltip(), "romhop: idle - sync watching");
+}
+
+#[test]
+fn tooltip_says_when_the_queue_is_paused() {
+    let mut vm = TrayVm::new();
+    let mut state = downloads_state();
+    state.halt = Halt::Paused;
+    state.remaining.games = 4;
+    vm.on_event(&AppEvent::Downloads(Arc::new(state.clone())));
+    assert_eq!(vm.tooltip(), "romhop: Paused \u{b7} 4 left - sync off");
+    state.remaining.games = 0;
+    vm.on_event(&AppEvent::Downloads(Arc::new(state)));
+    assert_eq!(vm.tooltip(), "romhop: Paused - sync off");
+    vm.on_event(&downloading(43, 4, Phase::Pausing, Halt::Paused));
+    assert_eq!(vm.tooltip(), "romhop: Paused \u{b7} 4 left - sync off");
+    // Unpacking goes on.
+    vm.on_event(&downloading(100, 1, Phase::Finishing, Halt::Paused));
+    assert_eq!(vm.tooltip(), "romhop: Downloading Zelda 100% - sync off");
 }
 
 #[test]

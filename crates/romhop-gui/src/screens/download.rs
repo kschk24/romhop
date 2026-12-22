@@ -1,25 +1,29 @@
 //! Screen `download`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::download`.
-use gpui::{Context, Div, IntoElement, Render, Window, div, prelude::*, px};
-use romhop_ui_model::vm::download::{DownloadVm, row_chars};
-use romhop_ui_model::vm::layout;
-use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, DialogRequest, DownloadEvent, QueueEvent, Rom, Route};
+use std::time::Duration;
 
+use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px};
+use romhop_ui_model::vm::download::{DownloadVm, Footer, FooterAction, FooterButton, Progress, Status};
+use romhop_ui_model::vm::layout;
+use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Rom, Route};
+
+use crate::Ui;
 use crate::theme::theme;
 use crate::widgets::Button;
 use crate::widgets::glyph::{Icon, icon_stroked};
 use crate::widgets::progress::progress_bar;
 use crate::widgets::tooltip::truncated;
-use crate::{Ui, run_bg};
 
-/// Footer: Download (N) and Remove, progress with Cancel, the result of the last batch. Handles `SelectionChanged`, `DownloadRequested`, `Download(..)`. Enqueues and runs `services.downloads.run_queue` via `run_bg` with its own `CancelToken`.
+/// How often the speed is asked for while a game downloads: a stalled one sends no event.
+const POLL_EVERY: Duration = Duration::from_secs(1);
+
+/// Footer of the download queue. Handles `SelectionChanged`, `DownloadRequested`, `Downloads`, `GameLocal`
+/// and `DownloadsRestored`; every click is one command of `services.downloads`.
 pub struct DownloadBar {
     pub ui: Ui,
     vm: DownloadVm,
     selected: Vec<Rom>,
-    /// Token of the running queue; `None` when idle.
-    cancel: Option<CancelToken>,
-    /// Games were added to the running queue; its run may end without having seen them.
-    added_while_running: bool,
+    /// The poll loop runs.
+    polling: bool,
 }
 
 impl DownloadBar {
@@ -28,59 +32,44 @@ impl DownloadBar {
             ui,
             vm: DownloadVm::new(),
             selected: Vec::new(),
-            cancel: None,
-            added_while_running: false,
+            polling: false,
         };
-        bar.resume_queue(cx);
+        // A restored queue shows from the first frame.
+        bar.refresh(cx);
         bar
-    }
-
-    /// Startup: a queue persisted by an earlier run auto-resumes (the service emits `Restored`).
-    fn resume_queue(&mut self, cx: &mut Context<Self>) {
-        let pending = self.ui.services.downloads.queue_snapshot().pending;
-        if pending > 0 {
-            // Running from the first frame: asking the server takes a while.
-            self.vm.apply(&DownloadEvent::BatchStarted { total: pending });
-            self.run_queue(cx);
-        }
-    }
-
-    /// Run the persisted queue in the background.
-    fn run_queue(&mut self, cx: &mut Context<Self>) {
-        let token = CancelToken::new();
-        self.cancel = Some(token.clone());
-        let svc = self.ui.services.downloads.clone();
-        let events = self.ui.events.clone();
-        run_bg(
-            cx,
-            move || svc.run_queue(&events, &token),
-            |this, summary, cx| {
-                // The service's own BatchFinished may still sit in the channel; settle now anyway.
-                this.cancel = None;
-                if this.vm.is_running() {
-                    this.vm.apply(&DownloadEvent::BatchFinished {
-                        completed: summary.completed,
-                        skipped: summary.skipped,
-                        failed: summary.failed,
-                        cancelled: summary.cancelled,
-                    });
-                }
-                // Once per addition, so a queue that cannot run (server down) does not loop.
-                if std::mem::take(&mut this.added_while_running)
-                    && !summary.cancelled
-                    && this.ui.services.downloads.queue_snapshot().pending > 0
-                {
-                    this.vm.apply(&DownloadEvent::BatchStarted {
-                        total: this.ui.services.downloads.queue_snapshot().pending,
-                    });
-                    this.run_queue(cx);
-                }
-            },
-        );
     }
 
     pub fn vm(&self) -> &DownloadVm {
         &self.vm
+    }
+
+    /// Take the queue as it is now, without waiting for its event: a second click must see the first.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.vm.apply(self.ui.services.downloads.state());
+        self.poll(cx);
+        cx.notify();
+    }
+
+    fn poll(&mut self, cx: &mut Context<Self>) {
+        if self.polling || !self.vm.is_downloading() {
+            return;
+        }
+        self.polling = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(POLL_EVERY).await;
+                let more = this.update(cx, |bar, cx| {
+                    bar.vm.apply(bar.ui.services.downloads.state());
+                    bar.polling = bar.vm.is_downloading();
+                    cx.notify();
+                    bar.polling
+                });
+                if !more.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
@@ -90,80 +79,84 @@ impl DownloadBar {
                 self.vm.set_selected_ids(roms.iter().map(|r| r.id).collect());
             }
             AppEvent::LibraryLoaded { downloaded, .. } => self.vm.set_downloaded(downloaded.iter().copied()),
+            AppEvent::GameLocal { rom_id } => self.vm.mark_downloaded(*rom_id),
             AppEvent::LocalRemoved(ids) => self.vm.mark_removed(ids),
-            AppEvent::Queue(QueueEvent::Restored { count }) => {
-                self.ui
-                    .events
-                    .activity(ActivityKind::DownloadDone, DownloadVm::resumed_message(*count));
-            }
-            AppEvent::Queue(ev) => self.vm.apply_queue(ev),
-            AppEvent::DownloadRequested(roms) => self.start(roms.clone(), cx),
-            AppEvent::Download(ev) => {
-                if let Some(line) = self.vm.apply(ev) {
-                    self.ui.events.activity(ActivityKind::Error, line);
+            AppEvent::DownloadsRestored { count } => {
+                if let Some(line) = self.vm.restored_message(*count) {
+                    self.ui.events.activity(ActivityKind::DownloadDone, line);
                 }
             }
+            AppEvent::Downloads(state) => {
+                self.vm.apply(state.clone());
+                self.poll(cx);
+            }
+            AppEvent::DownloadRequested(roms) => return self.add(roms.clone(), cx),
             _ => return,
         }
         cx.notify();
     }
 
-    /// Queue `roms` and run the queue; a running one picks them up after its current batch.
-    fn start(&mut self, roms: Vec<Rom>, cx: &mut Context<Self>) {
+    fn add(&mut self, roms: Vec<Rom>, cx: &mut Context<Self>) {
         if roms.is_empty() {
             return;
         }
-        if self.vm.is_running() || self.cancel.is_some() {
-            self.added_while_running = true;
-            self.ui.services.downloads.enqueue(roms, &self.ui.events);
-            cx.notify();
-            return;
+        self.ui.services.downloads.add(roms);
+        self.refresh(cx);
+    }
+
+    /// One click on a footer button (public for tests).
+    pub fn act(&mut self, action: FooterAction, cx: &mut Context<Self>) {
+        let downloads = self.ui.services.downloads.clone();
+        let picked =
+            |ids: Vec<i64>| -> Vec<Rom> { self.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect() };
+        match action {
+            FooterAction::Download => return self.add(picked(self.vm.download_ids()), cx),
+            FooterAction::Remove => {
+                let roms = picked(self.vm.removable_ids());
+                self.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
+            }
+            FooterAction::Cancel => downloads.cancel_current(),
+            // The waiting games first, so none of them starts in between.
+            FooterAction::CancelAll => {
+                downloads.remove_waiting();
+                downloads.cancel_current();
+            }
+            FooterAction::Resume => downloads.resume(),
+            FooterAction::TryAgain => downloads.retry_problem(),
+            FooterAction::Details => self.ui.events.emit(AppEvent::Navigate(Route::ActivityLog)),
         }
-        // Flip to running now so a double click cannot start a second batch.
-        self.vm.apply(&DownloadEvent::BatchStarted { total: roms.len() });
-        // Persisted before anything runs: quitting from here on resumes at the next start.
-        self.ui.services.downloads.enqueue(roms, &self.ui.events);
-        self.run_queue(cx);
-        cx.notify();
+        self.refresh(cx);
     }
 
-    fn cancel_batch(&mut self, cx: &mut Context<Self>) {
-        let current = self.vm.current_id();
-        if self.vm.request_cancel() {
-            self.ui.services.downloads.cancel_item(current, &self.ui.events);
-            cx.notify();
+    fn button(&self, button: FooterButton, cx: &mut Context<Self>) -> Button {
+        let FooterButton { action, label, enabled } = button;
+        let id = match action {
+            FooterAction::Download => "download-start",
+            FooterAction::Remove => "download-remove",
+            FooterAction::Cancel => "download-cancel",
+            FooterAction::CancelAll => "download-cancel-all",
+            FooterAction::Resume => "download-resume",
+            FooterAction::TryAgain => "download-try-again",
+            FooterAction::Details => "download-details",
+        };
+        let view = Button::new(id, label)
+            .disabled(!enabled)
+            .on_click(cx.listener(move |this, _, _, cx| this.act(action, cx)));
+        match action {
+            FooterAction::Download => view.primary(),
+            FooterAction::Details => view.ghost(),
+            _ => view,
         }
     }
 
-    /// Stop the running batch and drop everything queued, a waiting update too.
-    fn cancel_all(&mut self, cx: &mut Context<Self>) {
-        self.vm.request_cancel_all();
-        // Batch token first: the game in flight must end as part of a cancelled batch.
-        if let Some(token) = &self.cancel {
-            token.cancel();
-        }
-        self.ui.services.downloads.clear_queue(&self.ui.events);
-        cx.notify();
-    }
-}
-
-impl DownloadBar {
-    fn cancel_all_button(&self, cx: &mut Context<Self>) -> Button {
-        Button::new("download-cancel-all", "Cancel all").on_click(cx.listener(|this, _, _, cx| this.cancel_all(cx)))
-    }
-
-    /// Label and numbers over the bar, then the cancel buttons.
-    fn running_row(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    /// Label and numbers over the bar.
+    fn progress(&self, progress: Progress, width: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = theme(cx);
-        let vm = &self.vm;
-        let chars = row_chars(
+        let chars = self.vm.row_chars(
             layout::footer_right(width) - layout::SIDE,
             layout::footer_compact(width),
-            vm.is_cancelling(),
-            vm.cancel_all_visible(),
         );
-        let label = vm.running_label();
-        let bar = div()
+        div()
             .flex_1()
             .min_w_0()
             .flex()
@@ -176,70 +169,10 @@ impl DownloadBar {
                     .flex()
                     .justify_between()
                     .gap_2()
-                    .child(truncated("download-label", label.clone()))
-                    .child(div().flex_none().text_color(t.text_dim).child(vm.numbers(chars))),
+                    .child(truncated("download-label", progress.label.clone()))
+                    .child(div().flex_none().text_color(t.text_dim).child(self.vm.numbers(chars))),
             )
-            .child(progress_bar("download-bar", label, vm.fraction(), cx));
-        let cancel = Button::new("download-cancel", vm.cancel_label())
-            .disabled(!vm.can_cancel())
-            .on_click(cx.listener(|this, _, _, cx| this.cancel_batch(cx)));
-        div()
-            .child(bar)
-            .child(cancel)
-            .children(vm.cancel_all_visible().then(|| self.cancel_all_button(cx)))
-    }
-
-    /// Download and Remove, then what the last batch or the queue left.
-    fn idle_row(&self, cx: &mut Context<Self>) -> Div {
-        let t = theme(cx);
-        let vm = &self.vm;
-        let mut row = div();
-        if vm.can_start() {
-            row = row.child(
-                Button::new("download-start", vm.button_label())
-                    .primary()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let roms = this.selected.clone();
-                        this.start(roms, cx);
-                    })),
-            );
-        }
-        if vm.remove_visible() {
-            row = row.child(Button::new("download-remove", vm.remove_label()).on_click(cx.listener(
-                |this, _, _, _cx| {
-                    let ids = this.vm.removable_ids();
-                    let roms: Vec<Rom> = this.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect();
-                    this.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
-                },
-            )));
-        }
-        let text = |s: String, color| {
-            truncated("download-status", s)
-                .text_size(px(t.font_size_sm))
-                .text_color(color)
-        };
-        // A failure says more than "N queued": it is why they are still queued.
-        let failed = vm.result().is_some_and(|o| o.failed);
-        if let Some(line) = vm.queued_left().filter(|_| !failed) {
-            row = row.child(text(line, t.text_dim)).child(self.cancel_all_button(cx));
-        } else if let Some(o) = vm.result() {
-            if o.failed {
-                row = row
-                    .child(div().flex_none().ml_1().child(icon_stroked(Icon::Alert, t.error, 1.5)))
-                    .child(text(o.text, t.error))
-                    .child(Button::new("download-details", "Details").ghost().on_click(cx.listener(
-                        |this, _, _, _cx| {
-                            this.ui.events.emit(AppEvent::Navigate(Route::ActivityLog));
-                        },
-                    )))
-                    .children(vm.queued_left().map(|_| self.cancel_all_button(cx)));
-            } else {
-                row = row.child(text(o.text, t.text_dim).ml_1());
-            }
-        } else if let Some(hint) = vm.idle_hint() {
-            row = row.child(text(hint.into(), t.text_dim));
-        }
-        row
+            .child(progress_bar("download-bar", progress.label, progress.fraction, cx))
     }
 }
 
@@ -247,18 +180,44 @@ impl Render for DownloadBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
         let width = f32::from(window.viewport_size().width);
-        let row = if self.vm.is_running() {
-            self.running_row(width, cx)
-        } else {
-            self.idle_row(cx)
-        };
+        let Footer {
+            before,
+            progress,
+            status,
+            after,
+        } = self.vm.footer();
         // Padding keeps the focus ring of the outer buttons inside the clipped footer.
-        row.flex()
+        let mut row = div()
+            .flex()
             .items_center()
             .gap_2()
             .py_1()
             .pl(px(4.))
             .ml(px(-4.))
-            .text_color(t.text)
+            .text_color(t.text);
+        for button in before {
+            row = row.child(self.button(button, cx));
+        }
+        if let Some(progress) = progress {
+            row = row.child(self.progress(progress, width, cx));
+        }
+        if let Some(Status { text, error }) = status {
+            if error {
+                row = row.child(div().flex_none().ml_1().child(icon_stroked(Icon::Alert, t.error, 1.5)));
+            }
+            row = row.child(
+                truncated("download-status", text)
+                    .text_size(px(t.font_size_sm))
+                    .text_color(if error { t.error } else { t.text_dim }),
+            );
+        }
+        for button in after {
+            // "Resume" and "Try again" stand at the right end.
+            if matches!(button.action, FooterAction::Resume | FooterAction::TryAgain) {
+                row = row.child(div().flex_1());
+            }
+            row = row.child(self.button(button, cx));
+        }
+        row
     }
 }

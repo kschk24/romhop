@@ -5,7 +5,13 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- You can add more games while a download runs: select them and press "Download" at the bottom of the window.
+
 ### Changed
+
+- Downloads wait when RomM is not reachable instead of failing. The same goes for a rejected API token, an unusable ROMs folder and a full disk.
 
 - A single-file download that fails because of a server error, a rejected API token or a full disk now continues where it stopped when you try again.
 
