@@ -253,6 +253,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust app startup: `romhop` without arguments opens the GUI (`--tray` starts it hidden), `--smoke-exit` checks that the GUI can start, and on Linux `--uninstall` removes the app, command link, menu entries and icons, asks before deleting settings and cache, and never touches ROMs or saves. Library paths left over from the Python app are dropped at startup (TASK-084.05).
 - Rust app: the Linux AppImage installs into `~/.local/lib/romhop`, also over the Python v0.1.4. It first checks that the app can start on this system and otherwise leaves the old install as it is. It refreshes the `romhop` command, menu entries and icons on every run; only a first install starts the app. `packaging/linux/build_appimage.sh` now builds this from a stripped release binary (TASK-084.06).
 - Rust app: the Linux install adds the app icon in 16, 32, 48, 64 and 128px as well as 256px and SVG, so small places like the taskbar get the matching drawing; uninstall removes them (TASK-079).
+- Releases now ship the Rust app, built on Ubuntu 22.04. Linux only until the Windows installer exists (TASK-084.08).
 
 ## [v0.1.4] — 2026-06-17
 

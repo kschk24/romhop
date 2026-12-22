@@ -223,19 +223,24 @@ with no network and no live server. GUI tests use `pytest-qt`.
 ## Releasing (maintainers)
 
 Releases are built and published by the `package` GitHub Actions workflow
-(`.github/workflows/package.yml`). It builds a frozen GUI app on each OS
-(PyInstaller onedir) and wraps it in a Windows Inno Setup installer and a Linux
-bootstrap AppImage. CI also attaches a build-provenance attestation (verifiable
-with `gh attestation verify`) — no signing keys or secrets required.
+(`.github/workflows/package.yml`). It builds the Rust app on Ubuntu 22.04 (glibc 2.35)
+and publishes one installer AppImage plus `SHA256SUMS`, with the matching
+`CHANGELOG.md` section as release notes. Linux only until the Windows installer
+exists. CI also attaches a build-provenance attestation (verifiable with
+`gh attestation verify`) — no signing keys or secrets required.
+
+The tag must be `v` + the version in `Cargo.toml`, and `CHANGELOG.md` needs a
+`## [vX.Y.Z]` section for it, or the build fails.
 
 ### Stable release
 
-Bump `__version__` in `src/romhop/__init__.py`, then push a **clean** version tag
-(no hyphens):
+Bump `version` under `[workspace.package]` in `Cargo.toml` (run `cargo check` so
+`Cargo.lock` follows), rename `## [Unreleased]` in `CHANGELOG.md` to the version,
+commit both, then push a **clean** version tag (no hyphens):
 
 ```
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 CI marks the GitHub Release as **stable** (not prerelease). All installed copies
@@ -246,14 +251,14 @@ with auto-update on will see this release on next launch.
 Use a **hyphenated** tag:
 
 ```
-git tag v0.4.0-rc1
-git push origin v0.4.0-rc1
+git tag v0.2.0-beta.1
+git push origin v0.2.0-beta.1
 ```
 
 CI marks the release `prerelease: true`. Users who have enabled
 **"Include experimental pre-release updates"** in Settings will see it; stable
-users will not. When the final `v0.4.0` tag ships, experimental users roll forward
-automatically (packaging.version ordering: `0.4.0rc1 < 0.4.0`).
+users will not. When the final `v0.2.0` tag ships, experimental users roll forward
+automatically (`0.2.0-beta.1 < 0.2.0`).
 
 ### Dry run
 
@@ -265,25 +270,23 @@ feature branch you don't intend to release.
 
 ### Release smoke checklist
 
-After a tagged build publishes, verify on each OS:
+After a tagged build publishes, verify on Linux:
 
 **Fresh install**
 
-- **Windows:** run `romhop-setup-*.exe` → installs without admin → Start-Menu shortcut
-  launches the GUI → uninstall via Add/Remove Programs removes it.
 - **Linux:** `chmod +x` the AppImage → run it → menu entry appears → menu entry launches
-  the installed copy → re-running the AppImage just launches (does not reinstall).
+  the installed copy → re-running the AppImage reinstalls over it without starting the app.
 
 **Auto-update (stable)**
 
-1. Install the **previous** stable release on each OS.
+1. Install the **previous** stable release.
 2. Publish the **new** release tag. Wait for CI to finish.
 3. Launch the installed app. The banner `vX.Y.Z available [Update] [Later]`
    should appear within seconds.
 4. Click **Update**. The progress bar fills while the new installer downloads.
-5. `Restart romhop to finish updating` dialog appears.
-6. The new version launches automatically.
-7. Confirm `romhop --version` shows the new version.
+5. **Restart now** installs and reopens the app; after **Later** it installs on the next
+   full quit.
+6. Confirm `romhop --version` shows the new version.
 
 **Auto-update (experimental / pre-release)**
 
@@ -295,10 +298,10 @@ After a tagged build publishes, verify on each OS:
 
 | Symptom | Likely cause | Action |
 |---|---|---|
-| Banner never appears | App not frozen, install dir not writable, or `auto_update_check` off | Settings → "Check for updates" manually; verify frozen build |
-| Banner appears but "No update" | Version in tag == installed version | Check `__version__` was bumped before tagging |
-| `update error: SHA-256 mismatch` | Corrupt/truncated download | Retry next launch; the `.part` temp is discarded |
-| `update error: Installer exited with code N` | Silent installer failed | Check installer log on disk; keep current install intact |
+| Banner never appears | Not an installed copy, install dir not writable, or `auto_update_check` off | Settings → "Check for updates" manually; verify the app runs from `~/.local/lib/romhop` |
+| Banner appears but "No update" | Version in tag == installed version | Check the `Cargo.toml` version was bumped before tagging |
+| `the downloaded installer changed; not running it` | Cached installer was altered | Check for updates again |
+| `the installer failed (...)` | Installer or its preflight failed | Check installer log on disk; keep current install intact |
 | Update on Linux leaves old version | Bootstrap not extracting | Ensure `--appimage-bootstrap` completes (check for FUSE errors) |
 | GitHub rate-limit (403) | > 60 API calls/hour per IP | Back off automatically; retry next launch |
 
