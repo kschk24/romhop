@@ -1,10 +1,11 @@
 ---
 id: TASK-088.10
 title: 'Downloads screen: visible swap with the current download'
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 23:48'
+updated_date: '2026-12-22 23:49'
 labels:
   - rust-gui
   - downloads-view
