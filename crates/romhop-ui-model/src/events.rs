@@ -194,7 +194,10 @@ pub enum UpdateEvent {
     },
     /// Installer staged; banner offers "Restart now".
     ReadyToRestart,
+    /// The install or the restart failed.
     Failed(String),
+    /// The check for an update failed.
+    CheckFailed(String),
 }
 
 /// Python `ActivityKind`.

@@ -193,13 +193,14 @@ fn cancel_goes_on_with_the_next_game() {
     let mut env = Env::new();
     env.server.set(|b| b.stall.insert(1));
     env.manager.add(roms(&[1, 2]));
+    env.manager.add_update(None);
     env.start();
     env.until_stalled();
     env.manager.cancel_current(1);
     assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Cancelling);
     env.server.release(1);
-    let state = env.until_done();
-    assert_eq!(finished(&state), [2]);
+    let state = env.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
+    assert_eq!((finished(&state), updates_reached(&env)), (vec![2], 1));
     assert_eq!((state.run.cancelled, state.run.downloaded), (1, 1));
     assert!(!env.part(1).exists() && !env.file(1).exists());
 }
@@ -223,6 +224,17 @@ fn a_cancel_for_a_game_that_has_settled_leaves_the_next_one_alone() {
     env.server.release(2);
     let state = env.until_done();
     assert_eq!((state.run.cancelled, state.run.downloaded), (0, 3));
+}
+
+#[test]
+fn a_restored_queue_with_full_details_runs_without_listing() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1, 2]));
+    env.restart();
+    env.start();
+    let state = env.until_done();
+    assert_eq!(state.run.downloaded, 2);
+    assert_eq!(env.server.set(|b| b.lists), 0);
 }
 
 #[test]

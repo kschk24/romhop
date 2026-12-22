@@ -59,9 +59,13 @@ impl DownloadBar {
             loop {
                 cx.background_executor().timer(POLL_EVERY).await;
                 let more = this.update(cx, |bar, cx| {
+                    let shown = |vm: &DownloadVm| (vm.footer(), vm.numbers(usize::MAX));
+                    let before = shown(&bar.vm);
                     bar.vm.apply(bar.ui.services.downloads.state());
                     bar.polling = bar.vm.is_downloading();
-                    cx.notify();
+                    if shown(&bar.vm) != before {
+                        cx.notify();
+                    }
                     bar.polling
                 });
                 if !more.unwrap_or(false) {

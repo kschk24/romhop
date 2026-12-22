@@ -139,14 +139,28 @@ impl UpdateVm {
                     is_error: false,
                     message: "romhop is up to date".into(),
                 }),
-                UpdateEvent::Failed(msg) => Some(ManualOutcome {
+                UpdateEvent::CheckFailed(msg) => Some(ManualOutcome {
                     is_error: true,
                     message: format!("Update check failed: {msg}"),
                 }),
                 _ => None,
             };
         }
-        if matches!(event, UpdateEvent::UpToDate | UpdateEvent::Failed(_)) && self.holds_queue {
+        // Two checks can overlap: the later answer must not undo an install that started on the first.
+        let is_check = matches!(
+            event,
+            UpdateEvent::UpToDate | UpdateEvent::Available(_) | UpdateEvent::CheckFailed(_)
+        );
+        if is_check
+            && matches!(
+                self.state,
+                BannerState::Downloading { .. } | BannerState::ReadyToRestart
+            )
+        {
+            return;
+        }
+        let failed = matches!(event, UpdateEvent::Failed(_) | UpdateEvent::CheckFailed(_));
+        if (failed || *event == UpdateEvent::UpToDate) && self.holds_queue {
             // A later "Try again" runs beside downloads again, so it waits for "Restart now".
             self.restart_after_install = false;
             self.release_queue();
@@ -180,7 +194,7 @@ impl UpdateVm {
                 self.state = BannerState::ReadyToRestart;
                 self.restart_due = std::mem::take(&mut self.restart_after_install);
             }
-            UpdateEvent::Failed(msg) => {
+            UpdateEvent::Failed(msg) | UpdateEvent::CheckFailed(msg) => {
                 self.state = BannerState::Failed(msg.clone());
                 self.install_when_found = false;
             }

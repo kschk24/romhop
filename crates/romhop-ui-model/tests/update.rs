@@ -200,7 +200,7 @@ fn reached_without_remembered_update_rechecks_and_installs_found_update() {
 
 #[test]
 fn recheck_that_finds_nothing_installs_nothing_and_the_games_go_on() {
-    for answer in [UpdateEvent::UpToDate, UpdateEvent::Failed("offline".into())] {
+    for answer in [UpdateEvent::UpToDate, UpdateEvent::CheckFailed("offline".into())] {
         let mut vm = UpdateVm::new();
         vm.update_reached();
         assert!(vm.take_recheck());
@@ -230,7 +230,7 @@ fn manual_check_reports_up_to_date_and_failure_but_startup_check_stays_silent() 
     assert_eq!(vm.take_manual_outcome(), None, "reported once");
 
     vm.begin_manual_check();
-    vm.apply(&UpdateEvent::Failed("offline".into()));
+    vm.apply(&UpdateEvent::CheckFailed("offline".into()));
     let out = vm.take_manual_outcome().unwrap();
     assert!(out.is_error && out.message.contains("offline"));
 }
@@ -278,7 +278,7 @@ fn every_state_has_its_text_and_buttons() {
 fn try_again_repeats_the_step_that_failed() {
     let mut vm = UpdateVm::new();
     assert_eq!(vm.retry(), None);
-    vm.apply(&UpdateEvent::Failed("offline".into()));
+    vm.apply(&UpdateEvent::CheckFailed("offline".into()));
     assert_eq!(vm.retry(), Some(Retry::Check));
 
     vm.apply(&UpdateEvent::Available(info("1.3.0")));
@@ -289,7 +289,7 @@ fn try_again_repeats_the_step_that_failed() {
 
     // A later failed check is a check again.
     vm.apply(&UpdateEvent::UpToDate);
-    vm.apply(&UpdateEvent::Failed("offline".into()));
+    vm.apply(&UpdateEvent::CheckFailed("offline".into()));
     assert_eq!(vm.retry(), Some(Retry::Check));
 }
 
@@ -382,4 +382,34 @@ fn later_while_the_queue_waits_lets_the_games_go_on() {
     assert!(vm.take_continue());
     vm.apply(&UpdateEvent::ReadyToRestart);
     assert!(!vm.take_restart());
+}
+
+#[test]
+fn a_second_check_does_not_undo_a_running_install() {
+    let mut vm = UpdateVm::new();
+    let info = UpdateInfo {
+        version: "1.3.0".into(),
+        prerelease: false,
+        notes_url: String::new(),
+    };
+    vm.apply(&UpdateEvent::Available(info.clone()));
+    assert!(vm.update_reached().is_none(), "nothing was queued by hand");
+    assert!(vm.take_recheck());
+    vm.begin_install(&info);
+    let late = [
+        UpdateEvent::UpToDate,
+        UpdateEvent::Available(info),
+        UpdateEvent::CheckFailed("offline".into()),
+    ];
+    for answer in &late {
+        vm.apply(answer);
+        assert_eq!(vm.state(), &BannerState::Downloading { percent: 0 });
+        assert!(!vm.take_continue(), "{answer:?}");
+    }
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    for answer in &late {
+        vm.apply(answer);
+        assert_eq!(vm.state(), &BannerState::ReadyToRestart);
+    }
+    assert!(vm.take_restart());
 }

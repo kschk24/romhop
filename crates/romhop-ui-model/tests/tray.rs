@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use romhop_ui_model::fakes::{downloads_state, queued_game};
 use romhop_ui_model::vm::tray::{TrayAction, TrayVm, action_events};
-use romhop_ui_model::{AppEvent, Current, Halt, Phase, Rom, Route, SyncEvent, SyncState};
+use romhop_ui_model::{AppEvent, Current, Halt, Phase, Problem, Rom, Route, SyncEvent, SyncState};
 
 fn labels(vm: &TrayVm) -> Vec<String> {
     vm.entries().into_iter().map(|e| e.label).collect()
@@ -72,6 +72,19 @@ fn tooltip_says_when_the_queue_is_paused() {
     // Unpacking goes on.
     vm.on_event(&downloading(100, 1, Phase::Finishing, Halt::Paused));
     assert_eq!(vm.tooltip(), "romhop: Downloading Zelda 100% - sync off");
+}
+
+#[test]
+fn tooltip_says_when_a_problem_stopped_the_queue() {
+    let mut vm = TrayVm::new();
+    let mut state = downloads_state();
+    state.halt = Halt::Problem(Problem::DiskFull);
+    state.remaining.games = 4;
+    vm.on_event(&AppEvent::Downloads(Arc::new(state.clone())));
+    assert_eq!(vm.tooltip(), "romhop: Downloads stopped \u{b7} 4 left - sync off");
+    state.remaining.games = 0;
+    vm.on_event(&AppEvent::Downloads(Arc::new(state)));
+    assert_eq!(vm.tooltip(), "romhop: Downloads stopped - sync off");
 }
 
 #[test]

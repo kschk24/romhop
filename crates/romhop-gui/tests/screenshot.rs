@@ -14,6 +14,7 @@ use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
 use romhop_ui_model::fakes::{FakeLibrary, Fakes, downloads_state, queued_game, sample_roms};
+use romhop_ui_model::services::DownloadService;
 use romhop_ui_model::services::{SettingsService as _, UpdateInfo};
 use romhop_ui_model::vm::conflict::{ConflictRequest, PullConflict};
 use romhop_ui_model::{ActivityKind, AppEvent, Current, DialogRequest, DownloadsState, Phase, QueueEntry, Route};
@@ -57,13 +58,22 @@ fn footer_state(running: bool) -> DownloadsState {
     state
 }
 
-fn footer_events(running: bool) -> Vec<AppEvent> {
+fn show_footer(
+    fake: &Fakes,
+    shell: &mut Shell,
+    running: bool,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<Shell>,
+) {
     let selected = sample_roms().into_iter().take(3).collect();
-    vec![
-        AppEvent::Downloads(Arc::new(footer_state(true))),
-        AppEvent::SelectionChanged(selected),
-        AppEvent::Downloads(Arc::new(footer_state(running))),
-    ]
+    let mut show = |state: DownloadsState, shell: &mut Shell, cx: &mut gpui::Context<Shell>| {
+        fake.downloads.set_state(state);
+        let event = AppEvent::Downloads(DownloadService::state(&*fake.downloads));
+        shell.handle(event, Some(window), cx);
+    };
+    show(footer_state(true), shell, cx);
+    shell.handle(AppEvent::SelectionChanged(selected), None, cx);
+    show(footer_state(running), shell, cx);
 }
 
 /// An update blocked by a download, one error toast and one info toast.
@@ -383,9 +393,7 @@ fn screenshots() {
             cx.update_window(window.into(), |root, window, cx| {
                 let shell = root.downcast::<Shell>().unwrap();
                 shell.update(cx, |shell, cx| {
-                    for e in footer_events(running) {
-                        shell.handle(e, Some(window), cx);
-                    }
+                    show_footer(&fake, shell, running, window, cx);
                 });
             })
             .unwrap();
@@ -427,6 +435,7 @@ fn screenshots() {
         if s.name.starts_with("notices") {
             cx.update_window(window.into(), |root, window, cx| {
                 let shell = root.downcast::<Shell>().unwrap();
+                fake.downloads.set_state(footer_state(true));
                 shell.update(cx, |shell, cx| {
                     for e in notice_events() {
                         shell.handle(e, Some(window), cx);

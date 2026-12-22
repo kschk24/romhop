@@ -16,7 +16,7 @@ use crate::{Ui, run_bg};
 /// Below this slot width the hint is a tooltip (spec §5.4).
 const HINT_MIN_SLOT: f32 = 600.;
 
-/// Header banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `Downloads`, `UpdateReached`, `SettingsSaved`.
+/// Header banner: Update available / downloading / Restart now / Later. Checks on construction when `should_check_on_start(settings.auto_update_check)`. Handles `Update(..)`, `UpdateCheckRequested`, `Downloads`, `UpdateReached`.
 pub struct UpdateBanner {
     pub ui: Ui,
     vm: UpdateVm,
@@ -85,7 +85,7 @@ impl UpdateBanner {
             move || match svc.check(include) {
                 Ok(Some(info)) => UpdateEvent::Available(info),
                 Ok(None) => UpdateEvent::UpToDate,
-                Err(e) => UpdateEvent::Failed(e.0),
+                Err(e) => UpdateEvent::CheckFailed(e.0),
             },
             |this, ev, cx| {
                 this.ui.events.emit(AppEvent::Update(ev));

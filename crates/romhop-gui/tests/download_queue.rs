@@ -138,6 +138,16 @@ fn the_speed_is_polled_while_a_game_downloads(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_event_from_before_a_click_does_not_replace_the_newer_queue(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, ui, cx) = shell(cx, &fakes);
+    fakes.downloads.set_state(downloading());
+    ui.events.emit(AppEvent::Downloads(Arc::new(downloads_state())));
+    settle(cx);
+    assert!(cx.read_entity(&shell, |shell, cx| shell.download.read(cx).vm().is_downloading()));
+}
+
+#[gpui::test]
 fn requested_games_are_queued_while_the_queue_is_busy(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     fakes.downloads.hold.store(true, Ordering::SeqCst);

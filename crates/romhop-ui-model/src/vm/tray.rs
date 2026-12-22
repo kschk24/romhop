@@ -70,7 +70,7 @@ impl TrayVm {
         ]
     }
     /// Hover text: "Downloading X 43% · 4 left" while a download runs, "Paused · 4 left" while the queue is
-    /// paused, plus sync status; idle text otherwise.
+    /// paused ("Downloads stopped · 4 left" after a problem), plus sync status; idle text otherwise.
     pub fn tooltip(&self) -> String {
         let sync = match self.sync.unwrap_or(SyncState::Off) {
             SyncState::Off => "sync off",
@@ -93,6 +93,11 @@ impl TrayVm {
 fn download_text(state: &DownloadsState) -> Option<String> {
     let games = state.remaining.games;
     let paused = state.halt == Halt::Paused;
+    let halted = match state.halt {
+        Halt::Paused => Some("Paused"),
+        Halt::Problem(_) => Some("Downloads stopped"),
+        _ => None,
+    };
     match &state.current {
         Some(current) if !(paused && current.phase == Phase::Pausing) => {
             let percent = current
@@ -106,11 +111,10 @@ fn download_text(state: &DownloadsState) -> Option<String> {
             };
             Some(format!("Downloading {}{percent}{left}", current.game.rom.name))
         }
-        _ if paused => Some(match games {
-            0 => "Paused".into(),
-            n => format!("Paused \u{b7} {n} left"),
+        _ => halted.map(|word| match games {
+            0 => word.into(),
+            n => format!("{word} \u{b7} {n} left"),
         }),
-        _ => None,
     }
 }
 

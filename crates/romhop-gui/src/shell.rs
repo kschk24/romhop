@@ -216,6 +216,11 @@ impl Shell {
     /// Dispatch one event (shell's own handling first, then every screen).
     pub fn handle(&mut self, event: AppEvent, window: Option<&mut Window>, cx: &mut Context<Self>) {
         let _ = window;
+        // Events queue up: one sent before a click must not replace what the click did.
+        let event = match event {
+            AppEvent::Downloads(_) => AppEvent::Downloads(self.ui.services.downloads.state()),
+            other => other,
+        };
         match event {
             AppEvent::OpenDialog(req) => return self.open_dialog(req, cx),
             AppEvent::CloseDialog => {
