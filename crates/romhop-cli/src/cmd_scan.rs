@@ -11,6 +11,7 @@ use romhop_core::romm_client::RommClient;
 use romhop_core::scan::{apply_scan, preview_scan, run_scan};
 use romhop_core::token;
 
+use crate::cmd_download::roms_root_message;
 use crate::cmd_upload::{recover_session, upload_unmatched};
 use crate::{Ctx, http_error};
 
@@ -28,25 +29,31 @@ pub struct ScanArgs {
 /// (flag, or a prompt on a terminal without `--yes`).
 pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
-    if !config::roms_root_configured(&settings) {
-        writeln!(
-            err,
-            "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
-        )?;
-        return Ok(1);
-    }
     let Some(client) = client_for(&settings) else {
         writeln!(err, "Not logged in. Run: romhop login --url <url> --token <rmm_...>")?;
         return Ok(1);
     };
-    let info = match recover_session(ctx, &client) {
+    scan_with_client(args, &settings, &client, ctx, out, err)
+}
+
+/// Body of `scan` once the settings and client are known. Split from `run` so tests can pass a client pointed at a
+/// local fake server.
+pub fn scan_with_client(
+    args: ScanArgs,
+    settings: &Settings,
+    client: &RommClient,
+    ctx: &Ctx,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> anyhow::Result<i32> {
+    let info = match recover_session(ctx, client) {
         Ok(info) => info,
         Err(e) => return report_error(e, err),
     };
     if info.was_dirty {
         writeln!(out, "Note: previous upload was interrupted — re-run scan to continue.")?;
     }
-    let result = match scan(&args, &client, &settings, ctx, out) {
+    let result = match scan(&args, client, settings, ctx, out) {
         Ok(result) => result,
         Err(ScanFailure::Core(e)) => return report_error(e, err),
         Err(ScanFailure::Cli(e)) => return Err(e),
@@ -55,13 +62,13 @@ pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
         return Ok(0);
     }
     if args.upload_unmatched {
-        return upload_unmatched(&result.unmatched, &settings, &client, ctx, args.yes, 0, out, err);
+        return upload_unmatched(&result.unmatched, settings, client, ctx, args.yes, 0, out, err);
     }
     // Without the flag, only offer the upload on a terminal; `--yes` never uploads silently.
     if !args.yes && std::io::stdin().is_terminal() {
         let question = format!("Upload {} unmatched game(s) to RomM now?", result.unmatched.len());
         if confirm(&question, false, out)? {
-            return upload_unmatched(&result.unmatched, &settings, &client, ctx, false, 0, out, err);
+            return upload_unmatched(&result.unmatched, settings, client, ctx, false, 0, out, err);
         }
     }
     Ok(0)
@@ -175,10 +182,15 @@ pub(crate) fn confirm(question: &str, default: bool, out: &mut dyn Write) -> std
     })
 }
 
-/// HTTP and network failures become a one-line message and exit 1, like Python `_exit_http`.
+/// HTTP and network failures become a one-line message and exit 1, like Python `_exit_http`; so does an unusable
+/// ROMs folder.
 pub(crate) fn report_error(e: Error, err: &mut dyn Write) -> anyhow::Result<i32> {
-    let Some(msg) = http_error::describe(&e) else {
-        return Err(e.into());
+    let msg = match &e {
+        Error::RomsRoot(issue) => roms_root_message(issue),
+        _ => match http_error::describe(&e) {
+            Some(msg) => msg,
+            None => return Err(e.into()),
+        },
     };
     writeln!(err, "{msg}")?;
     Ok(1)

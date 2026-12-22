@@ -9,7 +9,18 @@ use super::activity::url_host;
 
 /// Any core error.
 pub fn describe(e: &Error) -> String {
-    classify(e).map_or_else(|| e.to_string(), |f| word(&f))
+    match e {
+        Error::RomsRoot(issue) => roms_folder_problem(issue),
+        _ => classify(e).map_or_else(|| e.to_string(), |f| word(&f)),
+    }
+}
+
+/// Why downloads, uploads and scans cannot use this ROMs folder.
+pub fn roms_folder_problem(issue: &RomsRootIssue) -> String {
+    match issue {
+        RomsRootIssue::NotSet => "ROMs folder not set. Open Settings and set the ROMs folder.".into(),
+        problem => problem.to_string(),
+    }
 }
 
 /// A failed rom download.

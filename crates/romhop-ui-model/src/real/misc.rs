@@ -61,7 +61,6 @@ pub struct RealScan(pub(super) Arc<Shared>);
 impl ScanService for RealScan {
     fn scan(&self) -> ServiceResult<ScanSummary> {
         let (settings, client) = self.0.connect()?;
-        Shared::check_roms_root(&settings).map_err(ServiceError)?;
         let mut cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(svc_err)?;
         // Private names copy: the scan holds it across network calls, the shared one stays readable.
         let mut names = self.0.fresh_names();

@@ -97,3 +97,28 @@ fn preview_leaves_cache_untouched_until_apply() {
     apply_scan(&mut cache, &settings, &result).unwrap();
     assert_eq!(MappingCache::load(&cache_path).unwrap().entries().len(), 1);
 }
+
+#[test]
+fn unusable_roms_root_fails_before_any_request() {
+    use romhop_core::config::RomsRootIssue;
+    use romhop_core::error::Error;
+    use romhop_core::scan::preview_scan;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("not_a_dir");
+    write(&file, "data");
+    let mut settings = default_settings();
+    settings.roms_root = file;
+
+    // Port 1 refuses connections: a request would surface as a network error instead.
+    let client = RommClient::new("http://127.0.0.1:1", "");
+    let cache_path = dir.path().join("mapping.json");
+    let mut cache = MappingCache::load(&cache_path).unwrap();
+    let mut names = PlatformNames::load(dir.path().join("n.json")).unwrap();
+
+    let not_a_dir = |e| matches!(e, Error::RomsRoot(RomsRootIssue::NotADirectory { .. }));
+    assert!(not_a_dir(preview_scan(&client, &mut names, &settings).unwrap_err()));
+    assert!(not_a_dir(
+        run_scan(&client, &mut cache, &mut names, &settings).unwrap_err()
+    ));
+    assert!(!cache_path.exists());
+}

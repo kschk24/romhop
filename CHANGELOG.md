@@ -84,6 +84,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 - Rust GUI: the tray menu has all entries right after launch, not only Library and Quit until sync changed state (TASK-080).
+- `romhop scan` with a ROMs folder that is not usable (a file, or not writable) reports the problem and exits 1 instead of finding no local games. The check now lives in the core scan, shared with the GUI (TASK-076.08).
 - Rust GUI: the "Downloaded" badge uses the olive of the stripes.
 - Rust GUI: the scrollbar of a long filter menu no longer covers the counts.
 - Rust GUI: the maximize button shows a diamond (restore) while the window is maximized.

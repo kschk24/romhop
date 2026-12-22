@@ -1,4 +1,4 @@
-use crate::config::Settings;
+use crate::config::{Settings, check_roms_root};
 use crate::error::Result;
 use crate::local_index::{MatchResult, index_local_library, match_to_roms};
 use crate::mapping_cache::{MappingCache, seed_entry};
@@ -8,7 +8,9 @@ use crate::romm_client::RommClient;
 
 /// Read-only half of a scan: list roms -> `names.update_from_roms` (persisted) -> index local -> match.
 /// Nothing is written to the mapping cache; show the result, then call [`apply_scan`].
+/// An unusable ROMs folder is `Error::RomsRoot`, raised before any request.
 pub fn preview_scan(client: &RommClient, names: &mut PlatformNames, settings: &Settings) -> Result<MatchResult> {
+    check_roms_root(settings)?;
     let roms = client.list_roms(None)?;
     names.update_from_roms(&roms);
     names.save()?;

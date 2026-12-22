@@ -38,17 +38,20 @@ pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
 pub fn check_roms_root(settings: &Settings, err: &mut dyn Write) -> anyhow::Result<Option<i32>> {
     match config::check_roms_root(settings) {
         Ok(()) => Ok(None),
-        Err(RomsRootIssue::NotSet) => {
-            writeln!(
-                err,
-                "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)"
-            )?;
-            Ok(Some(1))
-        }
         Err(problem) => {
-            writeln!(err, "{problem}")?;
+            writeln!(err, "{}", roms_root_message(&problem))?;
             Ok(Some(1))
         }
+    }
+}
+
+/// The CLI's wording of a ROMs folder problem.
+pub(crate) fn roms_root_message(issue: &RomsRootIssue) -> String {
+    match issue {
+        RomsRootIssue::NotSet => {
+            "ROMs folder not set. Run: romhop setup  (or: romhop config set roms_root <path>)".into()
+        }
+        problem => problem.to_string(),
     }
 }
 

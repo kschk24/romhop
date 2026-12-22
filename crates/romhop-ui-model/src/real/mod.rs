@@ -151,13 +151,7 @@ impl Shared {
 
     /// `roms_root` must be set and usable; the message says what to fix.
     pub fn check_roms_root(settings: &Settings) -> Result<(), String> {
-        match config::check_roms_root(settings) {
-            Ok(()) => Ok(()),
-            Err(config::RomsRootIssue::NotSet) => {
-                Err("ROMs folder not set. Open Settings and set the ROMs folder.".into())
-            }
-            Err(problem) => Err(problem.to_string()),
-        }
+        config::check_roms_root(settings).map_err(|problem| failure::roms_folder_problem(&problem))
     }
 }
 
