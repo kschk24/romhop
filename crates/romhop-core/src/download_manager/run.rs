@@ -193,6 +193,16 @@ impl DownloadManager {
     }
 
     fn download(&self, job: &Job, settings: &Settings, client: &RommClient, quit: &CancelToken) -> Result<GameOutcome> {
+        // The address may have been saved since the game was claimed; ids belong to one server. Asked of the
+        // running game, which "Continue" may have moved to this address meanwhile.
+        let other = {
+            let inner = lock(&self.inner);
+            let running = inner.running.as_ref();
+            running.is_some_and(|r| !same_server(&r.game.server, &settings.romm_url))
+        };
+        if other {
+            return Err(Error::OtherServer);
+        }
         if let Some(problem) = roms_root_problem(&settings.roms_root) {
             return Err(Error::RomsRoot(problem));
         }
@@ -361,12 +371,16 @@ impl DownloadManager {
                 Err(_) if stopped => inner.partial = measured,
                 Err(error) => match problem {
                     // Something was saved or answered meanwhile: just try again.
-                    Some(Problem::TokenRejected | Problem::LoginMissing(_) | Problem::RomsRoot(_))
-                        if job.saved_settings != inner.saved_settings => {}
+                    Some(
+                        Problem::TokenRejected | Problem::LoginMissing(_) | Problem::RomsRoot(_) | Problem::OtherServer,
+                    ) if job.saved_settings != inner.saved_settings => {}
                     Some(Problem::Unreachable) if job.restored_connections != inner.restored_connections => {}
                     Some(problem) => {
                         log::warn!("download queue stopped at rom {}: {error}", running.game.rom.id);
                         inner.next_ping = now + PING_EVERY;
+                        if problem == Problem::OtherServer {
+                            inner.address.clone_from(&settings.romm_url);
+                        }
                         inner.problem = Some(problem);
                         inner.partial = measured;
                     }
@@ -406,6 +420,7 @@ fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
         Error::Http { status: 401 | 403, .. } | Error::InsufficientScope { .. } => Problem::TokenRejected,
         Error::Io { source, .. } if source.kind() == ErrorKind::StorageFull => Problem::DiskFull,
         Error::LoginMissing(missing) => Problem::LoginMissing(*missing),
+        Error::OtherServer => Problem::OtherServer,
         Error::RomsRoot(issue) => Problem::RomsRoot(issue.clone()),
         Error::Network(_) | Error::Http { status: 500..600, .. } => {
             if client.is_some_and(|c| c.ping().is_ok()) {

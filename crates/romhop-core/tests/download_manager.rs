@@ -996,3 +996,24 @@ fn commands_return_while_connect_blocks() {
     env.connect.set(|l| l.blocked = false);
     assert!(env.until_done().finished.is_empty());
 }
+
+#[test]
+fn an_address_saved_while_connecting_fetches_nothing_from_the_new_server() {
+    for told in [false, true] {
+        let mut env = Env::new();
+        let other = Server::start();
+        env.connect.set(|l| l.blocked = true);
+        env.manager.add(roms(&[1]));
+        env.start();
+        env.until("connecting", |e| e.connect.set(|l| l.calls) == 1);
+        env.set_address(&other.url);
+        if told {
+            env.manager.settings_changed();
+        }
+        env.connect.set(|l| l.blocked = false);
+        let state = env.until_state("other server", stopped_by(Problem::OtherServer));
+        assert_eq!((waiting(&state), state.finished.len()), (vec![game(1)], 0));
+        assert!(other.requested().is_empty() && env.server.requested().is_empty());
+        assert_eq!(other.set(|b| b.pings + b.lists), 0);
+    }
+}

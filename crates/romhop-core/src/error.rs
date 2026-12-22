@@ -36,6 +36,9 @@ pub enum Error {
     /// The download queue could not connect. Each frontend words it.
     #[error("not logged in: {0:?} is missing")]
     LoginMissing(crate::connect::LoginMissing),
+    /// The next queued game was queued from another RomM address than the current one.
+    #[error("queued from another RomM address")]
+    OtherServer,
     /// RomM already holds this rom file on the platform (`/api/roms/upload/start` 400 "already exists"). Payload = file name.
     #[error("already exists on RomM: {0}")]
     AlreadyExists(String),
