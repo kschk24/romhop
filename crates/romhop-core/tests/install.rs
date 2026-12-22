@@ -2,7 +2,9 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use romhop_core::install::{Uninstall, clean_library_path, cli_link, desktop_files, install_dir};
+use romhop_core::install::{
+    Installed, Uninstall, bundle_dir, clean_library_path, cli_link, desktop_files, install, install_dir,
+};
 
 fn put(path: &Path) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -88,4 +90,83 @@ fn library_path_loses_only_entries_inside_the_install_folder() {
         Some("/opt/lib".into())
     );
     assert_eq!(clean("/home/me/.local/lib/romhop/_internal"), Some("".into()));
+}
+
+/// A mounted AppImage's program folder.
+fn bundle(root: &Path, version: &str) -> PathBuf {
+    let dir = root.join(format!("mount-{version}/usr/bin/romhop"));
+    put(&dir.join("romhop"));
+    fs::write(dir.join("romhop"), version).unwrap();
+    dir
+}
+
+#[test]
+fn first_install_copies_the_program_and_adds_link_entries_and_icons() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+
+    let done = install(&home, &bundle(tmp.path(), "1")).unwrap();
+
+    assert_eq!(done, Installed::Fresh);
+    let launcher = install_dir(&home).join("romhop");
+    assert_eq!(fs::read_to_string(&launcher).unwrap(), "1");
+    assert_eq!(fs::read_link(cli_link(&home)).unwrap(), launcher);
+    let [menu, uninstall, png, svg] = desktop_files(&home);
+    let exec = format!("Exec={}\n", launcher.display());
+    assert!(fs::read_to_string(menu).unwrap().contains(&exec));
+    let exec = format!("Exec={} --uninstall\n", launcher.display());
+    assert!(fs::read_to_string(uninstall).unwrap().contains(&exec));
+    assert!(fs::metadata(png).unwrap().len() > 0);
+    assert!(fs::metadata(svg).unwrap().len() > 0);
+}
+
+#[test]
+fn upgrade_replaces_the_whole_folder_and_rewrites_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    // v0.1.4: a PyInstaller folder and a command that points somewhere else.
+    put(&install_dir(&home).join("romhop"));
+    put(&install_dir(&home).join("_internal/lib.so"));
+    put(&cli_link(&home));
+    let [menu, ..] = desktop_files(&home);
+    put(&menu);
+
+    let done = install(&home, &bundle(tmp.path(), "2")).unwrap();
+
+    assert_eq!(done, Installed::Upgrade);
+    assert_eq!(fs::read_to_string(cli_link(&home)).unwrap(), "2");
+    assert!(!install_dir(&home).join("_internal").exists());
+    assert!(fs::read_to_string(menu).unwrap().contains("[Desktop Entry]"));
+    let left: Vec<_> = fs::read_dir(home.join(".local/lib")).unwrap().collect();
+    assert_eq!(left.len(), 1, "temporary folders are gone: {left:?}");
+}
+
+#[test]
+fn failed_copy_leaves_the_old_install() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    put(&install_dir(&home).join("romhop"));
+
+    assert!(install(&home, &tmp.path().join("missing")).is_err());
+
+    assert_eq!(fs::read_to_string(install_dir(&home).join("romhop")).unwrap(), "x");
+}
+
+#[test]
+fn exec_path_with_a_space_is_quoted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("a home");
+
+    install(&home, &bundle(tmp.path(), "1")).unwrap();
+
+    let [menu, ..] = desktop_files(&home);
+    let exec = format!("Exec=\"{}\"\n", install_dir(&home).join("romhop").display());
+    assert!(fs::read_to_string(menu).unwrap().contains(&exec));
+}
+
+#[test]
+fn only_the_appimage_layout_is_a_bundle() {
+    let ok = Path::new("/tmp/.mount_x/usr/bin/romhop/romhop");
+    assert_eq!(bundle_dir(ok), ok.parent());
+    assert_eq!(bundle_dir(Path::new("/repo/target/debug/romhop")), None);
 }

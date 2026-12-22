@@ -251,6 +251,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - Rust app updater (Linux, installed copies only): checks GitHub Releases, downloads the installer and verifies it against `SHA256SUMS` before and again right before running it. "Restart now" or a queued update installs and reopens the app; after "Later" it installs on the next full quit (TASK-084.04).
 - Rust app startup: `romhop` without arguments opens the GUI (`--tray` starts it hidden), `--smoke-exit` checks that the GUI can start, and on Linux `--uninstall` removes the app, command link, menu entries and icons, asks before deleting settings and cache, and never touches ROMs or saves. Library paths left over from the Python app are dropped at startup (TASK-084.05).
+- Rust app: the Linux AppImage installs into `~/.local/lib/romhop`, also over the Python v0.1.4. It first checks that the app can start on this system and otherwise leaves the old install as it is. It refreshes the `romhop` command, menu entries and icons on every run; only a first install starts the app. `packaging/linux/build_appimage.sh` now builds this from a stripped release binary (TASK-084.06).
 
 ## [v0.1.4] — 2026-06-17
 

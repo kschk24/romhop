@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use crate::error::{Error, Result};
 
@@ -26,6 +27,156 @@ pub fn desktop_files(home: &Path) -> [PathBuf; 4] {
         share.join("icons/hicolor/256x256/apps/romhop.png"),
         share.join("icons/hicolor/scalable/apps/romhop.svg"),
     ]
+}
+
+const ICON_PNG: &[u8] = include_bytes!("../../../docs/design/256.png");
+const ICON_SVG: &[u8] = include_bytes!("../../../docs/design/icon.svg");
+
+/// What [`install`] found: nothing to replace, or an older copy (the Python app counts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Installed {
+    Fresh,
+    Upgrade,
+}
+
+/// The folder to install from, if `exe` runs out of an AppImage. Anything else (a cargo target
+/// folder, say) must not be copied wholesale.
+pub fn bundle_dir(exe: &Path) -> Option<&Path> {
+    exe.parent().filter(|dir| dir.ends_with("usr/bin/romhop"))
+}
+
+/// Replace [`install_dir`] with a copy of `bundle` and refresh the command, menu entries and icons.
+/// An error means the old copy is still in place. What fails after the swap is only logged: the new
+/// version is installed, and v0.1.4 would report a non-zero exit as a failed update.
+pub fn install(home: &Path, bundle: &Path) -> Result<Installed> {
+    let dest = install_dir(home);
+    let launcher = dest.join("romhop");
+    let found = match launcher.exists() {
+        true => Installed::Upgrade,
+        false => Installed::Fresh,
+    };
+    swap_in(bundle, &dest)?;
+    if let Err(e) = link_command(home, &launcher) {
+        log::warn!("command not linked: {e}");
+    }
+    if let Err(e) = write_desktop_files(home, &launcher) {
+        log::warn!("menu entries not written: {e}");
+    }
+    Ok(found)
+}
+
+/// Copy beside `dest` first, then rename, so an interrupted copy never leaves half an install.
+fn swap_in(bundle: &Path, dest: &Path) -> Result<()> {
+    let (new, old) = (dest.with_extension("tmp"), dest.with_extension("old"));
+    let io = |path: &Path| {
+        let path = path.to_owned();
+        move |e| Error::io(path, e)
+    };
+    // Leftovers of an interrupted run.
+    for dir in [&new, &old] {
+        match fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io(dir)(e)),
+            _ => {}
+        }
+    }
+    copy_dir(bundle, &new).map_err(io(&new))?;
+    let had_old = dest.exists();
+    if had_old {
+        fs::rename(dest, &old).map_err(io(dest))?;
+    }
+    if let Err(e) = fs::rename(&new, dest) {
+        if had_old {
+            let _ = fs::rename(&old, dest);
+        }
+        return Err(io(dest)(e));
+    }
+    if had_old && let Err(e) = fs::remove_dir_all(&old) {
+        log::warn!("old version left in {}: {e}", old.display());
+    }
+    Ok(())
+}
+
+fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+    let entries = fs::read_dir(from)?;
+    fs::create_dir_all(to)?;
+    for entry in entries {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Point [`cli_link`] at `launcher`, replacing whatever has the name (as the Python app did).
+fn link_command(home: &Path, launcher: &Path) -> io::Result<()> {
+    let link = cli_link(home);
+    if let Some(dir) = link.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    match fs::remove_file(&link) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(launcher, &link)?;
+    #[cfg(not(unix))]
+    let _ = launcher;
+    Ok(())
+}
+
+fn write_desktop_files(home: &Path, launcher: &Path) -> io::Result<()> {
+    let exec = desktop_exec(launcher);
+    let entry = |name: &str, comment: &str, args: &str| {
+        format!(
+            "[Desktop Entry]\nName={name}\nComment={comment}\nExec={exec}{args}\nIcon=romhop\n\
+             Terminal=false\nType=Application\nCategories=Game;Utility;\nStartupNotify=false\n"
+        )
+    };
+    let menu = entry("RomHop", "Sync your RomM library with ES-DE/RetroArch", "");
+    let uninstall = entry("Uninstall RomHop", "Remove RomHop", " --uninstall");
+    let contents = [menu.as_bytes(), uninstall.as_bytes(), ICON_PNG, ICON_SVG];
+    let files = desktop_files(home);
+    for (file, content) in files.iter().zip(contents) {
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::write(file, content)?;
+    }
+    // Best effort: desktops without these tools pick the files up by themselves.
+    let share = home.join(".local/share");
+    refresh("update-desktop-database", &share.join("applications"));
+    refresh("gtk-update-icon-cache", &share.join("icons/hicolor"));
+    Ok(())
+}
+
+/// `launcher` as an `Exec=` value: quoted when the desktop entry spec asks for it.
+fn desktop_exec(launcher: &Path) -> String {
+    let path = launcher.to_string_lossy();
+    if !path.contains(|c: char| c.is_whitespace() || "\"'\\><~|&;$*?#()`".contains(c)) {
+        return path.into_owned();
+    }
+    let mut quoted = String::from("\"");
+    for c in path.chars() {
+        // Escaped once for the quoted argument, and the backslash again for the string value.
+        if "\"`$\\".contains(c) {
+            quoted.push_str(if c == '\\' { "\\\\\\" } else { "\\\\" });
+        }
+        quoted.push(c);
+    }
+    quoted.push('"');
+    quoted
+}
+
+fn refresh(tool: &str, dir: &Path) {
+    let _ = Command::new(tool)
+        .arg(dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// `LD_LIBRARY_PATH` without the entries inside `install_dir` (v0.1.4 passes its own libraries on).

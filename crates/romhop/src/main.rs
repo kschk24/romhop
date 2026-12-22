@@ -37,8 +37,8 @@ fn main() {
         Startup::SmokeExit => std::process::exit(smoke_exit()),
         Startup::Uninstall => std::process::exit(installed::uninstall()),
         Startup::AppImageBootstrap => {
-            eprintln!("romhop: this build has no installer yet");
-            std::process::exit(1);
+            init_log(&romhop_cli::Ctx::from_env(), false, "install");
+            std::process::exit(installed::bootstrap());
         }
         Startup::Cli => {}
     }
