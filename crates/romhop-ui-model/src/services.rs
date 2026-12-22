@@ -224,8 +224,10 @@ pub trait UpdateService: Send + Sync {
     fn check(&self, include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>>;
     /// Download + verify + stage the installer, emitting `UpdateEvent::Downloading`/`ReadyToRestart`/`Failed`.
     fn install(&self, info: &UpdateInfo, events: &EventSink) -> ServiceResult<()>;
-    /// Quit and run the staged installer.
+    /// Run the staged installer and reopen the app once this process ends; the caller then quits.
     fn restart(&self) -> ServiceResult<()>;
+    /// "Later": run a still staged installer on a full quit (closing to the tray is not one).
+    fn apply_on_quit(&self);
 }
 
 /// Every service, injected at app start (folds in TASK-062). Cheap to clone.

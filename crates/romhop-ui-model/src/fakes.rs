@@ -468,6 +468,7 @@ pub struct FakeUpdate {
     pub available: Mutex<Option<UpdateInfo>>,
     pub installs: AtomicUsize,
     pub restarts: AtomicUsize,
+    pub quit_applies: AtomicUsize,
 }
 
 impl UpdateService for FakeUpdate {
@@ -489,6 +490,9 @@ impl UpdateService for FakeUpdate {
     fn restart(&self) -> ServiceResult<()> {
         self.restarts.fetch_add(1, Ordering::SeqCst);
         Ok(())
+    }
+    fn apply_on_quit(&self) {
+        self.quit_applies.fetch_add(1, Ordering::SeqCst);
     }
 }
 

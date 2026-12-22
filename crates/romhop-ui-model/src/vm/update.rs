@@ -56,6 +56,9 @@ pub struct UpdateVm {
     recheck_pending: bool,
     install_when_found: bool,
     install_ready: Option<UpdateInfo>,
+    /// The install was started by the queue barrier: restart as soon as it is staged.
+    restart_after_install: bool,
+    restart_due: bool,
     /// The running check was started from Settings: its outcome is reported, not just shown as a banner.
     manual: bool,
     manual_outcome: Option<ManualOutcome>,
@@ -92,6 +95,8 @@ impl Default for UpdateVm {
             recheck_pending: false,
             install_when_found: false,
             install_ready: None,
+            restart_after_install: false,
+            restart_due: false,
             manual: false,
             manual_outcome: None,
         }
@@ -134,6 +139,7 @@ impl UpdateVm {
                 self.installing = None;
                 self.state = BannerState::Hidden;
                 self.install_when_found = false;
+                self.restart_after_install = false;
             }
             UpdateEvent::Available(info) => {
                 self.installing = None;
@@ -152,7 +158,10 @@ impl UpdateVm {
                     percent: (*percent).min(100),
                 };
             }
-            UpdateEvent::ReadyToRestart => self.state = BannerState::ReadyToRestart,
+            UpdateEvent::ReadyToRestart => {
+                self.state = BannerState::ReadyToRestart;
+                self.restart_due = std::mem::take(&mut self.restart_after_install);
+            }
             UpdateEvent::Failed(msg) => {
                 self.state = BannerState::Failed(msg.clone());
                 self.install_when_found = false;
@@ -165,12 +174,17 @@ impl UpdateVm {
         let r = std::mem::take(&mut self.recheck_pending);
         if r {
             self.install_when_found = true;
+            self.restart_after_install = true;
         }
         r
     }
     /// Update found by the barrier-triggered re-check; install it now.
     pub fn take_install_ready(&mut self) -> Option<UpdateInfo> {
         self.install_ready.take()
+    }
+    /// True once when a barrier-triggered install is staged: restart now.
+    pub fn take_restart(&mut self) -> bool {
+        std::mem::take(&mut self.restart_due)
     }
     /// Track whether a download batch runs (blocks the Update click).
     pub fn apply_download(&mut self, event: &DownloadEvent) {
@@ -197,6 +211,7 @@ impl UpdateVm {
                 self.downloads_running = false;
                 let info = self.queued_info.take();
                 self.recheck_pending = info.is_none();
+                self.restart_after_install = info.is_some();
                 info
             }
         }
@@ -269,6 +284,7 @@ impl UpdateVm {
             self.dismissed = Some(info.version.clone());
         }
         self.state = BannerState::Hidden;
+        self.restart_after_install = false;
     }
     pub fn message(&self) -> String {
         match &self.state {

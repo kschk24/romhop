@@ -50,6 +50,9 @@ impl UpdateBanner {
                 if let Some(info) = self.vm.take_install_ready() {
                     self.install(info, cx);
                 }
+                if self.vm.take_restart() {
+                    self.on_restart_clicked(cx);
+                }
             }
             AppEvent::UpdateCheckRequested => {
                 self.vm.begin_manual_check();
@@ -131,8 +134,9 @@ impl UpdateBanner {
             cx,
             move || svc.restart(),
             |this, res, cx| {
-                if let Err(e) = res {
-                    this.ui.events.emit(AppEvent::Update(UpdateEvent::Failed(e.0)));
+                match res {
+                    Ok(()) => this.ui.events.emit(AppEvent::Quit),
+                    Err(e) => this.ui.events.emit(AppEvent::Update(UpdateEvent::Failed(e.0))),
                 }
                 cx.notify();
             },

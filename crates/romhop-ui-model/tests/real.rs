@@ -357,10 +357,10 @@ fn upload_candidates_lists_unmatched_games() {
 }
 
 #[test]
-fn update_check_is_none_and_install_errors() {
+fn a_development_build_never_updates() {
     let e = env(None);
     assert_eq!(e.svc.update.check(true).unwrap(), None);
-    assert!(e.svc.update.restart().unwrap_err().0.contains("not implemented"));
+    assert!(e.svc.update.restart().is_err());
 }
 
 #[test]

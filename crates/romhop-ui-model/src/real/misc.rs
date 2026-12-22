@@ -3,9 +3,10 @@ use std::sync::Arc;
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::pull::{PullItem, PullOptions, pull_games};
 use romhop_core::scan::run_scan;
+use romhop_core::update::Updater;
 
 use super::{Shared, svc_err};
-use crate::events::{ActivityKind, EventSink};
+use crate::events::{ActivityKind, AppEvent, EventSink, UpdateEvent};
 use crate::services::*;
 use crate::vm::conflict::{ConflictChoice, PullConflict};
 
@@ -82,17 +83,39 @@ impl ScanService for RealScan {
     }
 }
 
-/// No Rust updater yet (TASK-010): never offers an update.
-pub struct RealUpdate;
+/// Maps the core updater to banner events.
+pub struct RealUpdate(pub(super) Updater);
 
 impl UpdateService for RealUpdate {
-    fn check(&self, _include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>> {
-        Ok(None)
+    fn check(&self, include_prereleases: bool) -> ServiceResult<Option<UpdateInfo>> {
+        let release = self.0.check(include_prereleases).map_err(svc_err)?;
+        Ok(release.map(|r| UpdateInfo {
+            version: r.version,
+            prerelease: r.prerelease,
+            notes_url: r.notes_url,
+        }))
     }
-    fn install(&self, _info: &UpdateInfo, _events: &EventSink) -> ServiceResult<()> {
-        Err(ServiceError("updater not implemented yet".into()))
+    fn install(&self, info: &UpdateInfo, events: &EventSink) -> ServiceResult<()> {
+        let mut shown = None;
+        self.0
+            .download(&info.version, &mut |done, total| {
+                let Some(total) = total.filter(|t| *t > 0) else {
+                    return;
+                };
+                let percent = (done.saturating_mul(100) / total).min(100) as u8;
+                if shown.replace(percent) != Some(percent) {
+                    events.emit(AppEvent::Update(UpdateEvent::Downloading { percent }));
+                }
+            })
+            .map_err(svc_err)?;
+        events.emit(AppEvent::Update(UpdateEvent::ReadyToRestart));
+        Ok(())
     }
     fn restart(&self) -> ServiceResult<()> {
-        Err(ServiceError("updater not implemented yet".into()))
+        self.0.restart().map_err(svc_err)
+    }
+    fn apply_on_quit(&self) {
+        // Core logs the outcome; there is no window left to show it in.
+        let _ = self.0.install_staged();
     }
 }

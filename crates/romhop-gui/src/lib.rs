@@ -79,6 +79,7 @@ pub fn run_with(services: AppServices, start_hidden: bool) {
             None
         }
     };
+    let update = services.update.clone();
     let ui = Ui {
         services,
         events,
@@ -87,6 +88,8 @@ pub fn run_with(services: AppServices, start_hidden: bool) {
     gpui_platform::application().run(move |cx: &mut App| {
         start_with(ui, rx, tray, start_hidden, cx);
     });
+    // Reached on a full quit only: an update put off with "Later" installs now.
+    update.apply_on_quit();
 }
 
 /// App-level state that outlives the window (close-to-tray keeps the shell and its state alive).

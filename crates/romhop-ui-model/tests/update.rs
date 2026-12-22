@@ -277,3 +277,48 @@ fn try_again_repeats_the_step_that_failed() {
     vm.apply(&UpdateEvent::Failed("offline".into()));
     assert_eq!(vm.retry(), Some(Retry::Check));
 }
+
+/// An update queued behind downloads restarts by itself once staged.
+fn queued_to_barrier() -> UpdateVm {
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    vm.apply_download(&batch_started());
+    vm.request_queue();
+    assert!(vm.apply_queue(&QueueEvent::UpdateBarrierReached).is_some());
+    vm
+}
+
+#[test]
+fn barrier_install_restarts_once_staged_even_after_a_retry() {
+    let mut vm = queued_to_barrier();
+    assert!(!vm.take_restart(), "not staged yet");
+    vm.apply(&UpdateEvent::Failed("offline".into()));
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(vm.take_restart());
+    assert!(!vm.take_restart(), "only once");
+}
+
+#[test]
+fn barrier_recheck_restarts_too_but_a_clicked_update_does_not() {
+    let mut vm = UpdateVm::new();
+    vm.apply_queue(&QueueEvent::UpdateBarrierReached);
+    vm.take_recheck();
+    vm.apply(&UpdateEvent::Available(info("0.5.0")));
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(vm.take_restart());
+
+    let mut vm = UpdateVm::new();
+    vm.apply(&UpdateEvent::Available(info("0.5.0")));
+    vm.begin_install(&info("0.5.0"));
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(!vm.take_restart());
+}
+
+#[test]
+fn later_after_a_failed_barrier_install_cancels_the_restart() {
+    let mut vm = queued_to_barrier();
+    vm.apply(&UpdateEvent::Failed("offline".into()));
+    vm.dismiss();
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(!vm.take_restart());
+}

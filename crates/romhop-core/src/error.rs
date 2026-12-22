@@ -44,6 +44,9 @@ pub enum Error {
     Scan(String),
     #[error("keyring: {0}")]
     Keyring(String),
+    /// Self-update refused or failed (bad checksum, installer exit code).
+    #[error("{0}")]
+    Update(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

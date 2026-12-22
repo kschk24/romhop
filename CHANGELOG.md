@@ -41,7 +41,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - **Rust GUI, phase 2 (TASK-072): GPUI screens.** New crates `romhop-ui-model` (gpui-free service traits per domain, typed events, in-memory fakes, per-screen view-models) and `romhop-gui` (GPUI shell with Library / Settings / Activity routes, dialog host, light/dark theme tokens following the system scheme, tray with close-to-tray, single-instance lock, `Platform` trait with a Linux implementation and a Windows stub). Screens: virtualized cover gallery with filters, platform pill, downloaded ribbon and cross-platform selection; off-thread cover downscaling with a bounded cache; download bar with speed and cancel; detail panel; schema-generated settings with masked token field and live apply; sync indicator and toggle; pull conflict, upload and scan result dialogs; 3-page setup wizard; toasts, activity log and opt-in desktop notifications; update banner and autostart. `romhop gui` starts it (Linux only). CI runs a window smoke test under Xvfb.
 
-- **Rust GUI: core-backed services (TASK-072.14).** `romhop gui` now runs on real services instead of fakes: settings read/written at the real config path (token only in the keyring), live connection test, paginated library with on-disk cover cache and detail metadata, streamed downloads with live rate limit, progress and cancel, save sync watcher, pull with conflict prompts, upload, scan, and RetroArch detection for the wizard (new `romhop_core::retroarch_cfg`). Settings are re-read on every operation, so saves and token changes apply without a restart. `romhop gui --fake` keeps the in-memory fakes. The update check reports "up to date"; installing is not implemented yet.
+- **Rust GUI: core-backed services (TASK-072.14).** `romhop gui` now runs on real services instead of fakes: settings read/written at the real config path (token only in the keyring), live connection test, paginated library with on-disk cover cache and detail metadata, streamed downloads with live rate limit, progress and cancel, save sync watcher, pull with conflict prompts, upload, scan, and RetroArch detection for the wizard (new `romhop_core::retroarch_cfg`). Settings are re-read on every operation, so saves and token changes apply without a restart. `romhop gui --fake` keeps the in-memory fakes.
 
 - **Rust rewrite, phase 1 items 5–7: `sync`, `pull`, `upload`.** The Rust CLI gains `romhop sync` (watch saves/states with debounce and a startup reconciliation pass), `romhop pull` (conflict prompt, `.state*` routed to states_dir, 404 orphans counted as missing), `romhop upload` and `scan --upload-unmatched` (chunked upload, crash-safe `upload_session.json`, Socket.IO quick scan with fallback seeding). Same CLI names, options, exit codes and JSON schemas as the Python app.
 
@@ -248,6 +248,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 
 - **Rust app: diagnostic log (TASK-084.03).** CLI and GUI write a rotating log (1 MB x 5) with API token, RomM host and home path redacted. `-v`/`--verbose` or the Debug log setting adds detail; `-v` also prints it. Settings, Tools: Open log folder and Export logs.
+
+- Rust app updater (Linux, installed copies only): checks GitHub Releases, downloads the installer and verifies it against `SHA256SUMS` before and again right before running it. "Restart now" or a queued update installs and reopens the app; after "Later" it installs on the next full quit (TASK-084.04).
 
 ## [v0.1.4] — 2026-06-17
 

@@ -31,6 +31,7 @@ pub mod scan;
 pub mod sync;
 pub mod sync_watch;
 pub mod token;
+pub mod update;
 pub mod upload_discover;
 pub mod upload_flow;
 pub mod upload_game;

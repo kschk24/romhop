@@ -12,9 +12,10 @@ use romhop_core::connect::{self, LoginMissing};
 use romhop_core::error::Error;
 use romhop_core::platform_names::PlatformNames;
 use romhop_core::romm_client::RommClient;
+use romhop_core::update::Updater;
 use romhop_core::{paths, token};
 
-use crate::services::{AppServices, ServiceError, ServiceResult};
+use crate::services::{AppServices, ServiceError, ServiceResult, UpdateService};
 
 mod download;
 mod library;
@@ -176,6 +177,7 @@ pub fn services() -> AppServices {
 /// Real services on explicit paths and token store (tests, isolated runs).
 pub fn services_with(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> AppServices {
     let shared = Arc::new(Shared::new(paths, tokens));
+    let updater = Updater::from_env(env!("CARGO_PKG_VERSION"), shared.paths.cache_dir.clone());
     AppServices {
         library: Arc::new(library::RealLibrary(shared.clone())),
         downloads: Arc::new(download::RealDownloads::new(shared.clone())),
@@ -184,6 +186,11 @@ pub fn services_with(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> AppServic
         pull: Arc::new(misc::RealPull(shared.clone())),
         upload: Arc::new(upload::RealUpload(shared.clone())),
         scan: Arc::new(misc::RealScan(shared)),
-        update: Arc::new(misc::RealUpdate),
+        update: update_service(updater),
     }
+}
+
+/// The update service on an explicit updater (tests).
+pub fn update_service(updater: Updater) -> Arc<dyn UpdateService> {
+    Arc::new(misc::RealUpdate(updater))
 }
