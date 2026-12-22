@@ -10,7 +10,8 @@ The Rust crates follow **Hexagonal Architecture** (Ports and Adapters).
 
 **Service Layer**:
 `romhop-core`. Every application operation (use case) is ONE core function:
-download a batch, scan, remove games, resolve the queue.
+download a batch, scan, remove games. A use case may also be a method of a
+long-lived core object: each command of the Download manager is one.
 
 **Driving adapter**:
 A frontend that calls the Service Layer: `romhop-cli/src/cmd_*.rs` and
@@ -85,6 +86,25 @@ _Avoid_: link out, view online.
 **Open containing folder**:
 Open the downloaded game's on-disk folder in the OS file manager. Available only
 when the game is downloaded.
+
+### Download queue
+
+**Download manager**:
+The one long-lived core object that owns the Download queue: its order, pause, the
+problems that stop it, automatic retry, the finished list and the speed history.
+Frontends send it commands and show the state it reports; they never decide
+whether the queue may go on.
+_Avoid_: download service (that names the GUI's port to it), scheduler.
+
+**Download queue**:
+The games waiting to be downloaded, in the order they run, kept on disk across
+restarts. The game being downloaded stays first until it is done with.
+_Avoid_: batch (that is the CLI's one-off download), job list.
+
+**Update row**:
+The app update as an entry of the Download queue. When the queue reaches it, the
+update installs and restarts romhop; the entries below it run afterwards.
+_Avoid_: update barrier, barrier.
 
 ### Matching & upload
 
