@@ -16,9 +16,9 @@ use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
 use romhop_ui_model::{AppEvent, CancelToken, ConnectionState, DialogRequest, EventReceiver, Route};
 
+use crate::Ui;
 use crate::frame;
 use crate::platform::Tray;
-use crate::{Ui, run_bg};
 use romhop_ui_model::vm::motion::Shift;
 
 use crate::screens::{
@@ -120,6 +120,7 @@ pub struct Shell {
     pub tray_vm: TrayVm,
     /// Set on quit: the download queue stops.
     downloads_quit: CancelToken,
+    downloads_thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Shell {
@@ -147,6 +148,7 @@ impl Shell {
             tray,
             tray_vm: TrayVm::new(),
             downloads_quit: CancelToken::new(),
+            downloads_thread: None,
             ui,
         };
         shell.run_downloads(cx);
@@ -188,13 +190,27 @@ impl Shell {
         let downloads = self.ui.services.downloads.clone();
         self.tray_vm.on_event(&AppEvent::Downloads(downloads.state()));
         let (events, quit) = (self.ui.events.clone(), self.downloads_quit.clone());
-        run_bg(cx, move || downloads.run(&events, &quit), |_, (), _| {});
+        // Its own thread: `run` lasts as long as the app and would keep one of GPUI's few workers busy.
+        let spawned = std::thread::Builder::new()
+            .name("downloads".into())
+            .spawn(move || downloads.run(&events, &quit));
+        match spawned {
+            Ok(thread) => self.downloads_thread = Some(thread),
+            Err(e) => log::error!("cannot start the download thread: {e}"),
+        }
         // Not waited for: a stalled download must not hold up the exit.
         cx.on_app_quit(|shell, _| {
             shell.downloads_quit.cancel();
             std::future::ready(())
         })
         .detach();
+    }
+
+    /// Wait for `run` to return (public for tests: the fake's returns at once).
+    pub fn join_downloads(&mut self) {
+        if let Some(thread) = self.downloads_thread.take() {
+            let _ = thread.join();
+        }
     }
 
     /// Dispatch one event (shell's own handling first, then every screen).

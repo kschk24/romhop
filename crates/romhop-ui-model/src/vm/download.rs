@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use romhop_core::Rom;
-use romhop_core::download_manager::{DownloadsState, EntryId, Halt, Outcome, Phase, Problem};
+use romhop_core::download_manager::{DownloadsState, EntryId, Halt, Outcome, Phase, Problem, QueueEntry};
 
 use super::failure;
 use crate::events::ActivityKind;
@@ -110,6 +110,21 @@ impl DownloadVm {
             halted_footer(state, status, selection)
         } else {
             self.idle_footer(Some(state), selection)
+        }
+    }
+
+    /// The game a "Cancel" click means: the running one, or the front one while the queue is halted.
+    pub fn card_game(&self) -> Option<i64> {
+        let state = self.state.as_ref()?;
+        match &state.current {
+            Some(current) => Some(current.game.rom.id),
+            None if matches!(state.halt, Halt::Paused | Halt::Problem(_)) => {
+                match state.waiting.first().map(QueueEntry::id) {
+                    Some(EntryId::Game(id)) => Some(id),
+                    _ => None,
+                }
+            }
+            None => None,
         }
     }
 

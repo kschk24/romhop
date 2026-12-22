@@ -32,6 +32,7 @@ fn shell<'a>(cx: &'a mut TestAppContext, fakes: &Fakes) -> (Entity<Shell>, Ui, &
     let (ui, rx) = ui(cx, fakes);
     let for_shell = ui.clone();
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(for_shell, rx, None, cx));
+    cx.update_entity(&shell, |shell, _| shell.join_downloads());
     settle(cx);
     (shell, ui, cx)
 }

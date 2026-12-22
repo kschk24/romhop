@@ -195,7 +195,7 @@ fn cancel_goes_on_with_the_next_game() {
     env.manager.add(roms(&[1, 2]));
     env.start();
     env.until_stalled();
-    env.manager.cancel_current();
+    env.manager.cancel_current(1);
     assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Cancelling);
     env.server.release(1);
     let state = env.until_done();
@@ -205,13 +205,34 @@ fn cancel_goes_on_with_the_next_game() {
 }
 
 #[test]
+fn a_cancel_for_a_game_that_has_settled_leaves_the_next_one_alone() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(2));
+    env.manager.add(roms(&[1, 2, 3]));
+    // Nor the front game of a halted queue.
+    env.manager.pause();
+    env.manager.cancel_current(2);
+    assert_eq!(waiting(&env.manager.state()), [game(1), game(2), game(3)]);
+    env.manager.resume();
+    env.start();
+    env.until_state("second game", |s| {
+        s.current.as_ref().is_some_and(|c| c.game.rom.id == 2 && c.done > 0)
+    });
+    env.manager.cancel_current(1);
+    assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Downloading);
+    env.server.release(2);
+    let state = env.until_done();
+    assert_eq!((state.run.cancelled, state.run.downloaded), (0, 3));
+}
+
+#[test]
 fn a_game_added_again_while_it_is_being_cancelled_runs_again() {
     let mut env = Env::new();
     env.server.set(|b| b.stall.insert(1));
     env.manager.add(roms(&[1, 2]));
     env.start();
     env.until_stalled();
-    env.manager.cancel_current();
+    env.manager.cancel_current(1);
     env.manager.add(roms(&[1]));
     env.server.release(1);
     env.until_done();
@@ -228,7 +249,7 @@ fn cancel_does_nothing_once_all_bytes_are_there() {
         if let ManagerEvent::Changed(state) = event
             && state.current.as_ref().is_some_and(|c| c.phase == Phase::Finishing)
         {
-            manager.cancel_current();
+            manager.cancel_current(1);
             seen.lock()
                 .unwrap()
                 .push(manager.state().current.as_ref().unwrap().phase);
@@ -453,7 +474,7 @@ fn a_cancel_that_breaks_the_connection_is_still_a_cancel() {
     env.manager.add(roms(&[1]));
     env.start();
     env.until_stalled();
-    env.manager.cancel_current();
+    env.manager.cancel_current(1);
     env.server.release(1);
     let state = env.until_done();
     assert!(state.finished.is_empty());
@@ -488,19 +509,19 @@ fn cancel_while_paused_drops_the_front_game() {
     env.put_partial(1, 10);
     env.manager.add(roms(&[1, 2]));
     env.manager.pause();
-    env.manager.cancel_current();
+    env.manager.cancel_current(1);
     let state = env.manager.state();
     assert_eq!((waiting(&state), state.run.cancelled), (vec![game(2)], 1));
     assert!(!env.part(1).exists());
     // An empty queue has nothing to hold back.
-    env.manager.cancel_current();
+    env.manager.cancel_current(2);
     assert_eq!(env.manager.state().halt, Halt::None);
     assert!(!env.saved().paused);
     env.manager.pause();
     assert_eq!(env.manager.state().halt, Halt::None);
     // Not paused: nothing is the card's game while nothing runs.
     env.manager.add(roms(&[3]));
-    env.manager.cancel_current();
+    env.manager.cancel_current(3);
     assert_eq!(waiting(&env.manager.state()), [game(3)]);
     env.start();
     env.until_done();
@@ -816,7 +837,7 @@ fn nothing_runs_while_installing() {
     env.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
     env.manager.add(roms(&[3]));
     env.manager.add_update(None);
-    env.manager.cancel_current();
+    env.manager.cancel_current(1);
     env.manager.pause();
     env.manager.resume();
     std::thread::sleep(std::time::Duration::from_millis(100));
@@ -979,7 +1000,7 @@ fn commands_return_while_connect_blocks() {
     returns(&env, |m| {
         m.add(roms(&[1, 2, 3]));
         m.pause();
-        m.cancel_current();
+        m.cancel_current(1);
         m.remove(game(3));
         m.remove_waiting();
         m.resume();
@@ -992,7 +1013,7 @@ fn commands_return_while_connect_blocks() {
         m.add(roms(&[6, 7]));
         m.remove(game(4));
         m.remove_waiting();
-        m.cancel_current();
+        m.cancel_current(2);
     });
     assert_eq!(env.connect.set(|l| l.calls), 1);
     env.connect.set(|l| l.blocked = false);
@@ -1076,7 +1097,7 @@ fn unpacking_is_recognized_without_a_known_size() {
         let ManagerEvent::Changed(state) = event else { return };
         let Some(current) = state.current.as_ref() else { return };
         if current.phase == Phase::Finishing && state.halt == Halt::None {
-            manager.cancel_current();
+            manager.cancel_current(current.game.rom.id);
             manager.pause();
             let after = manager.state();
             let after = after.current.as_ref().unwrap();
@@ -1305,7 +1326,7 @@ fn a_cancelled_game_that_is_already_local_does_not_show_as_finished() {
     env.start();
     // Opens once the run reads.
     let mut pipe = std::fs::OpenOptions::new().write(true).open(&cache).unwrap();
-    env.manager.cancel_current();
+    env.manager.cancel_current(1);
     pipe.write_all(b"[]").unwrap();
     drop(pipe);
     let state = env.until_done();

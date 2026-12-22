@@ -5386,6 +5386,7 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-platform",
  "image",
+ "log",
  "resvg",
  "romhop-ui-model",
  "tempfile",

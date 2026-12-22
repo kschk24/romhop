@@ -140,15 +140,17 @@ impl DownloadManager {
     }
 
     /// Stop the running game, drop it and its partial file, and go on. No effect once all bytes are there.
-    /// While the queue is halted it drops the front entry, which the card shows then.
-    pub fn cancel_current(&self) {
+    /// While the queue is halted it drops the front game, which the card shows then. `rom_id` is the game the
+    /// user saw: when it is neither of those any more, nothing happens.
+    pub fn cancel_current(&self, rom_id: i64) {
         let stopped = {
             let inner = lock(&self.inner);
             inner.running.is_none() && inner.halted()
         };
         if stopped {
             self.drop_games(|inner| {
-                if inner.running.is_some() || !inner.halted() || inner.entries.is_empty() {
+                let front = inner.entries.first().map(QueueEntry::id);
+                if inner.running.is_some() || !inner.halted() || front != Some(EntryId::Game(rom_id)) {
                     return None;
                 }
                 let removed = games([inner.entries.remove(0)]);
@@ -159,7 +161,11 @@ impl DownloadManager {
             return;
         }
         self.command(|inner| {
-            let Some(running) = inner.running.as_mut().filter(|r| r.phase != Phase::Finishing) else {
+            let Some(running) = inner
+                .running
+                .as_mut()
+                .filter(|r| r.game.rom.id == rom_id && r.phase != Phase::Finishing)
+            else {
                 return false;
             };
             running.cancel.cancel();

@@ -100,8 +100,8 @@ impl DownloadService for RealDownloads {
     fn remove_waiting(&self) {
         self.0.remove_waiting();
     }
-    fn cancel_current(&self) {
-        self.0.cancel_current();
+    fn cancel_current(&self, rom_id: i64) {
+        self.0.cancel_current(rom_id);
     }
     fn pause(&self) {
         self.0.pause();

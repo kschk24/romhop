@@ -368,11 +368,15 @@ impl DownloadService for FakeDownloads {
         let keep = usize::from(halted(&self.state()));
         self.edit_waiting("remove_waiting", |waiting| waiting.truncate(keep));
     }
-    fn cancel_current(&self) {
+    fn cancel_current(&self, rom_id: i64) {
         self.command("cancel_current", |s| {
-            if s.current.take().is_some() {
+            if s.current.as_ref().is_some_and(|c| c.game.rom.id == rom_id) {
+                s.current = None;
                 s.run.cancelled += 1;
-            } else if halted(s) && !s.waiting.is_empty() {
+            } else if s.current.is_none()
+                && halted(s)
+                && s.waiting.first().map(QueueEntry::id) == Some(EntryId::Game(rom_id))
+            {
                 s.waiting = s.waiting[1..].into();
                 s.run.cancelled += 1;
             }

@@ -109,17 +109,23 @@ impl DownloadBar {
         let downloads = self.ui.services.downloads.clone();
         let picked =
             |ids: Vec<i64>| -> Vec<Rom> { self.selected.iter().filter(|r| ids.contains(&r.id)).cloned().collect() };
+        let shown = self.vm.card_game();
+        let cancel = || {
+            if let Some(id) = shown {
+                downloads.cancel_current(id);
+            }
+        };
         match action {
             FooterAction::Download => return self.add(picked(self.vm.download_ids()), cx),
             FooterAction::Remove => {
                 let roms = picked(self.vm.removable_ids());
                 self.ui.events.emit(AppEvent::OpenDialog(DialogRequest::Remove(roms)));
             }
-            FooterAction::Cancel => downloads.cancel_current(),
+            FooterAction::Cancel => cancel(),
             // The waiting games first, so none of them starts in between.
             FooterAction::CancelAll => {
                 downloads.remove_waiting();
-                downloads.cancel_current();
+                cancel();
             }
             FooterAction::Resume => downloads.resume(),
             FooterAction::TryAgain => downloads.retry_problem(),

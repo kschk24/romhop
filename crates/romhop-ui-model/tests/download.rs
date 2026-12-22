@@ -418,3 +418,11 @@ fn a_failed_game_of_the_fake_queue_is_counted() {
         ["Download of Snes Game 2 failed: Could not reach RomM: connection refused"]
     );
 }
+
+#[test]
+fn a_cancel_click_means_the_game_the_footer_shows() {
+    assert_eq!(vm(running(Phase::Downloading)).card_game(), Some(1));
+    assert_eq!(vm(state(None, &[2, 3], Halt::Paused)).card_game(), Some(2));
+    assert_eq!(vm(state(None, &[2, 3], Halt::None)).card_game(), None);
+    assert_eq!(vm(state(None, &[2], Halt::InstallingUpdate)).card_game(), None);
+}
