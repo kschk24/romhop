@@ -10,8 +10,12 @@ use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
-use romhop_ui_model::fakes::Fakes;
+use romhop_ui_model::fakes::{Fakes, sample_roms};
 use romhop_ui_model::{DialogRequest, Route};
+
+#[path = "../examples/widgets/page.rs"]
+mod widgets_page;
+use widgets_page::WidgetsPage;
 
 struct Shot {
     name: &'static str,
@@ -47,6 +51,21 @@ fn screenshots() {
         Shot {
             dialog: Some(DialogRequest::Upload),
             ..shot("dialog-min", 820., 600., Theme::moss_dark(), Route::Library)
+        },
+        // More games than fit: the body scrolls, title and buttons stay.
+        Shot {
+            dialog: Some(DialogRequest::Remove(
+                sample_roms()
+                    .into_iter()
+                    .cycle()
+                    .take(30)
+                    .map(|mut r| {
+                        r.missing_from_fs = true;
+                        r
+                    })
+                    .collect(),
+            )),
+            ..shot("dialog-tall", 820., 600., Theme::moss_dark(), Route::Library)
         },
     ];
     for s in shots {
@@ -88,5 +107,22 @@ fn screenshots() {
         cx.run_until_parked();
         let image = cx.capture_screenshot(window.into()).unwrap();
         image.save(dir.join(format!("{}.png", s.name))).unwrap();
+    }
+    for (name, theme) in [("widgets", Theme::moss_dark()), ("widgets-light", Theme::moss_light())] {
+        let text = gpui_platform::current_platform(true).text_system();
+        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
+        cx.update(|cx| {
+            load_fonts(cx);
+            cx.set_global(theme);
+        });
+        let window = cx
+            .open_window(size(px(900.), px(560.)), |_, cx| cx.new(WidgetsPage::new))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, _| window.refresh())
+            .unwrap();
+        cx.run_until_parked();
+        let image = cx.capture_screenshot(window.into()).unwrap();
+        image.save(dir.join(format!("{name}.png"))).unwrap();
     }
 }

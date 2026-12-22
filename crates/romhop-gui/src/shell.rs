@@ -6,7 +6,10 @@
 //! `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the window quits.
 use std::time::Duration;
 
-use gpui::{AnyView, Context, Entity, FontWeight, IntoElement, Render, Role, Window, div, prelude::*, px};
+use gpui::{
+    AnyView, App, Context, Entity, FocusHandle, FontWeight, IntoElement, KeyBinding, Render, Role, Window, actions,
+    div, prelude::*, px,
+};
 use romhop_ui_model::vm::layout;
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
@@ -43,7 +46,20 @@ pub enum ActiveDialog {
     Remove(Entity<RemoveDialog>),
 }
 
+actions!(dialog, [DialogCancel]);
+
 impl ActiveDialog {
+    /// The dialog's cancel action, run by Escape.
+    fn cancel(&self, cx: &mut App) {
+        match self {
+            ActiveDialog::Wizard(e) => e.update(cx, |v, cx| v.cancel(cx)),
+            ActiveDialog::Upload(e) => e.update(cx, |v, cx| v.cancel(cx)),
+            ActiveDialog::Scan(e) => e.update(cx, |v, cx| v.cancel(cx)),
+            ActiveDialog::Conflict(e) => e.update(cx, |v, cx| v.cancel(cx)),
+            ActiveDialog::Remove(e) => e.update(cx, |v, cx| v.cancel(cx)),
+        }
+    }
+
     fn view(&self) -> AnyView {
         match self {
             ActiveDialog::Wizard(e) => e.clone().into(),
@@ -69,6 +85,12 @@ pub struct Shell {
     pub update: Entity<UpdateBanner>,
     /// Open dialog, if any.
     pub dialog: Option<ActiveDialog>,
+    /// Focus scope of the dialog host: the focus stays inside it while a dialog is open.
+    pub dialog_focus: FocusHandle,
+    /// Set by `open_dialog`: the next render moves the focus in.
+    dialog_opened: bool,
+    /// What had the focus before the first dialog opened.
+    return_focus: Option<FocusHandle>,
     /// Conflict requests waiting while another dialog is open.
     pub queued: Vec<DialogRequest>,
     pub tray: Option<Box<dyn Tray>>,
@@ -91,6 +113,9 @@ impl Shell {
             toasts: cx.new(|cx| ToastHost::new(ui.clone(), cx)),
             update: cx.new(|cx| UpdateBanner::new(ui.clone(), cx)),
             dialog: None,
+            dialog_focus: cx.focus_handle(),
+            dialog_opened: false,
+            return_focus: None,
             queued: Vec::new(),
             tray,
             tray_vm: TrayVm::new(),
@@ -100,6 +125,7 @@ impl Shell {
         shell.gallery.update(cx, |g, cx| g.watch_detail(&detail, cx));
         // Panel shows/hides: the main row re-lays out.
         cx.observe(&detail, |_, _, cx| cx.notify()).detach();
+        cx.bind_keys([KeyBinding::new("escape", DialogCancel, Some("Dialog"))]);
         let settings = shell.ui.services.settings.load();
         if should_auto_launch(&settings, shell.ui.services.settings.has_token()) {
             shell.open_dialog(DialogRequest::Wizard, cx);
@@ -205,7 +231,41 @@ impl Shell {
             DialogRequest::Conflict(req) => ActiveDialog::Conflict(cx.new(|cx| ConflictDialog::new(ui, req, cx))),
             DialogRequest::Remove(roms) => ActiveDialog::Remove(cx.new(|cx| RemoveDialog::new(ui, roms, cx))),
         });
+        self.dialog_opened = true;
         cx.notify();
+    }
+
+    /// Move the focus into a newly opened dialog, keep it there, and give it back on close.
+    fn manage_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog.is_none() {
+            if let Some(focus) = self.return_focus.take() {
+                window.focus(&focus, cx);
+            }
+            return;
+        }
+        if std::mem::take(&mut self.dialog_opened) {
+            if self.return_focus.is_none() {
+                self.return_focus = window.focused(cx);
+            }
+            window.focus(&self.dialog_focus, cx);
+            // The dialog's controls exist once this frame is drawn.
+            window.on_next_frame(|window, cx| window.focus_next(cx));
+        } else if !self.dialog_focus.contains_focused(window, cx) {
+            // The focused control went away or got disabled.
+            window.focus(&self.dialog_focus, cx);
+        }
+    }
+
+    /// Tab / Shift+Tab inside a dialog: skip everything outside it.
+    fn tab_in_dialog(&self, step: fn(&mut Window, &mut App), window: &mut Window, cx: &mut App) {
+        // Bounded: a dialog without any tab stop would otherwise go around forever.
+        for _ in 0..1000 {
+            step(window, cx);
+            if self.dialog_focus.contains_focused(window, cx) {
+                return;
+            }
+        }
+        window.focus(&self.dialog_focus, cx);
     }
 
     /// One of the three route tabs. The active one runs down into the content panel, which is
@@ -259,6 +319,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.manage_focus(window, cx);
         let t = theme(cx);
         let w = f32::from(window.viewport_size().width);
         // A bar or panel of the frame.
@@ -343,8 +404,24 @@ impl Render for Shell {
                 .flex()
                 .items_center()
                 .justify_center()
+                // Dialogs are at most W-160 by H-120.
+                .px(px(80.))
+                .py(px(60.))
                 .bg(t.scrim)
                 .occlude()
+                .key_context("Dialog")
+                .track_focus(&self.dialog_focus)
+                .on_action(cx.listener(|this, _: &focus::FocusNext, window, cx| {
+                    this.tab_in_dialog(|w, cx| w.focus_next(cx), window, cx);
+                }))
+                .on_action(cx.listener(|this, _: &focus::FocusPrev, window, cx| {
+                    this.tab_in_dialog(|w, cx| w.focus_prev(cx), window, cx);
+                }))
+                .on_action(cx.listener(|this, _: &DialogCancel, _, cx| {
+                    if let Some(d) = &this.dialog {
+                        d.cancel(cx);
+                    }
+                }))
                 .child(d.view())
         });
         // Paint order (spec §5.1): background, bars, tabs, panels, footer, banner, toasts, scrim,

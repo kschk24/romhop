@@ -9,8 +9,8 @@ use romhop_gui::shell::Shell;
 use romhop_gui::theme::Theme;
 use romhop_gui::widgets::text_input::TextInput;
 use romhop_gui::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollbar, Segmented, focus};
-use romhop_ui_model::Route;
 use romhop_ui_model::fakes::Fakes;
+use romhop_ui_model::{DialogRequest, Route};
 
 #[derive(Default)]
 struct Page {
@@ -263,4 +263,64 @@ fn the_route_tabs_are_the_first_tab_stops(cx: &mut TestAppContext) {
     press(cx, "shift-tab");
     press(cx, "space");
     cx.read(|cx| assert_eq!(shell.read(cx).route, Route::Library));
+}
+
+#[gpui::test]
+fn a_dialog_holds_the_focus_closes_on_escape_and_gives_the_focus_back(cx: &mut TestAppContext) {
+    let (events, rx) = romhop_ui_model::channel();
+    let ui = Ui {
+        services: Fakes::new().services(),
+        events,
+        platform: std::sync::Arc::new(NullPlatform),
+    };
+    cx.update(|cx| {
+        cx.set_global(Theme::moss_dark());
+        cx.set_global(ui.clone());
+        focus::bind_keys(cx);
+    });
+    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(ui, rx, None, cx));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let inside =
+        |cx: &mut VisualTestContext| cx.update(|window, cx| shell.read(cx).dialog_focus.contains_focused(window, cx));
+    // What the app's frame loop does for `on_next_frame`.
+    let frame = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+    };
+
+    press(cx, "tab"); // Library tab
+    let opener = cx.update(|window, cx| window.focused(cx)).expect("a tab has the focus");
+    shell.update(cx, |s, cx| {
+        s.open_dialog(DialogRequest::Upload, cx);
+        s.open_dialog(DialogRequest::Upload, cx); // queued
+    });
+    frame(cx);
+    for _ in 0..12 {
+        press(cx, "tab");
+        assert!(inside(cx), "Tab left the dialog");
+    }
+    for _ in 0..12 {
+        press(cx, "shift-tab");
+        assert!(inside(cx), "Shift+Tab left the dialog");
+    }
+    // A click on the backdrop does nothing.
+    cx.simulate_click(point(px(10.), px(10.)), Modifiers::none());
+    cx.read(|cx| assert!(shell.read(cx).dialog.is_some()));
+    assert!(inside(cx));
+    press(cx, "escape");
+    cx.executor().advance_clock(std::time::Duration::from_millis(100));
+    cx.run_until_parked();
+    frame(cx);
+    cx.read(|cx| assert!(shell.read(cx).dialog.is_some(), "the queued dialog opens"));
+    assert!(inside(cx));
+    press(cx, "escape");
+    cx.executor().advance_clock(std::time::Duration::from_millis(100));
+    cx.run_until_parked();
+    frame(cx);
+    cx.read(|cx| assert!(shell.read(cx).dialog.is_none()));
+    cx.update(|window, cx| assert_eq!(window.focused(cx), Some(opener.clone())));
 }

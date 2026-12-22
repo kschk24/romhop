@@ -6,7 +6,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, UploadEvent};
 use crate::Ui;
 use crate::run_bg;
 use crate::theme::theme;
-use crate::widgets::{Button, ButtonKind, Checkbox, dialog_frame};
+use crate::widgets::{Button, ButtonKind, Checkbox, Dialog};
 
 /// Scan summary, collisions, unmatched picker (checkboxes, select all) and Upload selected with
 /// progress and log. The core upload path creates missing platforms itself, so the platform prompt
@@ -48,6 +48,10 @@ impl ScanDialog {
         self.shift_down = shift;
     }
 
+    pub fn cancel(&mut self, _cx: &mut Context<Self>) {
+        self.ui.events.emit(AppEvent::CloseDialog);
+    }
+
     fn start(&mut self, cx: &mut Context<Self>) {
         let games = self.vm.selected_candidates();
         if games.is_empty() || self.cancel.is_some() {
@@ -79,12 +83,7 @@ impl Render for ScanDialog {
         let uploading = self.cancel.is_some();
         let any_selected = (0..unmatched.len()).any(|i| self.vm.is_selected(i));
 
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .min_w(px(520.))
-            .child(self.vm.headline());
+        let mut body = div().flex().flex_col().gap_2().child(self.vm.headline());
         if let Some(text) = self.vm.collisions_text() {
             body = body.child(div().text_color(t.warn).child(text));
         }
@@ -94,12 +93,14 @@ impl Render for ScanDialog {
                 div()
                     .flex()
                     .gap_1()
-                    .child(Button::new("scan-all", "Select all").on_click(cx.listener(
-                        |this: &mut Self, _: &ClickEvent, _window, cx| {
-                            this.vm.select_all();
-                            cx.notify();
-                        },
-                    ))),
+                    .child(
+                        Button::new("scan-all", "Select all")
+                            .on_surface(t.raised)
+                            .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
+                                this.vm.select_all();
+                                cx.notify();
+                            })),
+                    ),
             );
             let mut list = div()
                 .id("scan-list")
@@ -110,6 +111,7 @@ impl Render for ScanDialog {
                 .overflow_y_scroll();
             for (i, game) in unmatched.iter().enumerate() {
                 let boxed = Checkbox::new(format!("scan-check-{i}"), self.vm.is_selected(i))
+                    .on_surface(t.raised)
                     .label(game.game_name.clone())
                     .on_click(cx.listener(move |this: &mut Self, ev: &ClickEvent, _window, cx| {
                         this.vm.click(i, ev.modifiers().shift);
@@ -155,35 +157,40 @@ impl Render for ScanDialog {
         if let Some(cancel) = self.cancel.clone() {
             footer.push(
                 Button::new("scan-stop", "Stop")
+                    .on_surface(t.raised)
                     .on_click(cx.listener(move |_this: &mut Self, _: &ClickEvent, _window, _cx| cancel.cancel()))
                     .into_any_element(),
             );
         }
         footer.push(if any_selected && !uploading {
             Button::new("scan-upload", "Upload selected")
+                .on_surface(t.raised)
                 .primary()
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| this.start(cx)))
                 .into_any_element()
         } else {
             Button::new("scan-upload", "Upload selected")
+                .on_surface(t.raised)
                 .disabled(true)
                 .into_any_element()
         });
         footer.push(
             Button::new("scan-ok", "OK")
+                .on_surface(t.raised)
                 .kind(if !any_selected {
                     ButtonKind::Primary
                 } else {
                     ButtonKind::Secondary
                 })
-                .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, _cx| {
-                    this.ui.events.emit(AppEvent::CloseDialog);
-                }))
+                .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| this.cancel(cx)))
                 .into_any_element(),
         );
 
-        dialog_frame("Scan results", body.into_any_element(), footer, cx).on_modifiers_changed(
-            cx.listener(|this: &mut Self, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)),
-        )
+        Dialog::new("Scan results", 640.)
+            .body(body)
+            .footer(footer)
+            .on_modifiers_changed(
+                cx.listener(|this: &mut Self, ev: &ModifiersChangedEvent, _, _| this.on_modifiers(ev)),
+            )
     }
 }

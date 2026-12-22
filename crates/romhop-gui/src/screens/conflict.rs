@@ -9,7 +9,8 @@ use romhop_ui_model::vm::conflict::{
 };
 
 use crate::Ui;
-use crate::widgets::{Button, dialog_frame};
+use crate::theme::theme;
+use crate::widgets::{Button, Dialog};
 
 /// Shows both times, Keep local / Use remote; sends the choice on `request.reply` then emits `CloseDialog`.
 pub struct ConflictDialog {
@@ -33,6 +34,11 @@ impl ConflictDialog {
         let _ = (event, cx);
     }
 
+    /// Escape keeps the local save.
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.choose(ConflictChoice::KeepLocal, cx);
+    }
+
     fn choose(&mut self, choice: ConflictChoice, cx: &mut Context<Self>) {
         if let Some(reply) = self.reply.take() {
             let _ = reply.send(choice);
@@ -44,6 +50,7 @@ impl ConflictDialog {
 
 impl Render for ConflictDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme(cx);
         let body = div()
             .flex()
             .flex_col()
@@ -54,13 +61,15 @@ impl Render for ConflictDialog {
             .child("Which version do you want to keep?")
             .into_any_element();
         let keep = Button::new("conflict-keep-local", "Keep local")
+            .on_surface(t.raised)
             .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::KeepLocal, cx)))
             .into_any_element();
         let take = Button::new("conflict-take-remote", "Take remote")
+            .on_surface(t.raised)
             .primary()
             .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::UseRemote, cx)))
             .into_any_element();
-        dialog_frame("Save conflict", body, vec![keep, take], cx)
+        Dialog::new("Save conflict", 520.).body(body).footer(vec![keep, take])
     }
 }
 

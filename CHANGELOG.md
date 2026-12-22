@@ -210,6 +210,7 @@ All notable changes to romhop are documented here. Format loosely follows
   - Buttons and checkboxes are reachable with Tab and work with Enter and Space; keyboard focus shows a ring. A checkbox label is part of the click target, search fields have a clear button, and busy indicators stand still when the desktop asks for reduced motion.
   - New shared widgets: a keyboard-driven dropdown (single and multiple choice, counts, type-ahead), a segmented choice and a draggable scrollbar.
   - The window has the stripe frame with frog and wordmark, colored tabs that run into the content panel, and a minimum size of 820×600. The detail panel is narrower (284 px), and the gallery no longer clips its last column.
+  - Dialogs keep the keyboard focus inside and give it back on close. Esc runs the dialog's cancel action (a save conflict keeps the local file; nothing happens while saving or removing), clicks on the backdrop do nothing, and long content scrolls while title and buttons stay visible.
 
 
 ## [v0.1.4] — 2026-06-17

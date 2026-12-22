@@ -10,7 +10,7 @@ use romhop_ui_model::vm::wizard::{self, NextAction, TestState, WizardPage, Wizar
 use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, ServiceResult};
 
 use crate::widgets::text_input::{TextInput, TextInputEvent};
-use crate::widgets::{Button, Checkbox, dialog_frame};
+use crate::widgets::{Button, Checkbox, Dialog};
 use crate::{Ui, run_bg, theme};
 
 /// Which path field a Browse/Changed belongs to.
@@ -206,6 +206,13 @@ impl WizardDialog {
         .detach();
     }
 
+    /// Ignored while the settings are being saved.
+    pub fn cancel(&mut self, _cx: &mut Context<Self>) {
+        if !self.saving {
+            self.ui.events.emit(AppEvent::CloseDialog);
+        }
+    }
+
     fn finish(&mut self, cx: &mut Context<Self>) {
         if self.saving {
             return;
@@ -264,9 +271,11 @@ impl WizardDialog {
     }
 
     fn path_row(&self, label: &str, id: &'static str, field: PathField, cx: &mut Context<Self>) -> AnyElement {
+        let t = theme::theme(cx);
         let input = self.input_for(field).clone();
-        let browse =
-            Button::new(id, "Browse\u{2026}").on_click(cx.listener(move |this, _, _, cx| this.browse(field, cx)));
+        let browse = Button::new(id, "Browse\u{2026}")
+            .on_surface(t.raised)
+            .on_click(cx.listener(move |this, _, _, cx| this.browse(field, cx)));
         Self::row(
             label,
             div()
@@ -285,10 +294,12 @@ impl WizardDialog {
             WizardPage::Connection => {
                 let test_btn = if self.vm.can_test() {
                     Button::new("wiz-test", "Test connection")
+                        .on_surface(t.raised)
                         .on_click(cx.listener(|this, _, _, cx| this.start_test(cx)))
                         .into_any_element()
                 } else {
                     Button::new("wiz-test", "Testing\u{2026}")
+                        .on_surface(t.raised)
                         .disabled(true)
                         .into_any_element()
                 };
@@ -322,6 +333,7 @@ impl WizardDialog {
                 .child(
                     div().child(
                         Button::new("wiz-detect", "Detect from RetroArch")
+                            .on_surface(t.raised)
                             .on_click(cx.listener(|this, _, _, cx| this.detect(cx))),
                     ),
                 )
@@ -334,6 +346,7 @@ impl WizardDialog {
                     .gap_3()
                     .child(
                         Checkbox::new("wiz-scan", on)
+                            .on_surface(t.raised)
                             .label("Scan local library now to enable save sync for existing games")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let on = !this.vm.scan();
@@ -352,13 +365,16 @@ impl WizardDialog {
     }
 
     fn footer(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let t = theme::theme(cx);
         let mut out = vec![
             Button::new("wiz-cancel", "Cancel")
-                .on_click(cx.listener(|this, _, _, _| this.ui.events.emit(AppEvent::CloseDialog)))
+                .on_surface(t.raised)
+                .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
                 .into_any_element(),
         ];
         out.push(if self.vm.can_back() {
             Button::new("wiz-back", "Back")
+                .on_surface(t.raised)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.vm.back();
                     this.error = None;
@@ -366,17 +382,23 @@ impl WizardDialog {
                 }))
                 .into_any_element()
         } else {
-            Button::new("wiz-back", "Back").disabled(true).into_any_element()
+            Button::new("wiz-back", "Back")
+                .on_surface(t.raised)
+                .disabled(true)
+                .into_any_element()
         });
         out.push(match self.vm.page() {
             WizardPage::Finish if !self.saving => Button::new("wiz-finish", "Finish")
+                .on_surface(t.raised)
                 .primary()
                 .on_click(cx.listener(|this, _, _, cx| this.finish(cx)))
                 .into_any_element(),
             WizardPage::Finish => Button::new("wiz-finish", "Saving\u{2026}")
+                .on_surface(t.raised)
                 .disabled(true)
                 .into_any_element(),
             _ if self.vm.next_enabled() => Button::new("wiz-next", self.vm.next_label())
+                .on_surface(t.raised)
                 .primary()
                 .on_click(cx.listener(|this, _, _, cx| {
                     if this.vm.next_clicked() == NextAction::StartTest {
@@ -386,6 +408,7 @@ impl WizardDialog {
                 }))
                 .into_any_element(),
             _ => Button::new("wiz-next", self.vm.next_label())
+                .on_surface(t.raised)
                 .disabled(true)
                 .into_any_element(),
         });
@@ -401,16 +424,11 @@ impl Render for WizardDialog {
             WizardPage::Paths => "romhop setup: Local folders",
             WizardPage::Finish => "romhop setup: Finish",
         };
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .min_w(gpui::px(520.))
-            .child(self.body(cx));
+        let mut body = div().flex().flex_col().gap_3().child(self.body(cx));
         if let Some(err) = &self.error {
             body = body.child(div().text_color(t.error).child(SharedString::from(err.clone())));
         }
         let footer = self.footer(cx);
-        dialog_frame(title, body.into_any_element(), footer, cx)
+        Dialog::new(title, 560.).body(body).footer(footer)
     }
 }

@@ -1,0 +1,105 @@
+//! The frame of a dialog (spec §5.6): title, scrolling body, footer buttons. The shell's dialog host
+//! draws the backdrop, keeps the focus inside and handles Escape.
+use gpui::{
+    AnyElement, App, FontWeight, IntoElement, ModifiersChangedEvent, RenderOnce, ScrollHandle, SharedString, Window,
+    div, prelude::*, px,
+};
+
+use super::Scrollbar;
+use crate::theme::theme;
+
+type ModifiersHandler = Box<dyn Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static>;
+
+/// `Dialog::new(title, width).body(..).footer(..)`. Controls inside sit on `theme.raised`. The main
+/// button goes last in the footer.
+#[derive(IntoElement)]
+pub struct Dialog {
+    title: SharedString,
+    width: f32,
+    body: Option<AnyElement>,
+    footer: Vec<AnyElement>,
+    on_modifiers: Option<ModifiersHandler>,
+}
+
+impl Dialog {
+    pub fn new(title: impl Into<SharedString>, width: f32) -> Self {
+        Self {
+            title: title.into(),
+            width,
+            body: None,
+            footer: Vec::new(),
+            on_modifiers: None,
+        }
+    }
+
+    pub fn body(mut self, body: impl IntoElement) -> Self {
+        self.body = Some(body.into_any_element());
+        self
+    }
+
+    pub fn footer(mut self, footer: Vec<AnyElement>) -> Self {
+        self.footer = footer;
+        self
+    }
+
+    pub fn on_modifiers_changed(mut self, f: impl Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_modifiers = Some(Box::new(f));
+        self
+    }
+}
+
+impl RenderOnce for Dialog {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let t = theme(cx);
+        let scroll = window
+            .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let frame = div()
+            .id("dialog")
+            .w(px(self.width))
+            // The host leaves 80 px at the sides and 60 px above and below.
+            .max_w_full()
+            .max_h_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_5()
+            .bg(t.raised)
+            .text_color(t.text)
+            .border_1()
+            .border_color(t.border_strong)
+            .rounded(px(t.radius))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(t.font_size_title))
+                    .font_weight(FontWeight::BOLD)
+                    .child(self.title),
+            )
+            .child(
+                div()
+                    .relative()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    // The scroll area clips, so it keeps 4 px around its content for the focus ring.
+                    .mx(px(-4.))
+                    .child(
+                        div()
+                            .id("dialog-body")
+                            .min_h_0()
+                            .p_1()
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .children(self.body),
+                    )
+                    .child(Scrollbar::new("dialog-scrollbar", &scroll)),
+            )
+            .child(div().flex_none().flex().justify_end().gap_3().children(self.footer));
+        match self.on_modifiers {
+            Some(f) => frame.on_modifiers_changed(f),
+            None => frame,
+        }
+    }
+}

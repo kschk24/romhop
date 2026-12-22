@@ -1,10 +1,10 @@
 //! Remove-from-local-library dialog (TASK-074). Logic: `romhop_ui_model::vm::remove`.
-use gpui::{ClickEvent, Context, IntoElement, Render, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, IntoElement, Render, Window, div, prelude::*};
 use romhop_ui_model::vm::remove::{ConfirmTier, RemoveVm};
 use romhop_ui_model::{ActivityKind, AppEvent, Rom};
 
 use crate::theme::theme;
-use crate::widgets::{Button, Checkbox, dialog_frame};
+use crate::widgets::{Button, Checkbox, Dialog};
 use crate::{Ui, run_bg};
 
 /// Title, local-only games in red, "Also delete save files and savestates" checkbox (default off), the
@@ -29,6 +29,13 @@ impl RemoveDialog {
     }
 
     pub fn on_event(&mut self, _event: &AppEvent, _cx: &mut Context<Self>) {}
+
+    /// Close without removing; ignored while files are being deleted.
+    pub fn cancel(&mut self, _cx: &mut Context<Self>) {
+        if !self.busy {
+            self.ui.events.emit(AppEvent::CloseDialog);
+        }
+    }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
         if self.busy || !self.vm.can_confirm() {
@@ -69,7 +76,7 @@ impl RemoveDialog {
 impl Render for RemoveDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme(cx);
-        let mut body = div().flex().flex_col().gap_2().min_w(px(420.)).child(self.vm.title());
+        let mut body = div().flex().flex_col().gap_2().child(self.vm.title());
 
         let local_only = self.vm.local_only();
         if !local_only.is_empty() {
@@ -88,6 +95,7 @@ impl Render for RemoveDialog {
 
         body = body.child(
             Checkbox::new("remove-saves", self.vm.delete_saves())
+                .on_surface(t.raised)
                 .label("Also delete save files and savestates")
                 .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
                     let on = !this.vm.delete_saves();
@@ -99,6 +107,7 @@ impl Render for RemoveDialog {
         if self.vm.tier() == ConfirmTier::Strong {
             body = body.child(
                 Checkbox::new("remove-understood", self.vm.understood())
+                    .on_surface(t.raised)
                     .label("I understand this cannot be undone")
                     .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| {
                         let on = !this.vm.understood();
@@ -114,24 +123,23 @@ impl Render for RemoveDialog {
 
         let footer = vec![
             Button::new("remove-cancel", "Cancel")
-                .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, _cx| {
-                    if !this.busy {
-                        this.ui.events.emit(AppEvent::CloseDialog);
-                    }
-                }))
+                .on_surface(t.raised)
+                .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| this.cancel(cx)))
                 .into_any_element(),
             if self.vm.can_confirm() && !self.busy {
                 Button::new("remove-confirm", "Remove")
+                    .on_surface(t.raised)
                     .primary()
                     .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _window, cx| this.confirm(cx)))
                     .into_any_element()
             } else {
                 Button::new("remove-confirm", if self.busy { "Removing…" } else { "Remove" })
+                    .on_surface(t.raised)
                     .disabled(true)
                     .into_any_element()
             },
         ];
 
-        dialog_frame("Remove from local library", body.into_any_element(), footer, cx)
+        Dialog::new("Remove from local library", 520.).body(body).footer(footer)
     }
 }
