@@ -811,15 +811,15 @@ impl GalleryView {
                     this.refresh(cx);
                 }))
         });
-        let clear = (self.vm.selection_count() > 0).then(|| {
-            Button::new("clear-selection", layout.clear_selection_label())
-                .ghost()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.vm.clear_selection();
-                    this.emit_selection();
-                    this.refresh(cx);
-                }))
-        });
+        // Always there, so it can be found before anything is selected.
+        let clear = Button::new("clear-selection", layout.clear_selection_label())
+            .ghost()
+            .disabled(self.vm.selection_count() == 0)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.vm.clear_selection();
+                this.emit_selection();
+                this.refresh(cx);
+            }));
         let sort = self.vm.sort();
         let sort = Self::with_tooltip("sort-tip", sort.control_label(layout.narrow()), &self.sort_menu);
         let second = div()
@@ -835,7 +835,7 @@ impl GalleryView {
                     .child(count),
             )
             .children(select_all)
-            .children(clear)
+            .child(clear)
             .child(div().flex_1())
             .child(sort);
 

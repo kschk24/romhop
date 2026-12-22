@@ -89,6 +89,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Rust GUI: the library appears at once from the last launch and refreshes in the background; a refresh keeps the selection, and a failed one keeps the list. Fetching the library takes about half as long (TASK-081).
 - Rust GUI: downloads interrupted by quitting resume at the next start; cancelled ones do not. A setup error (e.g. a bad ROMs folder) keeps them queued and shows the failure. Cancel drops only the game being downloaded and the queue moves on (Cancel all drops everything); a queued update is an entry like any other and starts when the queue reaches it (TASK-082).
 - Rust GUI: resumed downloads start at launch without first fetching the whole library, and the footer shows them at once.
+- Rust GUI: "Clear selection" is always visible again, greyed out while nothing is selected.
 - Rust GUI tray: "Stop sync" / "Start sync" did nothing (nobody handled `SyncToggleRequested`); the sync indicator now toggles sync from the tray menu.
 - Rust GUI tray (Linux): the AppIndicator backend has no tooltips, so download progress and sync state now show as a disabled first line in the tray menu; the tray icon colour, menu and that line follow the sync indicator (Stop/Off now turns the icon grey).
 
