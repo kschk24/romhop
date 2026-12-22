@@ -289,8 +289,9 @@ impl DownloadManager {
             before = done;
             self.deliver();
         };
+        // Read first so that a broken file fails the game before anything is fetched.
         let mut cache = MappingCache::load(&self.deps.mapping_cache_path)?;
-        let outcome = download_game(
+        download_game(
             &game.rom,
             client,
             settings,
@@ -302,9 +303,7 @@ impl DownloadManager {
                 on_progress: &mut progress,
                 on_received: Some(&mut received),
             },
-        )?;
-        cache.save()?;
-        Ok(outcome)
+        )
     }
 
     /// Fill in the games of an old queue from the server list, all at once: listing takes seconds.

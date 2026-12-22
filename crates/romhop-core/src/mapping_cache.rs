@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +103,19 @@ impl MappingCache {
             .collect();
         write_atomic(&self.path, to_json_ascii_pretty(&disk)?.as_bytes())
     }
+}
+
+/// Held by [`update`], so no writer of this process loses another's entries.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// Load the cache at `path`, `change` it and save it, one writer at a time. Returns what was saved. Call it when
+/// the change is known: what was read long before the write would undo what others saved meanwhile.
+pub fn update(path: &Path, change: impl FnOnce(&mut MappingCache)) -> Result<MappingCache> {
+    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = MappingCache::load(path)?;
+    change(&mut cache);
+    cache.save()?;
+    Ok(cache)
 }
 
 /// Shared by download and scan so both produce identical entries (uses `library::candidate_basenames`).

@@ -213,7 +213,7 @@ fn one_game_is_downloaded_or_found_and_the_caller_saves_the_seed() {
         local,
         GameOutcome::AlreadyLocal(e.settings.roms_root.join("gb").join("Local.gb"))
     );
-    assert!(!e.cache.path.exists(), "seeded in memory only");
+    assert!(e.cache.path.exists(), "saved at once");
     assert!(e.cache.entries().iter().any(|x| x.rom_id == 1));
 
     let fresh = get(&rom(2, "Fresh"), &mut e.cache);

@@ -1339,6 +1339,10 @@ fn a_cancelled_game_that_is_already_local_does_not_show_as_finished() {
     // Opens once the run reads.
     let mut pipe = std::fs::OpenOptions::new().write(true).open(&cache).unwrap();
     env.manager.cancel_current(1);
+    // Read again when the entry is saved: by then a plain file is there.
+    let plain = env.dir.path().join("plain.json");
+    std::fs::write(&plain, "[]").unwrap();
+    std::fs::rename(&plain, &cache).unwrap();
     pipe.write_all(b"[]").unwrap();
     drop(pipe);
     let state = env.until_done();
@@ -1365,4 +1369,28 @@ fn a_game_moved_to_the_new_address_while_connecting_is_looked_up_there() {
     let state = env.until_done();
     assert_eq!((state.run.downloaded, state.run.failed), (1, 0));
     assert_eq!(other.requested(), [1]);
+}
+
+#[test]
+fn a_cache_entry_written_during_a_download_survives() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    // Written by someone else, say a scan, while the game downloads.
+    let path = env.dir.path().join("mapping.json");
+    let mut cache = MappingCache::load(&path).unwrap();
+    cache.add(romhop_core::mapping_cache::seed_entry(77, "gb", "Other", &[]));
+    cache.save().unwrap();
+    env.server.release(1);
+    env.until_done();
+    let mut ids: Vec<i64> = MappingCache::load(&path)
+        .unwrap()
+        .entries()
+        .iter()
+        .map(|e| e.rom_id)
+        .collect();
+    ids.sort();
+    assert_eq!(ids, [1, 77]);
 }

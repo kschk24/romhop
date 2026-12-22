@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::{base_name, safe_component, tmp_path, write_atomic};
 use crate::library::{GameWriter, norm};
 use crate::local_index::index_local_library;
-use crate::mapping_cache::{MappingCache, seed_entry};
+use crate::mapping_cache::{MappingCache, RomEntry, seed_entry, update};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 use crate::romm_client::RommClient;
@@ -370,9 +370,14 @@ fn download_and_finalize(
         (target, vec![rom.fs_name.clone()])
     };
 
-    cache.add(seed_entry(rom.id, system, game_name, &cache_files));
-    cache.save()?;
+    remember(cache, seed_entry(rom.id, system, game_name, &cache_files))?;
     Ok(written)
+}
+
+/// Add `entry` to the cache file, keeping what others wrote since `cache` was loaded.
+fn remember(cache: &mut MappingCache, entry: RomEntry) -> Result<()> {
+    *cache = update(&cache.path, |fresh| fresh.add(entry))?;
+    Ok(())
 }
 
 /// What [`download_game`] did; the path is the game's first local file or its `.m3u`.
@@ -393,7 +398,7 @@ pub struct GameOptions<'a> {
 }
 
 /// One game: an already-local one (same file name in the ES-DE layout) is only mapped for save sync, any other is
-/// downloaded with [`download_rom`]. The mapping of an already-local game is not saved; the caller saves `cache`.
+/// downloaded with [`download_rom`]. Either way the mapping is saved.
 pub fn download_game(
     rom: &Rom,
     client: &RommClient,
@@ -405,7 +410,7 @@ pub fn download_game(
     let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
     let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
     if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
-        cache.add(seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names));
+        remember(cache, seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names))?;
         let path = match local.file_names.first() {
             Some(f) => game_file_path(local, &settings.roms_root, f),
             None => settings.roms_root.join(&system).join(&rom.fs_name),
@@ -479,7 +484,7 @@ pub struct BatchOptions<'a> {
 }
 
 /// [`download_game`] for `roms`, one after the other. Per-item failures are reported and counted, the batch goes on.
-/// The cache is saved at the end. No printing: frontends turn `on_event` into text or UI events.
+/// The cache is saved after each game. No printing: frontends turn `on_event` into text or UI events.
 pub fn download_batch(
     roms: &[Rom],
     client: &RommClient,
@@ -540,7 +545,6 @@ pub fn download_batch(
             }
         }
     }
-    cache.save()?;
     log::info!("download batch done: {sum:?}");
     Ok(sum)
 }
