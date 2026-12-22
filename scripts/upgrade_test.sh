@@ -15,6 +15,8 @@ mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 # No FUSE on CI runners.
 export APPIMAGE_EXTRACT_AND_RUN=1
+# Nor a keyring: v0.1.4 reads the token before every command and crashes without a backend.
+export PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring
 
 install_dir="$HOME/.local/lib/romhop"
 launcher="$install_dir/romhop"
