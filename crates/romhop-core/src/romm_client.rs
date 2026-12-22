@@ -1,10 +1,16 @@
 //! Port of `romm_client.py` (list/ping/platforms). Sync, `ureq` 3. Content streaming lives in `romm_content.rs`.
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::model::Rom;
 
+/// Longest silence tolerated on any single read or write. Restarts with every byte moved, so long transfers pass.
+const IO_TIMEOUT: Duration = Duration::from_secs(60);
+/// `/complete` answers only after the server has assembled the whole file.
+const COMPLETE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Rows per `/api/roms` page. The server caps `limit`; paging continues until `total`.
 /// One large page: a request costs the server about a second however small it is.
 const PAGE_SIZE: u64 = 1000;
@@ -24,24 +30,24 @@ pub struct RommClient {
     pub(crate) agent: ureq::Agent,
     pub(crate) base_url: String,
     pub(crate) token: String,
+    pub(crate) complete_timeout: Duration,
 }
 
 impl RommClient {
     /// Agent does NOT turn HTTP status into errors (`http_status_as_error(false)`): callers map status to `Error::Http`.
     /// Trailing `/` of `base_url` is trimmed. Empty `token` sends no Authorization header.
     pub fn new(base_url: &str, token: &str) -> Self {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            // No global timeout: it also covers body reads and would abort long rom streams.
-            .timeout_connect(Some(std::time::Duration::from_secs(30)))
-            .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
-            .build()
-            .into();
         RommClient {
-            agent,
+            agent: agent(IO_TIMEOUT),
+            complete_timeout: COMPLETE_TIMEOUT,
             base_url: base_url.trim_end_matches('/').to_string(),
             token: token.to_string(),
         }
+    }
+    /// Shorten the network limits (tests): `io` = longest silence per read/write, `complete` = `/complete` budget.
+    pub fn set_timeouts(&mut self, io: Duration, complete: Duration) {
+        self.agent = agent(io);
+        self.complete_timeout = complete;
     }
     pub fn set_token(&mut self, token: &str) {
         self.token = token.to_string();
@@ -192,6 +198,18 @@ impl RommClient {
             .map_err(map_ureq_error)?;
         Ok(serde_json::from_str(&text)?)
     }
+}
+
+fn agent(io: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        // No global timeout: it also covers body reads and would abort long rom streams.
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(io))
+        .timeout_per_read(Some(io))
+        .timeout_per_write(Some(io))
+        .build()
+        .into()
 }
 
 /// Characters not allowed raw in a URI (besides controls and non-ASCII, which are always encoded).

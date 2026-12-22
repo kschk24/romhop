@@ -255,11 +255,19 @@ fn batch_continues_after_item_error_and_clears_session_on_clean_finish() {
 /// Fake RomM that serves both the upload REST calls and the Socket.IO scan on one port (tiny_http upgrades
 /// `/ws/socket.io/` to a websocket). Answers the quick scan with `scan:done`, then lists one rom.
 fn fake_with_scan() -> RommClient {
+    fake_with_scan_answering(201, true).0
+}
+
+/// `complete` = status of `/complete`; `listed` = whether the rom shows up in `/api/roms` after the scan.
+fn fake_with_scan_answering(complete: u16, listed: bool) -> (RommClient, Arc<Mutex<Vec<String>>>) {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let seen = log.clone();
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     std::thread::spawn(move || {
         for mut req in server.incoming_requests() {
             let path = req.url().to_string();
+            seen.lock().unwrap().push(path.clone());
             if path.starts_with("/ws/socket.io/") {
                 let key = req
                     .headers()
@@ -299,6 +307,10 @@ fn fake_with_scan() -> RommClient {
             req.as_reader().read_to_end(&mut sink).unwrap();
             let (status, body) = if path == "/api/roms/upload/start" {
                 (200, r#"{"upload_id":"u1"}"#.to_string())
+            } else if path.ends_with("/complete") {
+                (complete, String::new())
+            } else if path.starts_with("/api/roms?") && !listed {
+                (200, r#"{"items":[],"total":0}"#.to_string())
             } else if path.starts_with("/api/roms?") {
                 (
                     200,
@@ -310,7 +322,60 @@ fn fake_with_scan() -> RommClient {
             let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(status));
         }
     });
-    RommClient::new(&format!("http://127.0.0.1:{port}"), "tok")
+    (RommClient::new(&format!("http://127.0.0.1:{port}"), "tok"), log)
+}
+
+fn upload_one(client: &RommClient, e: &mut Env) -> (romhop_core::upload_game::UploadResult, Vec<UploadEvent>) {
+    let root = e.dir.path().join("roms");
+    write(&root, "gb/Game.gb", b"1234");
+    let g = game("gb", "Game", &["Game.gb"]);
+    let mut events = Vec::new();
+    let mut ev = |x: UploadEvent| events.push(x);
+    let mut opts = UploadOptions {
+        scan_timeout: Duration::from_secs(5),
+        on_event: Some(&mut ev),
+        ..Default::default()
+    };
+    let r = upload_game(&g, client, 3, "gb", &root, &mut e.cache, &e.session, &mut opts).unwrap();
+    drop(opts);
+    (r, events)
+}
+
+#[test]
+fn unknown_complete_result_that_romm_lists_is_a_success() {
+    let (client, log) = fake_with_scan_answering(504, true);
+    let mut e = env();
+    let (r, events) = upload_one(&client, &mut e);
+
+    assert_eq!(r.uploaded_files, vec!["Game.gb".to_string()]);
+    assert!(r.unconfirmed_files.is_empty() && r.seeded);
+    assert!(!events.iter().any(|x| x.is_error));
+    assert!(!log.lock().unwrap().iter().any(|p| p.ends_with("/cancel")));
+}
+
+#[test]
+fn unknown_complete_result_that_romm_does_not_list_is_unconfirmed() {
+    let (client, log) = fake_with_scan_answering(504, false);
+    let mut e = env();
+    let (r, events) = upload_one(&client, &mut e);
+
+    assert!(r.uploaded_files.is_empty() && !r.seeded);
+    assert_eq!(r.unconfirmed_files, vec!["Game.gb".to_string()]);
+    assert_eq!(
+        events,
+        vec![UploadEvent {
+            is_error: true,
+            message:
+                "Upload unconfirmed: Game \u{2014} RomM did not confirm Game.gb; check RomM before uploading again"
+                    .into()
+        }]
+    );
+    assert!(!log.lock().unwrap().iter().any(|p| p.ends_with("/cancel")));
+    // Left out of the journal, so the next start does not cancel it either.
+    assert_eq!(
+        session_json(&e.session).unwrap()["active_uploads"],
+        serde_json::json!([])
+    );
 }
 
 #[test]

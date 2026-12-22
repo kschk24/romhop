@@ -59,6 +59,7 @@ impl RommClient {
     /// Chunked start -> PUT chunks -> complete (headers x-upload-platform / -filename / -total-size / -total-chunks, then x-chunk-index).
     /// `file_name` is a bare leaf. A 400 whose `detail` contains "already exists" -> `Error::AlreadyExists(file_name)`;
     /// 403 -> `Error::InsufficientScope{scope:"roms.write"}`; cancel set between chunks -> cancel the session, `on_session_end`, `Error::Cancelled`;
+    /// `/complete` unanswered (or 502/504) -> `Error::Unconfirmed(file_name)` without a cancel;
     /// any other failure cancels the session, calls `on_session_end`, returns the error.
     pub fn upload_rom(
         &self,
@@ -116,10 +117,25 @@ impl RommClient {
             if let Some(h) = self.auth_header() {
                 req = req.header("Authorization", h.as_str());
             }
-            let mut resp = req.send_empty().map_err(net)?;
+            let limit = Some(self.complete_timeout);
+            let req = req
+                .config()
+                .timeout_recv_response(limit)
+                .timeout_per_read(limit)
+                .timeout_per_write(limit)
+                .build();
+            // No answer, or a proxy giving up on RomM: the server may still finish, so never cancel on these.
+            let unknown = || Error::Unconfirmed(file_name.to_string());
+            let mut resp = req.send_empty().map_err(|e| match net(e) {
+                Error::Network(_) => unknown(),
+                other => other,
+            })?;
+            if matches!(resp.status().as_u16(), 502 | 504) {
+                return Err(unknown());
+            }
             check_status(&mut resp)
         });
-        if outcome.is_err() {
+        if matches!(&outcome, Err(e) if !matches!(e, Error::Unconfirmed(_))) {
             let _ = self.cancel_upload(&upload_id); // best effort; keep the original error
         }
         if let Some(cb) = opts.on_session_end.as_mut() {

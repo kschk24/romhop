@@ -122,3 +122,20 @@ fn find_roms_by_fs_names_filters_platform_and_name() {
     assert_eq!(roms.iter().map(|r| r.id).collect::<Vec<_>>(), vec![1]);
     assert!(c.find_roms_by_fs_names("n64", &names, None).unwrap().is_empty());
 }
+
+#[test]
+fn trigger_scan_times_out_when_the_upgrade_is_never_answered() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let held = listener.accept().unwrap();
+        std::thread::sleep(Duration::from_secs(3));
+        drop(held);
+    });
+    let started = std::time::Instant::now();
+    let err = RommClient::new(&url, "tok")
+        .trigger_scan(1, Duration::from_millis(300))
+        .unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    assert!(matches!(err, Error::ScanConnect(_)), "{err:?}");
+}

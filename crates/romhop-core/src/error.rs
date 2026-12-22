@@ -28,6 +28,9 @@ pub enum Error {
     /// RomM already holds this rom file on the platform (`/api/roms/upload/start` 400 "already exists"). Payload = file name.
     #[error("already exists on RomM: {0}")]
     AlreadyExists(String),
+    /// `/complete` gave no usable answer: RomM may or may not hold the file. Payload = file name.
+    #[error("upload unconfirmed: {0}")]
+    Unconfirmed(String),
     /// RomM answered 403: the API token lacks `scope` (e.g. `roms.write`, `platforms.write`).
     #[error("token lacks scope {scope}")]
     InsufficientScope { scope: String },

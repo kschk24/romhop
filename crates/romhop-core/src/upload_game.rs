@@ -19,6 +19,8 @@ pub struct UploadResult {
     pub uploaded_files: Vec<String>,
     /// Files RomM already had (`Error::AlreadyExists`) - skipped, not errors.
     pub skipped_files: Vec<String>,
+    /// `/complete` went unanswered and the scan did not turn the file up (`Error::Unconfirmed`).
+    pub unconfirmed_files: Vec<String>,
     pub seeded: bool,
     /// Always false for now: the list endpoint does not expose `is_identified`.
     pub pending_metadata: bool,
@@ -65,7 +67,8 @@ impl Default for UploadOptions<'_> {
 /// Upload every real rom file (`upload_discover::is_real_rom_file`, path via `game_file_path`), then quick-scan, then
 /// `find_roms_by_fs_names`, then seed `cache` (`mapping_cache::seed_entry`, saved) so saves sync at once. Without a scan there
 /// is no rom id, so nothing is cached. `Err(Error::Cancelled)` when `cancel` fires.
-/// Messages: `Uploaded <g> (<n> file(s))`, `, <k> already existed`, `Already in RomM: ...`,
+/// A file whose `/complete` went unanswered counts as uploaded only if the post-scan lookup lists it.
+/// Messages: `Uploaded <g> (<n> file(s))`, `, <k> already existed`, `Already in RomM: ...`, `Upload unconfirmed: ...`,
 /// `... - run a Scan in RomM to finish importing, then run `romhop scan``, `Upload skipped: <g> - no real rom files found`.
 #[allow(clippy::too_many_arguments)]
 pub fn upload_game(
@@ -133,11 +136,12 @@ pub fn upload_game(
         match client.upload_rom(platform_id, fpath, fname, &mut up) {
             Ok(()) => result.uploaded_files.push((*fname).clone()),
             Err(Error::AlreadyExists(_)) => result.skipped_files.push((*fname).clone()),
+            Err(Error::Unconfirmed(_)) => result.unconfirmed_files.push((*fname).clone()),
             Err(e) => return Err(e),
         }
     }
 
-    if result.uploaded_files.is_empty() {
+    if result.uploaded_files.is_empty() && result.unconfirmed_files.is_empty() {
         // Everything already existed: report as skipped, not as an error.
         emit(
             opts,
@@ -165,11 +169,23 @@ pub fn upload_game(
     // 3. Find the materialized roms.
     let mut found_roms = Vec::new();
     if scan_ok {
-        let fs_names: BTreeSet<String> = result.uploaded_files.iter().cloned().collect();
+        let fs_names: BTreeSet<String> = result
+            .uploaded_files
+            .iter()
+            .chain(&result.unconfirmed_files)
+            .cloned()
+            .collect();
         if let Ok(roms) = client.find_roms_by_fs_names(platform_slug, &fs_names, None) {
             found_roms = roms;
         }
     }
+
+    // An unanswered `/complete` whose file RomM now lists did succeed.
+    let (confirmed, unconfirmed): (Vec<_>, Vec<_>) = std::mem::take(&mut result.unconfirmed_files)
+        .into_iter()
+        .partition(|f| found_roms.iter().any(|r| &r.fs_name == f));
+    result.uploaded_files.extend(confirmed);
+    result.unconfirmed_files = unconfirmed;
 
     // 4. Seed the mapping cache.
     if !found_roms.is_empty() {
@@ -181,6 +197,20 @@ pub fn upload_game(
     }
 
     // 5. Activity line.
+    if !result.unconfirmed_files.is_empty() {
+        emit(
+            opts,
+            true,
+            format!(
+                "Upload unconfirmed: {} \u{2014} RomM did not confirm {}; check RomM before uploading again",
+                game.game_name,
+                result.unconfirmed_files.join(", ")
+            ),
+        );
+        if result.uploaded_files.is_empty() {
+            return Ok(result);
+        }
+    }
     let (n_up, n_sk) = (result.uploaded_files.len(), result.skipped_files.len());
     let msg = if result.fallback {
         format!(

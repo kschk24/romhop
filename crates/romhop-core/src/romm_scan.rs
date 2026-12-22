@@ -2,11 +2,12 @@
 //! Core stays sync: speak engine.io v4 / socket.io v5 over a `tungstenite` websocket by hand (no async runtime).
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tungstenite::client::IntoClientRequest;
+use tungstenite::handshake::client::Request;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
@@ -69,8 +70,9 @@ impl RommClient {
                 .map_err(|_| Error::ScanConnect("invalid Authorization header".into()))?;
             request.headers_mut().insert("Authorization", v);
         }
-        let (mut ws, _) = tungstenite::connect(request).map_err(|e| Error::ScanConnect(e.to_string()))?;
-        let outcome = scan_session(&mut ws, platform_id, timeout);
+        let deadline = Instant::now() + timeout;
+        let mut ws = connect(request, deadline)?;
+        let outcome = scan_session(&mut ws, platform_id, timeout, deadline);
         let _ = ws.send(Message::text("41"));
         let _ = ws.close(None);
         let _ = ws.flush();
@@ -92,9 +94,43 @@ impl RommClient {
     }
 }
 
+/// TCP connect, TLS and websocket upgrade, all against `deadline` (`tungstenite::connect` has none).
+/// Only the DNS lookup is left to the OS resolver's own limit. Redirects are not followed.
+fn connect(request: Request, deadline: Instant) -> Result<Socket> {
+    let fail = |e: &dyn std::fmt::Display| Error::ScanConnect(e.to_string());
+    let left = || {
+        Some(deadline.saturating_duration_since(Instant::now()))
+            .filter(|d| !d.is_zero())
+            .ok_or_else(|| Error::ScanConnect("timed out".into()))
+    };
+    let uri = request.uri();
+    let host = uri.host().ok_or_else(|| Error::ScanConnect("no host in URL".into()))?;
+    let port = uri
+        .port_u16()
+        .unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+    // IPv6 literals are bracketed in a URL but not in a socket address lookup.
+    let addrs = (host.trim_matches(['[', ']']), port)
+        .to_socket_addrs()
+        .map_err(|e| fail(&e))?;
+    let mut last = Error::ScanConnect(format!("no address for {host}"));
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, left()?) {
+            Ok(stream) => {
+                let limit = Some(left()?);
+                stream.set_read_timeout(limit).map_err(|e| fail(&e))?;
+                stream.set_write_timeout(limit).map_err(|e| fail(&e))?;
+                stream.set_nodelay(true).map_err(|e| fail(&e))?;
+                let (ws, _) = tungstenite::client_tls(request, stream).map_err(|e| fail(&e))?;
+                return Ok(ws);
+            }
+            Err(e) => last = fail(&e),
+        }
+    }
+    Err(last)
+}
+
 /// Socket.IO handshake, emit, and wait for the scan result. The caller disconnects.
-fn scan_session(ws: &mut Socket, platform_id: i64, timeout: Duration) -> Result<Value> {
-    let deadline = Instant::now() + timeout;
+fn scan_session(ws: &mut Socket, platform_id: i64, timeout: Duration, deadline: Instant) -> Result<Value> {
     let timed_out = || Error::Scan(format!("Scan timed out after {}s", secs_text(timeout)));
     // Keys written in sorted order: gpui turns on serde_json `preserve_order` workspace-wide, so
     // insertion order is what goes on the wire; sorted keeps the frame identical either way.
