@@ -136,6 +136,10 @@ impl Shell {
             tray_vm: TrayVm::new(),
             ui,
         };
+        // Later pushes only happen on change, and sync may stay off for the whole run.
+        if let Some(tray) = &shell.tray {
+            tray.set_menu(&shell.tray_vm.entries(), false);
+        }
         let detail = shell.detail.clone();
         shell.gallery.update(cx, |g, cx| g.watch_detail(&detail, cx));
         let grid = shell.gallery.read(cx).grid_focus();

@@ -326,17 +326,7 @@ mod linux {
                 let _ = ready_tx.send(Err(e.to_string()));
                 return;
             }
-            let initial = [
-                TrayEntry {
-                    action: TrayAction::ShowLibrary,
-                    label: "Library".into(),
-                },
-                TrayEntry {
-                    action: TrayAction::Quit,
-                    label: "Quit".into(),
-                },
-            ];
-            let (menu, mut status_item) = match build_menu(&initial, "romhop") {
+            let (menu, mut status_item) = match build_menu(&[], "romhop") {
                 Ok(m) => m,
                 Err(e) => {
                     let _ = ready_tx.send(Err(e.to_string()));
