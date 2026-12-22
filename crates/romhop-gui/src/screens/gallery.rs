@@ -1026,8 +1026,8 @@ impl GalleryView {
             badge(6.)
                 .bottom(px(6.))
                 .right(px(6.))
-                .bg(t.ok)
-                .text_color(t.bg)
+                .bg(t.olive)
+                .text_color(t.on_olive)
                 .child("Downloaded")
         });
         let check = Checkbox::new(("check", id as u64), selected)
