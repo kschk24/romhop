@@ -217,18 +217,8 @@ pub struct CoverLoader {
 }
 
 impl CoverLoader {
-    /// `threads` workers, memory cache sized for `capacity` thumbnails, disk thumbnails in the default
-    /// cache dir. Use `with_options` for an explicit byte budget or location.
-    pub fn new(library: Arc<dyn LibraryService>, threads: usize, capacity: usize) -> Self {
-        let tile = image_bytes(thumb_size().0, thumb_size().1);
-        Self::with_options(
-            library,
-            threads,
-            capacity.saturating_mul(tile),
-            ThumbDisk::default_location(),
-        )
-    }
-    /// `mem_budget` in bytes (see `DEFAULT_MEM_BUDGET`); `disk` = thumbnail store, `None` disables it.
+    /// `threads` workers; `mem_budget` in bytes (see `DEFAULT_MEM_BUDGET`); `disk` = thumbnail store
+    /// (`ThumbDisk::default_location()` in the app), `None` disables it.
     pub fn with_options(
         library: Arc<dyn LibraryService>,
         threads: usize,

@@ -83,6 +83,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- Rust GUI: the gallery's cover loader uses the byte-budgeted memory cache (384 MiB) together with the on-disk WebP thumbnail cache (TASK-072.32).
 - Rust GUI: the connection lamp pauses polling while the window is hidden in the tray and re-checks once when it is shown again, driven by real window show/close events instead of a 1 Hz repaint tick (TASK-072.29).
 - Download queue: a queued game that vanished from the server is dropped once and counted failed once, even when it sat behind other items; the queue run loop now lives in romhop-core (TASK-072.27).
 - Rust GUI: Remove updates the gallery ribbon and detail panel at once, and reports only the games actually removed.

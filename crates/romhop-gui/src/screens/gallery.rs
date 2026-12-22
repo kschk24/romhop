@@ -15,16 +15,15 @@ use romhop_ui_model::vm::gallery::{
 use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, DownloadEvent, Rom, Route};
 
 use crate::Ui;
-use crate::covers::{CoverLoader, CoverState};
+use crate::covers::{CoverLoader, CoverState, DEFAULT_MEM_BUDGET, ThumbDisk};
 use crate::screens::detail::DetailPanel;
 use crate::theme::theme;
 use crate::widgets::busy::busy_indicator;
 use crate::widgets::text_input::{TextInput, TextInputEvent};
 use crate::widgets::{button, button_disabled, checkbox};
 
-/// Cover worker threads and thumbnail cache size (bounded memory, spec §7/§11).
+/// Cover worker threads (memory budget: `covers::DEFAULT_MEM_BUDGET`, thumbnails also persist on disk).
 const COVER_THREADS: usize = 8;
-const COVER_CACHE: usize = 600;
 
 /// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `Download(ItemFinished)` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
 pub struct GalleryView {
@@ -62,10 +61,11 @@ impl GalleryView {
             this.set_filter(filter, cx);
         });
         let settings_at_start = ui.services.settings.load();
-        let covers = Arc::new(CoverLoader::new(
+        let covers = Arc::new(CoverLoader::with_options(
             ui.services.library.clone(),
             COVER_THREADS,
-            COVER_CACHE,
+            DEFAULT_MEM_BUDGET,
+            ThumbDisk::default_location(),
         ));
         let this = Self {
             ui,
