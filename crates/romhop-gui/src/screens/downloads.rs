@@ -13,9 +13,9 @@ use gpui::{
     prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
-    Art, CLEAR, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow, GO_TO_LIBRARY,
-    MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest, pointed_row,
-    reveal,
+    Art, CLEAR, Card, CardAction, DOWNLOAD_NOW, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
+    GO_TO_LIBRARY, MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest,
+    pointed_row, reveal,
 };
 use romhop_ui_model::vm::gallery::{GridMove, grid_move};
 use romhop_ui_model::vm::motion::{self, Placed, QueueCause, Shift, Transition};
@@ -51,6 +51,7 @@ const LINE_H: f32 = 2.;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Card(CardAction),
+    DownloadNow(EntryId),
     MoveToTop(EntryId),
     Remove(EntryId),
     RemoveAll,
@@ -299,6 +300,9 @@ impl DownloadsView {
             Action::Card(CardAction::OpenSettings) => self.ui.events.emit(AppEvent::Navigate(Route::Settings)),
             Action::Card(CardAction::Continue) => downloads.accept_server(),
             Action::Card(CardAction::RemoveOtherServer) => downloads.remove_other_server(),
+            Action::DownloadNow(entry) => {
+                return self.change(QueueCause::DownloadNow, entry, None, |d| d.download_now(entry), cx);
+            }
             Action::MoveToTop(entry) => {
                 return self.change(QueueCause::MoveToTop, entry, None, |d| d.move_to_top(entry), cx);
             }
@@ -541,6 +545,12 @@ impl DownloadsView {
                     // another game on the card.
                     if !ev.is_held && self.vm.can_move_to_top(entry) {
                         self.change(QueueCause::Key, entry, None, |d| d.move_to_top(entry), cx);
+                    }
+                }
+                (false, "enter", _) => {
+                    // Not while held: each repeat would start another game.
+                    if !ev.is_held && self.vm.can_download_now(entry) {
+                        self.change(QueueCause::Key, entry, None, |d| d.download_now(entry), cx);
                     }
                 }
                 (false, "delete", _) => {
@@ -890,6 +900,13 @@ impl DownloadsView {
         let remove = Self::row_button(remove)
             .mr(px(2.))
             .debug_selector(move || format!("remove-{entry:?}"));
+        let now = div().flex_none().w(px(28.)).children(row.now.then(|| {
+            let now = self
+                .button(key("queue-now"), DOWNLOAD_NOW, Action::DownloadNow(entry), cx)
+                .ghost()
+                .icon_only(Icon::Play);
+            Self::row_button(now).debug_selector(move || format!("now-{entry:?}"))
+        }));
         let top = div().flex_none().w(px(28.)).children(row.to_top.then(|| {
             let top = self
                 .button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
@@ -942,6 +959,7 @@ impl DownloadsView {
         )
         .child(dim().flex_1().min_w_0().truncate().child(row.platform.clone()))
         .child(dim().flex_none().mx(px(14.)).child(row.size.clone()))
+        .child(now)
         .child(top)
         .child(remove)
     }
