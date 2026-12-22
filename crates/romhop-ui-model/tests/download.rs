@@ -1,13 +1,13 @@
 //! The footer (spec §4.4): every row comes from the queue's state and the selection.
 use std::sync::Arc;
 
-use romhop_ui_model::fakes::{downloads_state, queued_game};
+use romhop_ui_model::fakes::{FakeDownloads, downloads_state, queued_game, sample_roms};
 use romhop_ui_model::vm::download::FooterAction::{self, *};
 use romhop_ui_model::vm::download::{DownloadVm, settled_line};
 use romhop_ui_model::vm::layout;
 use romhop_ui_model::{
-    ActivityKind, Current, DownloadsState, Error, Halt, LoginMissing, Outcome, Phase, Problem, QueueEntry, Rom,
-    RomsRootIssue, RunCounts,
+    ActivityKind, AppEvent, CancelToken, Current, DownloadService, DownloadsState, Error, Halt, LoginMissing, Outcome,
+    Phase, Problem, QueueEntry, Rom, RomsRootIssue, RunCounts, channel,
 };
 
 const WIDTHS: [f32; 2] = [1280., 820.];
@@ -373,5 +373,48 @@ fn settled_games_have_their_activity_lines() {
             ActivityKind::Error,
             "Download of Star Ferry failed: Not found on the server any more".into()
         )
+    );
+}
+
+#[test]
+fn progress_survives_files_over_u32() {
+    let big: u64 = 4_294_967_295;
+    let half = vm(state(
+        Some(current(big / 2, Some(big), Phase::Downloading)),
+        &[],
+        Halt::None,
+    ));
+    let fraction = half.footer().progress.unwrap().fraction.unwrap();
+    assert!((0.49..0.51).contains(&fraction), "{fraction}");
+    assert_eq!(half.numbers(200), "49% \u{b7} 4.0 MB/s");
+    let full = vm(state(
+        Some(current(u64::MAX, Some(u64::MAX), Phase::Downloading)),
+        &[],
+        Halt::None,
+    ));
+    assert_eq!(full.footer().progress.unwrap().fraction, Some(1.));
+    assert_eq!(full.numbers(200), "100% \u{b7} 4.0 MB/s");
+}
+
+#[test]
+fn a_failed_game_of_the_fake_queue_is_counted() {
+    let svc = FakeDownloads::default();
+    svc.fail_ids.lock().unwrap().insert(2);
+    let (sink, rx) = channel();
+    svc.run(&sink, &CancelToken::new());
+    svc.add(sample_roms().into_iter().take(3).collect());
+    let mut vm = DownloadVm::new();
+    let mut errors = Vec::new();
+    for event in rx.drain() {
+        match event {
+            AppEvent::Downloads(state) => vm.apply(state),
+            AppEvent::Activity(a) if a.is_error() => errors.push(a.message),
+            _ => {}
+        }
+    }
+    assert_eq!(shown(&vm).1, alert("1 failed, 2 downloaded"));
+    assert_eq!(
+        errors,
+        ["Download of Snes Game 2 failed: Could not reach RomM: connection refused"]
     );
 }
