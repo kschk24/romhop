@@ -30,6 +30,7 @@ pub mod vm {
     pub mod settings;
     pub mod svg_path;
     pub mod sync;
+    pub mod toast;
     pub mod tray;
     pub mod update;
     pub mod upload;

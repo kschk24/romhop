@@ -16,6 +16,7 @@ type ModifiersHandler = Box<dyn Fn(&ModifiersChangedEvent, &mut Window, &mut App
 pub struct Dialog {
     title: SharedString,
     width: f32,
+    height: Option<f32>,
     body: Option<AnyElement>,
     footer: Vec<AnyElement>,
     on_modifiers: Option<ModifiersHandler>,
@@ -26,10 +27,17 @@ impl Dialog {
         Self {
             title: title.into(),
             width,
+            height: None,
             body: None,
             footer: Vec::new(),
             on_modifiers: None,
         }
+    }
+
+    /// Fixed height (still capped by the window); the footer then stays at the bottom.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
     }
 
     pub fn body(mut self, body: impl IntoElement) -> Self {
@@ -61,6 +69,7 @@ impl RenderOnce for Dialog {
             // The host leaves 80 px at the sides and 60 px above and below.
             .max_w_full()
             .max_h_full()
+            .when_some(self.height, |d, h| d.h(px(h)))
             .flex()
             .flex_col()
             .gap_3()
@@ -81,6 +90,7 @@ impl RenderOnce for Dialog {
                 div()
                     .relative()
                     .min_h_0()
+                    .when(self.height.is_some(), |d| d.flex_1())
                     .flex()
                     .flex_col()
                     // The scroll area clips, so it keeps 4 px around its content for the focus ring.

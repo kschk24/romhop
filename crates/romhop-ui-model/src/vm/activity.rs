@@ -1,22 +1,14 @@
-//! Toasts + activity log view-model (unit activity, TASK-072.11). Checklist: Python
-//! tests/test_gui_toast.py, test_gui_activity_log.py.
-use std::time::{Duration, SystemTime};
+//! Activity log view-model (unit activity, TASK-072.11). Checklist: Python
+//! tests/test_gui_activity_log.py.
 
 use chrono::{DateTime, Local};
 
 use crate::events::ActivityEvent;
 
-/// How long a toast stays visible.
-pub const TOAST_TTL: Duration = Duration::from_secs(4);
-/// At most this many toasts stacked; oldest dropped first.
-pub const MAX_TOASTS: usize = 3;
-
 #[derive(Debug, Default)]
 pub struct ActivityVm {
     /// Chronological (oldest first); `history()` reverses it.
     history: Vec<ActivityEvent>,
-    /// Live toasts, arrival order. Error toasts never expire.
-    toasts: Vec<ActivityEvent>,
 }
 
 impl ActivityVm {
@@ -24,50 +16,13 @@ impl ActivityVm {
         Self::default()
     }
 
-    /// Record in history and show as toast. Over `MAX_TOASTS`, the oldest toast is dropped.
     pub fn push(&mut self, event: ActivityEvent) {
-        self.history.push(event.clone());
-        self.toasts.push(event);
-        if self.toasts.len() > MAX_TOASTS {
-            let extra = self.toasts.len() - MAX_TOASTS;
-            self.toasts.drain(..extra);
-        }
+        self.history.push(event);
     }
 
     /// Session history, newest first.
     pub fn history(&self) -> Vec<ActivityEvent> {
         self.history.iter().rev().cloned().collect()
-    }
-
-    /// Toasts still alive at `now`, arrival order.
-    pub fn toasts(&self, now: SystemTime) -> Vec<ActivityEvent> {
-        self.toasts.iter().filter(|t| alive(t, now)).cloned().collect()
-    }
-
-    /// Drop expired toasts; true if any were dropped (view re-renders). After this call the
-    /// stored toasts equal the live ones, so `dismiss_toast` indexes match `toasts(now)`.
-    pub fn expire(&mut self, now: SystemTime) -> bool {
-        let before = self.toasts.len();
-        self.toasts.retain(|t| alive(t, now));
-        self.toasts.len() != before
-    }
-
-    /// Close the toast at `index` (position in the live list). Out of range: no-op.
-    pub fn dismiss_toast(&mut self, index: usize) {
-        if index < self.toasts.len() {
-            self.toasts.remove(index);
-        }
-    }
-}
-
-/// Error toasts stay until dismissed; info toasts live `TOAST_TTL` from their timestamp.
-fn alive(event: &ActivityEvent, now: SystemTime) -> bool {
-    if event.is_error() {
-        return true;
-    }
-    match now.duration_since(event.timestamp) {
-        Ok(age) => age < TOAST_TTL,
-        Err(_) => true, // timestamp in the future: not expired yet
     }
 }
 

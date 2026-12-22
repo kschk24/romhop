@@ -202,15 +202,24 @@ All notable changes to romhop are documented here. Format loosely follows
   file differs from the RomM copy, a per-file conflict dialog shows both
   timestamps (remote vs. local) so you can choose to keep the local version or
   take the remote one.
-- Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. Moss follows the existing light/dark/system setting; there is no picker for the other two yet.
+- Rust GUI: new color themes moss (default), charcoal and espresso, each dark and light, replacing the blue-gray look. The family is picked in Settings; each follows the light/dark/system setting.
 
-- **Rust GUI redesign (TASK-077)**, in progress:
+- **Rust GUI redesign (TASK-077, TASK-073)**: every screen has the new look and works by keyboard.
   - New theme tokens (control, strong border, hover, focus and scrim colors, a small radius, two more type sizes) in all three families; every text and edge pair is contrast-tested.
   - JetBrains Mono (SIL OFL 1.1) ships with the GUI and is used everywhere, with ligatures off; the license text is added to the AppImage and Windows packages.
   - Buttons and checkboxes are reachable with Tab and work with Enter and Space; keyboard focus shows a ring. A checkbox label is part of the click target, search fields have a clear button, and busy indicators stand still when the desktop asks for reduced motion.
   - New shared widgets: a keyboard-driven dropdown (single and multiple choice, counts, type-ahead), a segmented choice and a draggable scrollbar.
   - The window has the stripe frame with frog and wordmark, colored tabs that run into the content panel, and a minimum size of 820×600. The detail panel is narrower (284 px), and the gallery no longer clips its last column.
   - Dialogs keep the keyboard focus inside and give it back on close. Esc runs the dialog's cancel action (a save conflict keeps the local file; nothing happens while saving or removing), clicks on the backdrop do nothing, and long content scrolls while title and buttons stay visible.
+  - The window draws its own controls: close, maximize and minimize sit on the stripe ends, the header moves the window and the edges resize it. With server-side decorations only the stripes show.
+  - Gallery: platforms are a dropdown with counts instead of chips, the filters fold into a Filters menu in narrow windows, and every empty, loading and error state says what to do next. An empty library no longer says "No games match the filter.". Tiles grow to fill the row, and the grid works by keyboard.
+  - Detail panel: close button, fields in columns, a scrolling body with the actions always visible, and Try again when loading fails.
+  - Footer and header: every download state has a fixed place and a failed game is no longer hidden by the next one. The update banner sits in the header without moving anything, and a failed update can be retried. Toasts no longer cover controls, and an info toast never drops an unread error.
+  - Settings: clearer groups, labels and help, the color theme picker (also `romhop config set theme`), actions in a "Tools" panel, a save bar that says what is wrong and marks the field, and an empty state for a search without a hit.
+  - The Activity log scrolls and has an empty state.
+  - Setup wizard: fixed size, step bars, errors next to what failed, and Next stays off without a ROMs folder.
+  - Upload: a running upload can always be stopped. "Close, keep uploading" and "Stop upload" are separate buttons, `Upload…` reopens the running upload, and a second batch cannot start meanwhile.
+  - The save conflict dialog says that the RomM save replaces the local file for good, and Esc keeps the local save. Remove has a red button and starts with focus on Cancel.
 
 
 ## [v0.1.4] — 2026-06-17

@@ -20,7 +20,7 @@ use crate::Ui;
 use crate::frame;
 use crate::platform::Tray;
 use crate::screens::{
-    activity::{ActivityLogView, ToastHost},
+    activity::ActivityLogView,
     conflict::{ConflictDialog, start_pull},
     connection::ConnectionLamp,
     detail::DetailPanel,
@@ -30,12 +30,14 @@ use crate::screens::{
     scan::ScanDialog,
     settings::SettingsView,
     sync::SyncIndicator,
+    toast::ToastHost,
     update::UpdateBanner,
     upload::UploadDialog,
     wizard::WizardDialog,
 };
 use crate::theme::{Theme, text_root, theme};
 use crate::widgets::{Button, focus};
+use crate::window_chrome;
 
 /// The dialog currently shown. Dialogs get events too (upload progress).
 pub enum ActiveDialog {
@@ -49,6 +51,15 @@ pub enum ActiveDialog {
 actions!(dialog, [DialogCancel]);
 
 impl ActiveDialog {
+    /// An upload batch runs in this dialog.
+    fn uploading(&self, cx: &App) -> bool {
+        match self {
+            Self::Upload(e) => e.read(cx).is_running(),
+            Self::Scan(e) => e.read(cx).is_running(),
+            _ => false,
+        }
+    }
+
     /// The dialog's cancel action, run by Escape.
     fn cancel(&self, cx: &mut App) {
         match self {
@@ -85,6 +96,9 @@ pub struct Shell {
     pub update: Entity<UpdateBanner>,
     /// Open dialog, if any.
     pub dialog: Option<ActiveDialog>,
+    /// A closed dialog whose upload still runs: it keeps getting events and `Upload…` shows it
+    /// again, so there is never a second batch and it can always be stopped (spec §12.1).
+    pub running_upload: Option<ActiveDialog>,
     /// Focus scope of the dialog host: the focus stays inside it while a dialog is open.
     pub dialog_focus: FocusHandle,
     /// Set by `open_dialog`: the next render moves the focus in.
@@ -113,6 +127,7 @@ impl Shell {
             toasts: cx.new(|cx| ToastHost::new(ui.clone(), cx)),
             update: cx.new(|cx| UpdateBanner::new(ui.clone(), cx)),
             dialog: None,
+            running_upload: None,
             dialog_focus: cx.focus_handle(),
             dialog_opened: false,
             return_focus: None,
@@ -153,11 +168,12 @@ impl Shell {
         match event {
             AppEvent::OpenDialog(req) => return self.open_dialog(req, cx),
             AppEvent::CloseDialog => {
-                self.dialog = None;
-                if !self.queued.is_empty() {
-                    let next = self.queued.remove(0);
-                    self.open_dialog(next, cx);
+                if let Some(d) = self.dialog.take()
+                    && d.uploading(cx)
+                {
+                    self.running_upload = Some(d);
                 }
+                self.open_next(cx);
                 return cx.notify();
             }
             AppEvent::Navigate(route) => {
@@ -197,6 +213,18 @@ impl Shell {
             Some(ActiveDialog::Remove(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             None => {}
         }
+        match &self.running_upload {
+            Some(ActiveDialog::Upload(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
+            Some(ActiveDialog::Scan(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
+            _ => {}
+        }
+        if self.running_upload.as_ref().is_some_and(|d| !d.uploading(cx)) {
+            self.running_upload = None;
+            if self.dialog.is_none() {
+                self.open_next(cx);
+                cx.notify();
+            }
+        }
         // The sync indicator's vm is the truth for sync state (it also folds in `Stopped`, restarts and
         // toggles); the tray follows it for icon colour, tooltip and the Start/Stop menu entry.
         let before = (self.tray_vm.sync_running(), self.tray_vm.tooltip());
@@ -223,6 +251,18 @@ impl Shell {
             self.queued.push(request);
             return;
         }
+        if self.running_upload.is_some() {
+            match request {
+                DialogRequest::Upload => {
+                    self.dialog = self.running_upload.take();
+                    self.dialog_opened = true;
+                    return cx.notify();
+                }
+                // A scan result offers its own upload: it waits for the running batch.
+                DialogRequest::ScanResult(_) => return self.queued.push(request),
+                _ => {}
+            }
+        }
         let ui = self.ui.clone();
         self.dialog = Some(match request {
             DialogRequest::Wizard => ActiveDialog::Wizard(cx.new(|cx| WizardDialog::new(ui, cx))),
@@ -233,6 +273,19 @@ impl Shell {
         });
         self.dialog_opened = true;
         cx.notify();
+    }
+
+    /// Open the first waiting dialog that may open now.
+    fn open_next(&mut self, cx: &mut Context<Self>) {
+        let blocked = self.running_upload.is_some();
+        if let Some(i) = self
+            .queued
+            .iter()
+            .position(|r| !(blocked && matches!(r, DialogRequest::ScanResult(_))))
+        {
+            let next = self.queued.remove(i);
+            self.open_dialog(next, cx);
+        }
     }
 
     /// Move the focus into a newly opened dialog, keep it there, and give it back on close.
@@ -397,6 +450,15 @@ impl Render for Shell {
                 .child(self.lamp.clone())
                 .child(self.sync.clone()),
         );
+        let side_panel = self.route == Route::Library && self.detail.read(cx).is_open();
+        let toasts = div()
+            .absolute()
+            .top(px(layout::toast_top(self.route == Route::Library)))
+            .right(px(layout::toast_right(side_panel)))
+            .child(self.toasts.clone());
+        let drag = window_chrome::drag_area(window, cx);
+        let chrome = window_chrome::controls(window, cx);
+        let corner = window_chrome::corner_radius(window, cx);
         let dialog = self.dialog.as_ref().map(|d| {
             div()
                 .absolute()
@@ -430,13 +492,16 @@ impl Render for Shell {
             .relative()
             .size_full()
             .bg(t.bg)
+            .rounded(px(corner))
             .children(bars)
+            .child(drag)
             .child(tabs)
             .child(content)
             .child(footer)
             .child(banner)
-            .child(self.toasts.clone())
+            .child(toasts)
             .children(dialog)
             .child(frame::stripes(&t))
+            .child(chrome)
     }
 }

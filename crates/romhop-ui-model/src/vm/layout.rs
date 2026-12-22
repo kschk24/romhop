@@ -46,6 +46,31 @@ pub fn footer_right(w: f32) -> f32 {
     w - 56. - 239. * arm_scale(w) - 18.67
 }
 
+/// Toast stack: distance from the window top. In the Library it sits below the filter rows.
+pub fn toast_top(library: bool) -> f32 {
+    CONTENT_TOP + if library { 92. } else { 12. }
+}
+
+/// Toast stack: distance from the right window edge, 12 px inside the main panel.
+pub fn toast_right(side_panel: bool) -> f32 {
+    SIDE + 12. + if side_panel { PANEL_W + PANEL_GAP } else { 0. }
+}
+
+/// Footer: under 720 px of content the lamp shows only its glyph and texts shorten (spec §8).
+pub fn footer_compact(w: f32) -> bool {
+    footer_right(w) - SIDE < 720.
+}
+
+/// Settings: the Tools panel stands beside the form from this window width on (spec §9.1).
+pub fn tools_beside(w: f32) -> bool {
+    w >= 1080.
+}
+
+/// Settings: width of the label column for a form of `inner` px (spec §9.1).
+pub fn settings_label_w(inner: f32) -> f32 {
+    if inner <= 760. { 290. } else { 400. }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

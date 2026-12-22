@@ -9,6 +9,7 @@ pub mod remove;
 pub mod scan;
 pub mod settings;
 pub mod sync;
+pub mod toast;
 pub mod update;
 pub mod upload;
 pub mod wizard;

@@ -48,6 +48,11 @@ impl ScanDialog {
         self.shift_down = shift;
     }
 
+    /// A batch is running: the shell keeps the dialog alive after `CloseDialog` (spec §12.1).
+    pub fn is_running(&self) -> bool {
+        self.cancel.is_some()
+    }
+
     pub fn cancel(&mut self, _cx: &mut Context<Self>) {
         self.ui.events.emit(AppEvent::CloseDialog);
     }

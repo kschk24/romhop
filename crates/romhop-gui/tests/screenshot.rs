@@ -44,6 +44,12 @@ fn screenshots() {
         shot("library-light", 1280., 800., Theme::moss_light(), Route::Library),
         shot("library-min", 820., 600., Theme::moss_dark(), Route::Library),
         shot("settings", 1280., 800., Theme::moss_dark(), Route::Settings),
+        shot("settings-min", 820., 600., Theme::moss_dark(), Route::Settings),
+        shot("activity", 1280., 800., Theme::moss_dark(), Route::ActivityLog),
+        Shot {
+            dialog: Some(DialogRequest::Wizard),
+            ..shot("wizard", 1280., 800., Theme::moss_dark(), Route::Library)
+        },
         Shot {
             dialog: Some(DialogRequest::Upload),
             ..shot("dialog", 1280., 800., Theme::moss_dark(), Route::Library)

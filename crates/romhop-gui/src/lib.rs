@@ -15,6 +15,7 @@ pub mod screens;
 pub mod shell;
 pub mod theme;
 pub mod widgets;
+pub mod window_chrome;
 
 use std::sync::Arc;
 
@@ -159,12 +160,12 @@ pub fn show_window(cx: &mut App) {
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let handle = cx
         .open_window(
-            WindowOptions {
+            window_chrome::window_options(WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(layout::MIN_W), px(layout::MIN_H))),
                 app_id: Some("romhop".into()),
                 ..Default::default()
-            },
+            }),
             |window, cx| {
                 // First frame must already use the window's real appearance (the app-level
                 // value is "light" before any window exists), and follow later OS changes.
