@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use romhop_core::Rom;
@@ -13,12 +12,6 @@ use super::{Shared, svc_err};
 use crate::services::{LibraryService, RemoveSummary, RomDetail, ServiceResult};
 
 pub struct RealLibrary(pub(super) Arc<Shared>);
-
-impl RealLibrary {
-    fn cache_path(&self) -> PathBuf {
-        self.0.paths.cache_dir.join("library.json")
-    }
-}
 
 impl LibraryService for RealLibrary {
     fn remove_local(&self, roms: &[Rom], delete_saves: bool) -> ServiceResult<RemoveSummary> {
@@ -47,12 +40,12 @@ impl LibraryService for RealLibrary {
         let roms = client.list_roms(None).map_err(svc_err)?;
         self.0.names().update_from_roms(&roms);
         // Best effort: without the cache the next launch is only slower.
-        let _ = library_cache::save(&self.cache_path(), &settings.romm_url, &roms);
+        let _ = library_cache::save(&self.0.library_cache_path(), &settings.romm_url, &roms);
         Ok(roms)
     }
 
     fn cached_roms(&self) -> Option<Vec<Rom>> {
-        library_cache::load(&self.cache_path(), &self.0.settings().romm_url)
+        library_cache::load(&self.0.library_cache_path(), &self.0.settings().romm_url)
     }
 
     fn downloaded_ids(&self, roms: &[Rom]) -> BTreeSet<i64> {

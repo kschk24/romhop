@@ -2,7 +2,7 @@
 use std::sync::Arc;
 use std::thread;
 
-use romhop_core::{CancelToken, Rom};
+use romhop_core::{CancelToken, Rom, library_cache};
 use romhop_ui_model::real::{MemoryTokens, RealPaths, services_with};
 use romhop_ui_model::{AppEvent, AppServices, DownloadEvent, QueueEvent, channel};
 
@@ -253,4 +253,49 @@ fn cancelling_the_only_game_reads_as_cancelled_and_the_update_starts() {
         queue_events(&rx.drain()).last(),
         Some(&QueueEvent::UpdateBarrierReached)
     );
+}
+
+/// Answers the ping and downloads, but fails the full library listing.
+fn romm_without_listing() -> String {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let url = req.url().to_string();
+            if url.contains("/content/") {
+                let _ = req.respond(tiny_http::Response::from_data(b"GBROMDATA".to_vec()));
+            } else if url.contains("limit=1&") {
+                let _ = req.respond(tiny_http::Response::from_string("{}"));
+            } else {
+                let _ = req.respond(tiny_http::Response::empty(500));
+            }
+        }
+    });
+    base
+}
+
+/// Queue game 1, keep a library list from the last launch, and quit.
+fn queued_with_library_cache(base: &str) -> Env {
+    let e = env(base);
+    let (sink, _rx) = channel();
+    e.svc.downloads.enqueue(vec![rom(1)], &sink);
+    library_cache::save(&e.paths.cache_dir.join("library.json"), base, &[rom(1)]).unwrap();
+    restart(e)
+}
+
+#[test]
+fn a_restored_queue_starts_from_the_cached_library_without_listing_the_server() {
+    let e = queued_with_library_cache(&romm_without_listing());
+    let (sink, _rx) = channel();
+    let sum = e.svc.downloads.run_queue(&sink, &CancelToken::new());
+    assert_eq!((sum.completed, sum.failed), (1, 0));
+    assert!(e.dir.path().join("roms/gb/Game 1.gb").exists());
+}
+
+#[test]
+fn a_cached_library_does_not_empty_the_queue_while_the_server_is_offline() {
+    let e = queued_with_library_cache("http://127.0.0.1:1");
+    let (sink, _rx) = channel();
+    e.svc.downloads.run_queue(&sink, &CancelToken::new());
+    assert_eq!(e.svc.downloads.queue_snapshot().pending, 1);
 }

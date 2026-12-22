@@ -34,22 +34,33 @@ impl DownloadBar {
 
     /// Startup: a queue persisted by an earlier run auto-resumes (the service emits `Restored`).
     fn resume_queue(&mut self, cx: &mut Context<Self>) {
-        let svc = self.ui.services.downloads.clone();
-        let events = self.ui.events.clone();
+        let pending = self.ui.services.downloads.queue_snapshot().pending;
+        if pending > 0 {
+            // Running from the first frame: asking the server takes a while.
+            self.vm.apply(&DownloadEvent::BatchStarted { total: pending });
+            self.run_queue(cx);
+        }
+    }
+
+    /// Run the persisted queue in the background.
+    fn run_queue(&mut self, cx: &mut Context<Self>) {
         let token = CancelToken::new();
         self.cancel = Some(token.clone());
+        let svc = self.ui.services.downloads.clone();
+        let events = self.ui.events.clone();
         run_bg(
             cx,
-            move || {
-                if svc.queue_snapshot().pending == 0 {
-                    return false;
-                }
-                svc.run_queue(&events, &token);
-                true
-            },
-            |this, _ran, _cx| {
-                if !this.vm.is_running() {
-                    this.cancel = None;
+            move || svc.run_queue(&events, &token),
+            |this, summary, _cx| {
+                // The service's own BatchFinished may still sit in the channel; settle now anyway.
+                this.cancel = None;
+                if this.vm.is_running() {
+                    this.vm.apply(&DownloadEvent::BatchFinished {
+                        completed: summary.completed,
+                        skipped: summary.skipped,
+                        failed: summary.failed,
+                        cancelled: summary.cancelled,
+                    });
                 }
             },
         );
@@ -94,28 +105,9 @@ impl DownloadBar {
         }
         // Flip to running now so a double click cannot start a second batch.
         self.vm.apply(&DownloadEvent::BatchStarted { total: roms.len() });
-        let token = CancelToken::new();
-        self.cancel = Some(token.clone());
-        let svc = self.ui.services.downloads.clone();
-        let events = self.ui.events.clone();
         // Persisted before anything runs: quitting from here on resumes at the next start.
-        svc.enqueue(roms, &events);
-        run_bg(
-            cx,
-            move || svc.run_queue(&events, &token),
-            |this, summary, _cx| {
-                // The service's own BatchFinished may still sit in the channel; settle now anyway.
-                this.cancel = None;
-                if this.vm.is_running() {
-                    this.vm.apply(&DownloadEvent::BatchFinished {
-                        completed: summary.completed,
-                        skipped: summary.skipped,
-                        failed: summary.failed,
-                        cancelled: summary.cancelled,
-                    });
-                }
-            },
-        );
+        self.ui.services.downloads.enqueue(roms, &self.ui.events);
+        self.run_queue(cx);
         cx.notify();
     }
 

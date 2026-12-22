@@ -103,6 +103,11 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
+    /// The last server list on disk.
+    pub fn library_cache_path(&self) -> PathBuf {
+        self.paths.cache_dir.join("library.json")
+    }
+
     fn new(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> Self {
         let names = load_names(&paths);
         Self {

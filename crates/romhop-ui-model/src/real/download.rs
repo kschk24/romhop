@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use romhop_core::config;
 use romhop_core::download::{BatchEvent, BatchOptions, DownloadBatchSummary, RateLimitSource, download_batch};
 use romhop_core::download_queue::{self, DownloadQueue, QueueCounts, QueueItem, QueueRunEvent, with_queue};
+use romhop_core::library_cache;
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::paths;
 use romhop_core::{CancelToken, Rom};
@@ -109,6 +110,15 @@ impl RealDownloads {
         ids.iter().map(|id| known.get(id).cloned()).collect()
     }
 
+    /// The queued games from the last library list, if it has every one of them.
+    fn cached_queue(&self, url: &str) -> Option<Vec<Rom>> {
+        let roms = library_cache::load(&self.shared.library_cache_path(), url)?;
+        self.queued_ids()
+            .iter()
+            .map(|id| roms.iter().find(|r| r.id == *id).cloned())
+            .collect()
+    }
+
     fn token(&self, rom_id: i64) -> CancelToken {
         lock(&self.tokens).entry(rom_id).or_default().clone()
     }
@@ -166,10 +176,14 @@ impl DownloadService for RealDownloads {
                 if let Some(roms) = self.known_queue() {
                     return Ok(roms);
                 }
-                self.shared
-                    .connect()
-                    .map_err(|e| e.0)
-                    .and_then(|(_, client)| client.list_roms(None).map_err(|e| svc_err(e).0))
+                let (settings, client) = self.shared.connect().map_err(|e| e.0)?;
+                // A full listing takes seconds, so a restored queue starts from the last one.
+                if let Some(roms) = self.cached_queue(&settings.romm_url) {
+                    // Offline every item would fail and leave the queue: keep it instead.
+                    client.ping().map_err(|e| svc_err(e).0)?;
+                    return Ok(roms);
+                }
+                client.list_roms(None).map_err(|e| svc_err(e).0)
             },
             &mut |roms, settled| {
                 let s = self.run_roms(roms, events, cancel, settled);
