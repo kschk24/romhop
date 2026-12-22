@@ -32,9 +32,10 @@ impl RealUpload {
 impl UploadService for RealUpload {
     fn candidates(&self) -> ServiceResult<Vec<UploadCandidate>> {
         let (settings, client) = self.0.connect()?;
+        let found = self.discover(&settings, &client)?;
+        // Lock only after `discover`: it locks the names itself and the mutex is not reentrant.
         let names = self.0.names();
-        Ok(self
-            .discover(&settings, &client)?
+        Ok(found
             .into_iter()
             .map(|t| UploadCandidate {
                 game_name: t.game.game_name,

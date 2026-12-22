@@ -43,6 +43,8 @@ fn fake_romm() -> String {
                 let items: Vec<String> = (offset..150.min(offset + 100)).map(|i| item(i as i64 + 1)).collect();
                 let body = format!(r#"{{"items":[{}],"total":150}}"#, items.join(","));
                 let _ = req.respond(tiny_http::Response::from_string(body));
+            } else if url.starts_with("/api/platforms") {
+                let _ = req.respond(tiny_http::Response::from_string("[]"));
             } else if url.starts_with("/cover/") {
                 let _ = req.respond(tiny_http::Response::from_data(b"IMG".to_vec()));
             } else {
@@ -297,6 +299,28 @@ fn scan_summarises_matches_and_unmatched() {
     assert_eq!(s.unmatched.len(), 1);
     assert_eq!(s.unmatched[0].game_name, "Homebrew.gb");
     assert!(e.paths.mapping_cache_path.exists());
+}
+
+#[test]
+fn upload_candidates_lists_unmatched_games() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let root = e.svc.settings.load().roms_root;
+    std::fs::create_dir_all(root.join("gb")).unwrap();
+    std::fs::write(root.join("gb/Homebrew.gb"), b"x").unwrap();
+    // Own thread + timeout: a deadlock must fail the test, not hang the suite.
+    let (tx, done) = std::sync::mpsc::channel();
+    let svc = e.svc.clone();
+    thread::spawn(move || tx.send(svc.upload.candidates()));
+    let found = done
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("candidates() did not return")
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].game_name, "Homebrew.gb");
+    assert_eq!(found[0].platform_slug, "gb");
+    assert_eq!(found[0].platform_name, "Game Boy");
 }
 
 #[test]

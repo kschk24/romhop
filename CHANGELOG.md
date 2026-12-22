@@ -149,6 +149,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - Network waits are bounded: a download or upload that moves no data for 60 s fails instead of hanging (partial downloads resume later), finishing a large upload may take up to 30 minutes, an upload RomM never confirmed is looked up there instead of being cancelled, and the post-upload scan gives up on a server that never answers within its timeout.
 - Rust core: kept resume files (`.part`, `.part.json`) are no longer listed as local games or offered for upload, and an upload whose scan failed no longer caches the game as rom 0, which sent saves to the wrong place; old rom 0 entries are dropped. The upload message now says to scan in RomM, then run `romhop scan`.
 - Rust core: downloading a multi-disc game no longer loads the whole bundle into memory, so large games fit on a Steam Deck. A broken bundle leaves no half-written game and does not damage an existing one.
+- Rust GUI: the Upload dialog and the scan result upload no longer hang on loading (platform names were locked twice on one thread), which could also freeze the gallery (TASK-086).
 
 ### Changed
 
