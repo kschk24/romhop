@@ -103,6 +103,8 @@ struct Inner {
     /// The lists of the last snapshot, so progress does not copy them.
     waiting_list: Option<Arc<[QueueEntry]>>,
     finished_list: Option<Arc<[Finished]>>,
+    /// Games of an old queue that the server list did not have; they fail when their turn comes.
+    unlisted: HashSet<i64>,
     restored: usize,
 }
 
@@ -110,6 +112,18 @@ struct Inner {
 struct Outbox {
     events: VecDeque<ManagerEvent>,
     delivering: bool,
+}
+
+/// Frees the delivery again if the listener panics, so later events still arrive.
+struct Delivery<'a>(&'a Mutex<Outbox>);
+
+impl Drop for Delivery<'_> {
+    fn drop(&mut self) {
+        // A normal end has given it up already, and another call may hold it by now.
+        if std::thread::panicking() {
+            lock(self.0).delivering = false;
+        }
+    }
 }
 
 /// Owns the queue file, the run loop, the state and the speed history. Commands come from any thread and return
@@ -184,6 +198,7 @@ impl DownloadManager {
                 speed,
                 waiting_list: None,
                 finished_list: None,
+                unlisted: HashSet::new(),
                 restored,
             }),
             deps,
@@ -220,6 +235,7 @@ impl DownloadManager {
         if std::mem::replace(&mut lock(&self.outbox).delivering, true) {
             return;
         }
+        let _delivery = Delivery(&self.outbox);
         loop {
             let event = {
                 let mut outbox = lock(&self.outbox);
@@ -270,6 +286,12 @@ impl Inner {
         if self.entries.is_empty() {
             self.paused = false;
             self.problem = None;
+        }
+        if self
+            .partial
+            .is_some_and(|(id, _)| self.position(EntryId::Game(id)).is_none())
+        {
+            self.partial = None;
         }
         let other = |e: &QueueEntry| matches!(e, QueueEntry::Game(g) if !same_server(&g.server, &self.address));
         if self.problem == Some(Problem::OtherServer) && !self.entries.iter().any(other) {

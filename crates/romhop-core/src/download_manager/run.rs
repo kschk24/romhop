@@ -157,18 +157,18 @@ impl DownloadManager {
 
     fn ping(&self) {
         let saved_settings = lock(&self.inner).saved_settings;
-        let reachable = (self.deps.connect)().map(|(_, client)| client.ping().is_ok());
+        let answer = (self.deps.connect)().map(|(_, client)| client.ping());
         {
             let mut inner = lock(&self.inner);
             if inner.problem != Some(Problem::Unreachable) {
                 return;
             }
-            match reachable {
-                Ok(true) => inner.problem = None,
-                // Saved meanwhile: the next ping connects with the new settings.
-                Err(missing) if inner.saved_settings == saved_settings => {
-                    inner.problem = Some(Problem::LoginMissing(missing));
-                }
+            // Saved meanwhile: the next ping connects with the new settings.
+            let current = inner.saved_settings == saved_settings;
+            match answer {
+                Ok(Ok(())) => inner.problem = None,
+                Ok(Err(error)) if current && token_rejected(&error) => inner.problem = Some(Problem::TokenRejected),
+                Err(missing) if current => inner.problem = Some(Problem::LoginMissing(missing)),
                 _ => {
                     inner.next_ping = (self.deps.clock)() + PING_EVERY;
                     return;
@@ -224,6 +224,11 @@ impl DownloadManager {
             return Err(Error::RomsRoot(problem));
         }
         let game = if job.game.needs_lookup {
+            // Bound first: the lock must be free again for the lookup.
+            let unlisted = lock(&self.inner).unlisted.remove(&job.game.rom.id);
+            if unlisted {
+                return Err(Error::NotOnServer);
+            }
             self.look_up(&job.game, client)?
         } else {
             job.game.clone()
@@ -320,6 +325,17 @@ impl DownloadManager {
                     queued.needs_lookup = false;
                 }
             }
+            let unlisted: Vec<i64> = inner
+                .entries
+                .iter()
+                .filter_map(|e| match e {
+                    QueueEntry::Game(g) if g.needs_lookup && same_server(&g.server, &game.server) => Some(g.rom.id),
+                    _ => None,
+                })
+                // This one fails now.
+                .filter(|id| *id != game.rom.id)
+                .collect();
+            inner.unlisted.extend(unlisted);
             let found = inner.entries.iter().find_map(|e| match e {
                 QueueEntry::Game(g) if g.rom.id == game.rom.id && !g.needs_lookup => Some(Arc::new(g.clone())),
                 _ => None,
@@ -345,6 +361,8 @@ impl DownloadManager {
         client: Option<&RommClient>,
         quit: &CancelToken,
     ) {
+        // What follows may ping, which is not download time.
+        lock(&self.inner).speed.set_downloading((self.deps.clock)(), false);
         // A pause or quit can break the request: that is no trouble with the server.
         let stopping = || job.pause.is_cancelled() || quit.is_cancelled();
         let broken = |error: &Error| {
@@ -366,13 +384,14 @@ impl DownloadManager {
         {
             let mut inner = lock(&self.inner);
             let now = (self.deps.clock)();
-            inner.speed.set_downloading(now, false);
             let cancelled = job.cancel.is_cancelled() && result.is_err();
             let stopped = stopping() && result.as_ref().is_err_and(broken);
             let Some(running) = inner.running.take() else { return };
             // The partial file of a game that stays.
             let total = running.total;
-            let measured = Some((running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
+            // Measured in a folder that may not be the one any more: then `run` measures again.
+            let measured = (job.saved_settings == inner.saved_settings)
+                .then(|| (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
             match result {
                 Ok(outcome) => {
                     let outcome = match outcome {
@@ -443,21 +462,27 @@ impl DownloadManager {
     }
 }
 
+fn token_rejected(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Http { status: 401 | 403, .. } | Error::InsufficientScope { .. }
+    )
+}
+
 /// The problem that would hit every game, or `None` if `error` is this game's own. A network error or HTTP 5xx
 /// only counts if a ping fails too.
 fn problem_of(error: &Error, client: Option<&RommClient>) -> Option<Problem> {
     Some(match error {
-        Error::Http { status: 401 | 403, .. } | Error::InsufficientScope { .. } => Problem::TokenRejected,
+        _ if token_rejected(error) => Problem::TokenRejected,
         Error::Io { source, .. } if source.kind() == ErrorKind::StorageFull => Problem::DiskFull,
         Error::LoginMissing(missing) => Problem::LoginMissing(*missing),
         Error::OtherServer => Problem::OtherServer,
         Error::RomsRoot(issue) => Problem::RomsRoot(issue.clone()),
-        Error::Network(_) | Error::Http { status: 500..600, .. } => {
-            if client.is_some_and(|c| c.ping().is_ok()) {
-                return None;
-            }
-            Problem::Unreachable
-        }
+        Error::Network(_) | Error::Http { status: 500..600, .. } => match client.map(RommClient::ping) {
+            Some(Ok(())) => return None,
+            Some(Err(error)) if token_rejected(&error) => Problem::TokenRejected,
+            _ => Problem::Unreachable,
+        },
         _ => return None,
     })
 }

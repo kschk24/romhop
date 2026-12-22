@@ -1085,3 +1085,143 @@ fn unpacking_is_recognized_without_a_known_size() {
     assert_eq!((state.halt.clone(), state.run.cancelled), (Halt::Paused, 0));
     assert!(env.file(1).exists());
 }
+
+#[test]
+fn a_panicking_listener_does_not_silence_the_rest() {
+    let env = Env::new();
+    *env.on_event.lock().unwrap() = Some(Box::new(|_, _| panic!("listener")));
+    let manager = env.manager.clone();
+    assert!(std::thread::spawn(move || manager.add(roms(&[1]))).join().is_err());
+    *env.on_event.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    env.manager.add(roms(&[2]));
+    assert_eq!(env.changes(), 2);
+}
+
+#[test]
+fn a_stop_measured_in_the_old_folder_is_measured_again() {
+    let mut env = Env::new();
+    env.server.set(|b| b.stall.insert(1));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    env.manager.pause();
+    let new = env.dir.path().join("new-roms");
+    std::fs::create_dir_all(new.join("gb")).unwrap();
+    std::fs::write(new.join("gb/G1.gb.part"), [1u8; 77]).unwrap();
+    std::fs::write(
+        new.join("gb/G1.gb.part.json"),
+        format!(r#"{{"size":{BODY},"validator":"x"}}"#),
+    )
+    .unwrap();
+    env.settings.lock().unwrap().roms_root = new;
+    env.manager.settings_changed();
+    env.server.release(1);
+    env.until_state("measured", |s| s.partial == Some((77, Some(BODY as u64))));
+}
+
+#[test]
+fn a_dropped_game_takes_its_measured_progress_with_it() {
+    let mut env = Env::new();
+    env.put_partial(1, 10);
+    env.manager.add(roms(&[1, 2]));
+    env.manager.pause();
+    env.start();
+    env.until_state("measured", |s| s.partial.is_some());
+    env.stop(); // nothing measures any more
+    env.manager.remove(game(1));
+    env.manager.add(roms(&[1]));
+    env.manager.move_to_top(game(1));
+    assert_eq!(env.manager.state().partial, None);
+}
+
+#[test]
+fn a_ping_answered_with_401_or_403_is_a_rejected_token() {
+    for status in [401, 403] {
+        // Right after a failed download.
+        let mut env = Env::new();
+        env.server.set(|b| {
+            b.status.insert(1, 502);
+            b.ping_status = Some(status);
+        });
+        env.manager.add(roms(&[1]));
+        env.start();
+        env.until_state("token", stopped_by(Problem::TokenRejected));
+
+        // The one every 60 seconds.
+        let mut env = Env::new();
+        env.server.set(|b| b.down = true);
+        env.manager.add(roms(&[1]));
+        env.start();
+        env.until_state("unreachable", stopped_by(Problem::Unreachable));
+        env.server.set(|b| {
+            b.down = false;
+            b.ping_status = Some(status);
+        });
+        env.advance(60);
+        env.until_state("token after ping", stopped_by(Problem::TokenRejected));
+        assert!(env.server.requested().is_empty());
+    }
+}
+
+#[test]
+fn one_listing_settles_every_looked_up_game() {
+    let mut env = Env::new();
+    let old = r#"[{"Rom":{"rom_id":1,"name":"A"}},{"Rom":{"rom_id":2,"name":"B"}},{"Rom":{"rom_id":3,"name":"C"}}]"#;
+    std::fs::write(env.queue_path(), old).unwrap();
+    env.restart();
+    env.server.set(|b| b.list = vec![rom(3)]);
+    env.start();
+    let state = env.until_done();
+    assert_eq!((state.run.failed, state.run.downloaded), (2, 1));
+    assert_eq!(finished(&state), [3, 2, 1]);
+    assert_eq!(env.server.set(|b| b.lists), 1);
+
+    // "Try again" asks the server anew.
+    env.server.set(|b| b.list = vec![rom(1), rom(3)]);
+    env.manager.retry(1);
+    let state = env.until_state("retried", |s| s.finished.len() == 3 && s.current.is_none());
+    assert_eq!((finished(&state), state.run.downloaded), (vec![1, 3, 2], 1));
+    assert_eq!(env.server.set(|b| b.lists), 2, "{state:?}");
+}
+
+/// The average speed, with the last second closed.
+fn average(env: &Env) -> u64 {
+    env.advance(1);
+    env.manager.state().speed.average
+}
+
+#[test]
+fn unpacking_is_not_download_time() {
+    let mut env = Env::new();
+    let clock = env.clock.clone();
+    *env.on_event.lock().unwrap() = Some(Box::new(move |_, event| {
+        if let ManagerEvent::Changed(state) = event
+            && state.current.as_ref().is_some_and(|c| c.phase == Phase::Finishing)
+        {
+            *clock.lock().unwrap() += std::time::Duration::from_secs(10);
+        }
+    }));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_done();
+    assert_eq!(average(&env), BODY as u64);
+}
+
+#[test]
+fn pinging_is_not_download_time() {
+    let mut env = Env::new();
+    env.server.set(|b| {
+        b.stall.insert(1);
+        b.cut.insert(1);
+        b.hold_pings = true;
+    });
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_stalled();
+    env.server.release(1);
+    env.until("ping", |e| e.server.set(|b| b.pings) == 1);
+    env.advance(10);
+    env.server.set(|b| b.hold_pings = false);
+    env.until_done();
+    assert_eq!(average(&env), STALL as u64);
+}

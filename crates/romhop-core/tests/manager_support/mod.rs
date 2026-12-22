@@ -416,6 +416,7 @@ impl Drop for Env {
         self.server.set(|b| {
             b.hold.clear();
             b.stall.clear();
+            b.hold_pings = false;
         });
         self.quit();
         if let Some((_, thread)) = self.running.take()

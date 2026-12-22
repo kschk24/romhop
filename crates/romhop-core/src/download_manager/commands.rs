@@ -206,6 +206,8 @@ impl DownloadManager {
     pub fn settings_changed(&self) {
         self.command(|inner| {
             inner.saved_settings += 1;
+            // Another server or token may list what was missing.
+            inner.unlisted.clear();
             // The ROMs folder may be another one now.
             let measured = inner.partial.take().is_some();
             // `run` stops again if the address still differs.
@@ -226,6 +228,7 @@ impl DownloadManager {
             return;
         }
         self.command(|inner| {
+            inner.unlisted.clear();
             let mut changed = inner.problem.take_if(|p| *p == Problem::OtherServer).is_some();
             for entry in &mut inner.entries {
                 if let QueueEntry::Game(game) = entry
