@@ -7,7 +7,7 @@ use manager_support::*;
 use notify::event::{ModifyKind, RenameMode};
 use notify::{EventKind, RecursiveMode, Watcher};
 use romhop_core::Error;
-use romhop_core::download_manager::{DownloadsState, EntryId, Halt, ManagerEvent, Outcome, Phase, Problem};
+use romhop_core::download_manager::{DownloadsState, EntryId, Halt, ManagerEvent, Outcome, Phase, Problem, QueueEntry};
 use romhop_core::mapping_cache::MappingCache;
 
 #[test]
@@ -474,6 +474,9 @@ fn pause_while_unpacking_lets_the_game_finish() {
     let state = env.until_state("first done", |s| s.current.is_none() && s.finished.len() == 1);
     assert_eq!((state.halt.clone(), waiting(&state)), (Halt::Paused, vec![game(2)]));
     assert_eq!(env.server.requested(), [1]);
+    // The same run after the pause: the counts go on.
+    env.manager.resume();
+    assert_eq!(env.until_done().run.downloaded, 2);
 }
 
 #[test]
@@ -764,5 +767,104 @@ fn a_problem_found_while_pausing_fails_no_game() {
     assert_eq!(
         (state.halt.clone(), waiting(&state), state.finished.len()),
         (Halt::Paused, vec![game(1)], 0)
+    );
+}
+
+fn updates_reached(env: &Env) -> usize {
+    let events = env.events.lock().unwrap();
+    events
+        .iter()
+        .filter(|e| matches!(e, ManagerEvent::UpdateReached))
+        .count()
+}
+
+#[test]
+fn update_row_is_reached_removed_and_moved() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1]));
+    env.manager.add_update(Some("1.3.0".into()));
+    env.manager.add_update(None);
+    env.manager.add(roms(&[2]));
+    assert_eq!(waiting(&env.manager.state()), [game(1), EntryId::Update, game(2)]);
+    assert!(matches!(&env.saved().entries[1], QueueEntry::Update { version: Some(v) } if v == "1.3.0"));
+    env.manager.move_to_top(EntryId::Update);
+    assert_eq!(waiting(&env.manager.state()), [EntryId::Update, game(1), game(2)]);
+    env.manager.move_before(EntryId::Update, Some(game(2)));
+    assert_eq!(env.saved_ids(), [game(1), EntryId::Update, game(2)]);
+    env.manager.remove(EntryId::Update);
+    assert_eq!(env.saved_ids(), [game(1), game(2)]);
+
+    env.manager.add_update(None);
+    env.start();
+    let state = env.until_state("reached", |s| s.halt == Halt::InstallingUpdate);
+    assert_eq!((finished(&state), waiting(&state)), (vec![2, 1], vec![]));
+    assert_eq!(updates_reached(&env), 1);
+    assert_eq!(env.saved_ids(), []);
+}
+
+#[test]
+fn nothing_runs_while_installing() {
+    let mut env = Env::new();
+    env.manager.add_update(None);
+    env.manager.add(roms(&[1, 2]));
+    env.start();
+    env.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
+    env.manager.add(roms(&[3]));
+    env.manager.cancel_current();
+    env.manager.pause();
+    env.manager.resume();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let state = env.manager.state();
+    assert_eq!(state.halt, Halt::InstallingUpdate);
+    assert_eq!(waiting(&state), [game(1), game(2), game(3)]);
+    assert!(env.server.requested().is_empty());
+    // No card game here: "Remove all" takes every row.
+    env.manager.remove_waiting();
+    assert!(env.manager.state().waiting.is_empty());
+}
+
+#[test]
+fn continue_after_update_runs_the_rest() {
+    let mut env = Env::new();
+    env.manager.add_update(None);
+    env.manager.add(roms(&[1]));
+    env.manager.pause();
+    env.start();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(updates_reached(&env), 0, "a paused queue holds the update too");
+    env.manager.resume();
+    env.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
+    env.manager.continue_after_update();
+    assert_eq!(finished(&env.until_done()), [1]);
+    assert_eq!(updates_reached(&env), 1);
+}
+
+#[test]
+fn commands_from_many_threads_leave_the_file_as_the_state_is() {
+    let env = Env::new();
+    std::thread::scope(|scope| {
+        for t in 0..4 {
+            let manager = &env.manager;
+            scope.spawn(move || {
+                for i in 0..25 {
+                    let id = t * 100 + i;
+                    manager.add(roms(&[id]));
+                    manager.move_to_top(game(id));
+                    if i % 3 == 0 {
+                        manager.remove(game(id));
+                    }
+                }
+            });
+        }
+    });
+    assert_eq!(env.saved_ids(), waiting(&env.manager.state()));
+    let events = env.events.lock().unwrap();
+    let Some(ManagerEvent::Changed(last)) = events.last() else {
+        panic!("no event")
+    };
+    assert_eq!(
+        waiting(last),
+        env.saved_ids(),
+        "events arrive in the order of the changes"
     );
 }

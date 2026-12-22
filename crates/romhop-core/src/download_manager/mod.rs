@@ -76,6 +76,8 @@ struct Inner {
     entries: Vec<QueueEntry>,
     running: Option<Running>,
     paused: bool,
+    /// The update row was reached and the caller is at it.
+    installing: bool,
     /// Why the queue stopped by itself. Not saved: after a restart it tries again.
     problem: Option<Problem>,
     /// The RomM address that made [`Problem::OtherServer`].
@@ -157,6 +159,7 @@ impl DownloadManager {
                 running: None,
                 // An empty queue has nothing to hold back.
                 paused: queue.paused && !empty,
+                installing: false,
                 problem: None,
                 address: String::new(),
                 next_ping: Duration::ZERO,
@@ -261,13 +264,14 @@ impl Inner {
         }
     }
 
-    /// Nothing new starts, and the front game is the card's.
+    /// The queue is paused or stopped on its front entry, which the card shows then.
     fn halted(&self) -> bool {
-        self.paused || self.problem.is_some()
+        !self.installing && (self.paused || self.problem.is_some())
     }
 
     fn halt(&self) -> Halt {
         match &self.problem {
+            _ if self.installing => Halt::InstallingUpdate,
             _ if self.paused => Halt::Paused,
             Some(problem) => Halt::Problem(problem.clone()),
             None => Halt::None,

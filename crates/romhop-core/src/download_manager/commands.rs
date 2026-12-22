@@ -51,6 +51,26 @@ impl DownloadManager {
         self.command(|inner| inner.add(roms.into_iter().map(|rom| game(&server, rom))));
     }
 
+    /// Queue the app update; there is only one row.
+    pub fn add_update(&self, version: Option<String>) {
+        self.command(|inner| {
+            if inner.position(EntryId::Update).is_some() {
+                return false;
+            }
+            if inner.entries.is_empty() {
+                inner.counts = RunCounts::default();
+            }
+            inner.entries.push(QueueEntry::Update { version });
+            inner.queue_changed();
+            true
+        });
+    }
+
+    /// The update did not restart the app: the games below it go on.
+    pub fn continue_after_update(&self) {
+        self.command(|inner| std::mem::take(&mut inner.installing));
+    }
+
     /// Put `entry` before `before`, at the end with `None`. Naming the neighbor stays right when the queue
     /// changed during a drag.
     pub fn move_before(&self, entry: EntryId, before: Option<EntryId>) {
@@ -110,8 +130,9 @@ impl DownloadManager {
     /// "Remove all": everything but the card's game.
     pub fn remove_waiting(&self) {
         self.drop_games(|inner| {
-            let keep = 1.min(inner.entries.len());
-            if inner.entries.len() == keep {
+            // While the update installs, the card shows no game of the queue.
+            let keep = usize::from(!inner.installing);
+            if inner.entries.len() <= keep {
                 return None;
             }
             let removed: Vec<_> = inner.entries.drain(keep..).collect();

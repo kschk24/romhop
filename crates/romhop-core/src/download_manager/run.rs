@@ -66,7 +66,7 @@ impl DownloadManager {
         // Reading the settings is not for under the lock, and only needed when a game is up.
         let up = {
             let inner = lock(&self.inner);
-            !inner.halted() && matches!(inner.entries.first(), Some(QueueEntry::Game(_)))
+            !inner.installing && !inner.halted() && matches!(inner.entries.first(), Some(QueueEntry::Game(_)))
         };
         let server = up.then(|| (self.deps.server)());
         let step = {
@@ -80,7 +80,18 @@ impl DownloadManager {
             match inner.entries.first() {
                 _ if unmeasured.is_some() => unmeasured.map_or(Step::Wait, Step::Measure),
                 _ if ping_due => Step::Ping,
-                Some(QueueEntry::Game(game)) if !inner.halted() => {
+                Some(QueueEntry::Update { .. }) if !inner.installing && !inner.halted() => {
+                    inner.entries.remove(0);
+                    inner.installing = true;
+                    inner.queue_changed();
+                    self.post_changed(&mut inner);
+                    drop(inner);
+                    // Saved before the caller hears of it: the update restarts the app.
+                    self.save();
+                    self.post(ManagerEvent::UpdateReached);
+                    Step::Wait
+                }
+                Some(QueueEntry::Game(game)) if !inner.installing && !inner.halted() => {
                     let game = Arc::new(game.clone());
                     match server {
                         // The queue changed since the look above: look again.
