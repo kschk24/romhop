@@ -67,7 +67,13 @@ impl Updater {
     pub fn from_env(current: &str, cache_dir: PathBuf) -> Self {
         let home = std::env::home_dir().unwrap_or_default();
         let exe = std::env::current_exe().unwrap_or_default();
-        Self::new(RELEASES_API, current, home.join(".local/lib/romhop"), exe, cache_dir)
+        Self::new(
+            RELEASES_API,
+            current,
+            crate::install::install_dir(&home),
+            exe,
+            cache_dir,
+        )
     }
 
     /// Restart waits for `pid` instead of this process (tests).

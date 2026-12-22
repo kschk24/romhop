@@ -47,6 +47,9 @@ pub enum Error {
     /// Self-update refused or failed (bad checksum, installer exit code).
     #[error("{0}")]
     Update(String),
+    /// Paths an uninstall could not remove, one per line.
+    #[error("could not remove everything:\n{0}")]
+    Uninstall(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -1,5 +1,13 @@
 use clap::Parser as _;
 
+#[cfg(target_os = "linux")]
+mod installed;
+#[cfg(target_os = "linux")]
+mod startup;
+
+#[cfg(target_os = "linux")]
+use startup::Startup;
+
 /// Diagnostic log for this process; panics go into it too.
 fn init_log(ctx: &romhop_cli::Ctx, verbose: bool, mode: &str) {
     let settings = romhop_core::config::load_settings(&ctx.settings_path);
@@ -13,20 +21,30 @@ fn init_log(ctx: &romhop_cli::Ctx, verbose: bool, mode: &str) {
 }
 
 fn main() {
-    // `romhop gui [--fake] [--tray]` launches the window (`--tray`: start hidden); everything else is the CLI.
     #[cfg(target_os = "linux")]
-    let args: Vec<String> = std::env::args().collect();
+    drop_bundled_library_path();
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     #[cfg(target_os = "linux")]
-    if args.get(1).map(String::as_str) == Some("gui") {
-        let has = |flag: &str| args.iter().skip(2).any(|a| a == flag);
-        init_log(&romhop_cli::Ctx::from_env(), has("--verbose") || has("-v"), "gui");
-        romhop_gui::run_with(romhop_gui_services(has("--fake")), has("--tray"));
-        return;
+    match startup::route(&args) {
+        Startup::Gui { tray, fake, verbose } => {
+            init_log(&romhop_cli::Ctx::from_env(), verbose, "gui");
+            romhop_gui::run_with(romhop_gui_services(fake), tray);
+            return;
+        }
+        Startup::SmokeExit => std::process::exit(smoke_exit()),
+        Startup::Uninstall => std::process::exit(installed::uninstall()),
+        Startup::AppImageBootstrap => {
+            eprintln!("romhop: this build has no installer yet");
+            std::process::exit(1);
+        }
+        Startup::Cli => {}
     }
     {
         use clap::CommandFactory as _;
         use std::io::IsTerminal as _;
-        let args: Vec<String> = std::env::args().skip(1).collect();
         if let Some(cmd) = romhop_cli::frog::help_target(romhop_cli::Cli::command(), &args)
             && romhop_cli::frog::print_help_with_frog(
                 &cmd,
@@ -60,5 +78,46 @@ fn romhop_gui_services(fake: bool) -> romhop_ui_model::AppServices {
         romhop_ui_model::fakes::Fakes::new().services()
     } else {
         romhop_ui_model::real::services()
+    }
+}
+
+/// v0.1.4 hands its own `LD_LIBRARY_PATH` on. The loader read it before `main`, so dropping the
+/// entries takes a fresh start of the program.
+#[cfg(target_os = "linux")]
+fn drop_bundled_library_path() {
+    use std::os::unix::process::CommandExt as _;
+
+    const VAR: &str = "LD_LIBRARY_PATH";
+    let Some(value) = std::env::var_os(VAR) else { return };
+    let Some(home) = std::env::home_dir() else { return };
+    let install_dir = romhop_core::install::install_dir(&home);
+    let Some(clean) = romhop_core::install::clean_library_path(&value, &install_dir) else {
+        return;
+    };
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut command = std::process::Command::new(exe);
+    command.args(std::env::args_os().skip(1));
+    match clean.is_empty() {
+        true => command.env_remove(VAR),
+        false => command.env(VAR, clean),
+    };
+    // Returns only on failure; carrying on with the old value is better than not starting.
+    eprintln!("romhop: cannot restart without the old {VAR}: {}", command.exec());
+}
+
+#[cfg(target_os = "linux")]
+/// `--smoke-exit`: 0 when the GUI stack starts, else 1 and the reason.
+fn smoke_exit() -> i32 {
+    init_log(&romhop_cli::Ctx::from_env(), false, "smoke");
+    match romhop_gui::startup::smoke() {
+        Ok(()) => {
+            println!("romhop smoke ok");
+            0
+        }
+        Err(reason) => {
+            log::error!("smoke: {reason}");
+            eprintln!("romhop: {reason}");
+            1
+        }
     }
 }

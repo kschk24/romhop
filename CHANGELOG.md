@@ -250,6 +250,7 @@ All notable changes to romhop are documented here. Format loosely follows
 - **Rust app: diagnostic log (TASK-084.03).** CLI and GUI write a rotating log (1 MB x 5) with API token, RomM host and home path redacted. `-v`/`--verbose` or the Debug log setting adds detail; `-v` also prints it. Settings, Tools: Open log folder and Export logs.
 
 - Rust app updater (Linux, installed copies only): checks GitHub Releases, downloads the installer and verifies it against `SHA256SUMS` before and again right before running it. "Restart now" or a queued update installs and reopens the app; after "Later" it installs on the next full quit (TASK-084.04).
+- Rust app startup: `romhop` without arguments opens the GUI (`--tray` starts it hidden), `--smoke-exit` checks that the GUI can start, and on Linux `--uninstall` removes the app, command link, menu entries and icons, asks before deleting settings and cache, and never touches ROMs or saves. Library paths left over from the Python app are dropped at startup (TASK-084.05).
 
 ## [v0.1.4] — 2026-06-17
 

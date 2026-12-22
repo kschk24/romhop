@@ -10,6 +10,7 @@ pub mod error;
 pub mod esde_cfg;
 pub(crate) mod fsutil;
 pub mod http_error;
+pub mod install;
 pub mod library;
 pub mod library_cache;
 pub mod local_index;

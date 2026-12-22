@@ -13,6 +13,7 @@ pub mod notify;
 pub mod platform;
 pub mod screens;
 pub mod shell;
+pub mod startup;
 pub mod theme;
 pub mod widgets;
 pub mod window_chrome;

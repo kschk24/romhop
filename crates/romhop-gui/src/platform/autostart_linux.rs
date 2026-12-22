@@ -20,13 +20,18 @@ pub fn autostart_dir() -> PathBuf {
     config.join("autostart")
 }
 
+/// The entry file inside `dir`.
+pub fn entry_path(dir: &Path) -> PathBuf {
+    dir.join(FILE_NAME)
+}
+
 pub fn is_enabled(dir: &Path) -> bool {
-    dir.join(FILE_NAME).is_file()
+    entry_path(dir).is_file()
 }
 
 /// Write (or remove) the entry; `exec` = binary to start (args `gui --tray`: start hidden in the tray, Python parity).
 pub fn set_enabled(dir: &Path, enabled: bool, exec: &Path) -> std::io::Result<()> {
-    let path = dir.join(FILE_NAME);
+    let path = entry_path(dir);
     if enabled {
         std::fs::create_dir_all(dir)?;
         std::fs::write(&path, desktop_entry(exec))
