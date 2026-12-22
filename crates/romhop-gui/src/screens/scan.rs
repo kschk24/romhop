@@ -137,9 +137,6 @@ impl Render for ScanDialog {
         if let Some(p) = self.vm.progress_text() {
             body = body.child(div().text_color(t.text_dim).child(p));
         }
-        if let Some(prompt) = self.vm.platform_create_prompt() {
-            body = body.child(div().text_color(t.warn).child(prompt));
-        }
         if !self.vm.log().is_empty() {
             let mut log = div()
                 .id("scan-log")

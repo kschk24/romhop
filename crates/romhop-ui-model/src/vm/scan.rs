@@ -15,7 +15,6 @@ pub struct ScanVm {
     current: Option<String>,
     /// 1-based (index, total) of the item being uploaded.
     position: Option<(usize, usize)>,
-    platform_prompt: Option<String>,
 }
 
 impl ScanVm {
@@ -30,7 +29,6 @@ impl ScanVm {
             log: Vec::new(),
             current: None,
             position: None,
-            platform_prompt: None,
         }
     }
     /// e.g. "Matched 4 games. 1 not found in RomM." plus "N name collision(s)." when `collisions > 0`.
@@ -94,7 +92,6 @@ impl ScanVm {
         match event {
             UploadEvent::BatchStarted { .. } => {
                 self.log.clear();
-                self.platform_prompt = None;
                 true
             }
             UploadEvent::ItemStarted {
@@ -105,7 +102,6 @@ impl ScanVm {
                 self.progress = Some(format!("Uploading {game_name} ({index}/{total})\u{2026}"));
                 self.current = Some(game_name.clone());
                 self.position = Some((*index, *total));
-                self.platform_prompt = None;
                 true
             }
             UploadEvent::Progress { game_name, sent, total } => {
@@ -115,9 +111,6 @@ impl ScanVm {
             UploadEvent::Message { is_error, message } => {
                 if *is_error {
                     self.log.push(format!("Error: {message}"));
-                    if missing_platform(message) {
-                        self.platform_prompt = self.current_slug().map(|s| format!("Create platform {s}?"));
-                    }
                 } else {
                     self.log.push(message.clone());
                 }
@@ -137,22 +130,4 @@ impl ScanVm {
     pub fn log(&self) -> &[String] {
         &self.log
     }
-    /// An item failed because its platform does not exist in RomM: prompt text "Create platform <x>?", else `None`.
-    pub fn platform_create_prompt(&self) -> Option<String> {
-        self.platform_prompt.clone()
-    }
-
-    fn current_slug(&self) -> Option<&str> {
-        let name = self.current.as_deref()?;
-        self.sorted
-            .iter()
-            .find(|g| g.game_name == name)
-            .map(|g| g.platform_slug.as_str())
-    }
-}
-
-/// Core error text for an upload whose platform is absent from RomM.
-fn missing_platform(message: &str) -> bool {
-    let m = message.to_lowercase();
-    m.contains("platform") && (m.contains("not found") || m.contains("does not exist") || m.contains("missing"))
 }

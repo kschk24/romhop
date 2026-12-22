@@ -77,7 +77,7 @@ fn selection_click_range_and_select_all() {
 }
 
 #[test]
-fn upload_progress_log_and_platform_prompt() {
+fn upload_progress_and_log() {
     let mut vm = vm3();
     assert!(vm.on_upload_event(&UploadEvent::ItemStarted {
         index: 1,
@@ -95,7 +95,6 @@ fn upload_progress_log_and_platform_prompt() {
         is_error: true,
         message: "platform snes not found in RomM".into(),
     });
-    assert_eq!(vm.platform_create_prompt().unwrap(), "Create platform snes?");
     vm.on_upload_event(&UploadEvent::Message {
         is_error: true,
         message: "disk full".into(),
