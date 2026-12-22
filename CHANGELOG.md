@@ -134,6 +134,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Changed
 
+- Rust CLI: the frog help now also decorates subcommand `--help`, re-wraps the body to the terminal width and draws coloured panels like the Python CLI (TASK-072.31); piped output stays plain.
 - **Rust: save sync no longer pushes anything at startup (TASK-072.22).** Like the Python app, `romhop sync` and the GUI watcher upload only files that change while watching; the startup reconcile pass and the persisted `sync_seen.json` digests are gone.
 
 - **Gallery covers now render at full tile width with a cleaner downloaded banner (TASK-064).** Cover art scales to the full inner tile width instead of being height-bound, so portrait box-art no longer shows letterbox bars on the left/right and every cover in a row shares the same width. Each cover label is sized to its art (top-anchored), so a shorter wide-aspect cover (e.g. a GBA compilation) frees vertical room for the name below instead of being padded out. The green *DOWNLOADED* banner overlays the top edge of the cover art with its top aligned across the grid, and the old grey dim box is gone.

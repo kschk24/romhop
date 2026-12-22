@@ -10,11 +10,18 @@ fn main() {
         romhop_gui::run_with(romhop_gui_services(has("--fake")), has("--tray"));
         return;
     }
-    if top_level_help_requested(std::env::args().skip(1)) {
+    {
         use clap::CommandFactory as _;
         use std::io::IsTerminal as _;
-        let body = romhop_cli::Cli::command().render_help().to_string();
-        if romhop_cli::frog::print_help_with_frog(&body, std::io::stdout().is_terminal(), &mut std::io::stdout()) {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if let Some(cmd) = romhop_cli::frog::help_target(romhop_cli::Cli::command(), &args)
+            && romhop_cli::frog::print_help_with_frog(
+                &cmd,
+                std::io::stdout().is_terminal(),
+                romhop_cli::frog::terminal_width(),
+                &mut std::io::stdout(),
+            )
+        {
             return;
         }
     }
@@ -39,9 +46,4 @@ fn romhop_gui_services(fake: bool) -> romhop_ui_model::AppServices {
     } else {
         romhop_ui_model::real::services()
     }
-}
-
-/// Exactly `romhop --help` / `-h` (subcommand help stays plain clap).
-fn top_level_help_requested(mut args: impl Iterator<Item = String>) -> bool {
-    matches!((args.next().as_deref(), args.next()), (Some("--help" | "-h"), None))
 }
