@@ -1,4 +1,9 @@
-//! What is in the download queue.
+//! What is in the download queue, and what the download manager reports about it.
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use crate::config::RomsRootIssue;
+use crate::error::Error;
 use crate::model::Rom;
 
 /// Names one queue entry: a game by its rom id, or the single update row.
@@ -35,4 +40,103 @@ impl QueueEntry {
             Self::Update { .. } => EntryId::Update,
         }
     }
+}
+
+/// What the running game is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Connecting,
+    Downloading,
+    /// All bytes are there; the game is being unpacked.
+    Finishing,
+    Pausing,
+    Cancelling,
+}
+
+#[derive(Debug, Clone)]
+pub struct Current {
+    pub game: Arc<QueuedGame>,
+    pub done: u64,
+    /// Before the server answered: the game's size, if known.
+    pub total: Option<u64>,
+    pub phase: Phase,
+}
+
+/// A trouble that would hit every game, so the queue stops instead of failing them one by one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Problem {
+    Unreachable,
+    TokenRejected,
+    RomsRoot(RomsRootIssue),
+    DiskFull,
+    /// The front game was queued from another RomM address.
+    OtherServer,
+}
+
+/// Why nothing new starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Halt {
+    None,
+    Paused,
+    Problem(Problem),
+    InstallingUpdate,
+}
+
+#[derive(Debug, Clone)]
+pub enum Outcome {
+    Downloaded,
+    AlreadyLocal,
+    Failed(Arc<Error>),
+}
+
+#[derive(Debug, Clone)]
+pub struct Finished {
+    pub game: Arc<QueuedGame>,
+    pub outcome: Outcome,
+    pub at: SystemTime,
+}
+
+/// Results of one run: from the first download after the queue was empty.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunCounts {
+    pub downloaded: usize,
+    pub already_local: usize,
+    pub failed: usize,
+    pub cancelled: usize,
+}
+
+/// Bytes per second.
+#[derive(Debug, Clone)]
+pub struct SpeedView {
+    /// One per second, oldest first, at most five minutes.
+    pub samples: Arc<[u64]>,
+    pub now: u64,
+    pub average: u64,
+    pub peak: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Remaining {
+    /// The current game included, the update row not.
+    pub games: usize,
+    pub bytes: u64,
+    /// False if a size is unknown, so `bytes` is a lower bound.
+    pub exact: bool,
+    pub total_time: Option<Duration>,
+    pub current_time: Option<Duration>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DownloadsState {
+    pub current: Option<Current>,
+    /// Without the current game. While paused or stopped, the front entry is the first one here.
+    pub waiting: Arc<[QueueEntry]>,
+    /// Newest first.
+    pub finished: Arc<[Finished]>,
+    pub halt: Halt,
+    pub run: RunCounts,
+    pub speed: SpeedView,
+    pub remaining: Remaining,
+    /// Bytes done and total of the front game while the queue is paused or stopped.
+    pub partial: Option<(u64, Option<u64>)>,
 }
