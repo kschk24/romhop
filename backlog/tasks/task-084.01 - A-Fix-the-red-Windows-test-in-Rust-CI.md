@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-22 12:23'
+updated_date: '2026-12-22 12:46'
 labels:
   - rust-cutover
 dependencies: []
@@ -34,4 +34,6 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 
 <!-- SECTION:NOTES:BEGIN -->
 Cause: test was wrong, not the code. The assert formatted roms_root.join("gb/Local.gb"), which keeps the forward slash on Windows; game_file_path joins segment by segment. Fixed in the test; passes on Linux. Windows not yet verified: needs a push so rust.yml runs. cargo test stops at the first failing test binary, so later tests may still fail there.
+
+2026-12-22: ran all core and CLI test binaries in the Win11 VM (cross-built x86_64-pc-windows-gnu): no failures or timeouts, one test ignored in token. Windows-target clippy and Linux test/clippy/fmt are clean. AC 2 still open: rust.yml (MSVC) has not run, needs a push.
 <!-- SECTION:NOTES:END -->
