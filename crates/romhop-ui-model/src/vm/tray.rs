@@ -63,6 +63,13 @@ impl TrayVm {
         }
         before != (self.sync_running(), self.tooltip())
     }
+    /// Adopt the sync state the sync indicator holds (its vm sees `Stopped`, restarts and toggles that
+    /// `SyncEvent::State` alone misses). Returns true when the state changed.
+    pub fn set_sync_state(&mut self, state: SyncState) -> bool {
+        let changed = self.sync != Some(state);
+        self.sync = Some(state);
+        changed
+    }
     /// Menu: Library, Settings, Activity, "Start sync" / "Stop sync" by state, Quit.
     pub fn entries(&self) -> Vec<TrayEntry> {
         let entry = |action, label: &str| TrayEntry {

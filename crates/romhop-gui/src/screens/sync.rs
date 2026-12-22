@@ -139,6 +139,7 @@ impl SyncIndicator {
                 SettingsAction::Restart => self.restart(cx),
                 SettingsAction::Nothing => {}
             },
+            AppEvent::SyncToggleRequested(on) => self.set_enabled(*on, cx),
             AppEvent::Quit => {
                 if let Some(token) = self.cancel.take() {
                     token.cancel();

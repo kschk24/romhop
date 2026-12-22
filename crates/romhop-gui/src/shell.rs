@@ -10,7 +10,7 @@ use gpui::{AnyView, Context, Entity, IntoElement, Render, Window, div, prelude::
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
-use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route, SyncEvent};
+use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route};
 
 use crate::Ui;
 use crate::platform::Tray;
@@ -149,11 +149,6 @@ impl Shell {
                 cx.set_global(Theme::resolve(&s.theme_mode, cx.window_appearance()));
                 cx.notify();
             }
-            AppEvent::Sync(SyncEvent::State(state)) => {
-                if let Some(tray) = &self.tray {
-                    tray.set_status(status_class(state));
-                }
-            }
             _ => {}
         }
         let ev = &event;
@@ -174,11 +169,20 @@ impl Shell {
             Some(ActiveDialog::Remove(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             None => {}
         }
-        if self.tray_vm.on_event(ev)
-            && let Some(tray) = &self.tray
-        {
-            tray.set_tooltip(&self.tray_vm.tooltip());
-            tray.set_menu(&self.tray_vm.entries(), self.tray_vm.sync_running());
+        // The sync indicator's vm is the truth for sync state (it also folds in `Stopped`, restarts and
+        // toggles); the tray follows it for icon colour, tooltip and the Start/Stop menu entry.
+        let before = (self.tray_vm.sync_running(), self.tray_vm.tooltip());
+        self.tray_vm.on_event(ev);
+        let sync_state = self.sync.read(cx).vm().state();
+        let state_changed = self.tray_vm.set_sync_state(sync_state);
+        if let Some(tray) = &self.tray {
+            if state_changed {
+                tray.set_status(status_class(sync_state));
+            }
+            if before != (self.tray_vm.sync_running(), self.tray_vm.tooltip()) {
+                tray.set_tooltip(&self.tray_vm.tooltip());
+                tray.set_menu(&self.tray_vm.entries(), self.tray_vm.sync_running());
+            }
         }
         if matches!(event, AppEvent::Quit) {
             cx.quit();

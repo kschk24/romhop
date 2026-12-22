@@ -75,3 +75,23 @@ fn actions_map_to_events() {
         [AppEvent::Quit]
     ));
 }
+
+#[test]
+fn set_sync_state_drives_menu_tooltip_and_reports_change() {
+    use romhop_ui_model::{SyncState, vm::tray::TrayAction};
+    let mut vm = TrayVm::new();
+    assert!(vm.set_sync_state(SyncState::Watching));
+    assert!(!vm.set_sync_state(SyncState::Watching), "same state: no change");
+    assert!(
+        vm.entries()
+            .iter()
+            .any(|e| e.action == TrayAction::ToggleSync && e.label == "Stop sync")
+    );
+    assert!(vm.set_sync_state(SyncState::Off));
+    assert!(
+        vm.entries()
+            .iter()
+            .any(|e| e.action == TrayAction::ToggleSync && e.label == "Start sync")
+    );
+    assert!(vm.tooltip().contains("sync off"));
+}

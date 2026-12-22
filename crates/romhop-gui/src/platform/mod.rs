@@ -261,12 +261,20 @@ mod linux {
         ACTIONS.iter().find(|(_, i)| *i == id).map(|(a, _)| *a)
     }
 
-    fn build_menu(entries: &[TrayEntry]) -> Result<tray_icon::menu::Menu, tray_icon::menu::Error> {
+    /// The menu plus its disabled first line. The AppIndicator backend has no tooltips, so the tooltip
+    /// text (download progress, sync state) is shown here and updated in place via `set_text`.
+    fn build_menu(
+        entries: &[TrayEntry],
+        status: &str,
+    ) -> Result<(tray_icon::menu::Menu, MenuItem), tray_icon::menu::Error> {
         let menu = tray_icon::menu::Menu::new();
+        let status_item = MenuItem::new(status, false, None);
+        menu.append(&status_item)?;
+        menu.append(&tray_icon::menu::PredefinedMenuItem::separator())?;
         for e in entries {
             menu.append(&MenuItem::with_id(action_id(e.action), &e.label, true, None))?;
         }
-        Ok(menu)
+        Ok((menu, status_item))
     }
 
     /// tray-icon lives on its own GTK thread (spike); status, tooltip and menu changes go there over a
@@ -290,7 +298,7 @@ mod linux {
                     label: "Quit".into(),
                 },
             ];
-            let menu = match build_menu(&initial) {
+            let (menu, mut status_item) = match build_menu(&initial, "romhop") {
                 Ok(m) => m,
                 Err(e) => {
                     let _ = ready_tx.send(Err(e.to_string()));
@@ -310,6 +318,7 @@ mod linux {
                 }
             };
             let _ = ready_tx.send(Ok(()));
+            let mut status_text = String::from("romhop");
             gtk::glib::timeout_add_local(Duration::from_millis(200), move || {
                 while let Ok(msg) = status_rx.try_recv() {
                     match msg {
@@ -317,10 +326,14 @@ mod linux {
                             let _ = tray.set_icon(Some(icon(s)));
                         }
                         TrayMsg::Tooltip(t) => {
-                            let _ = tray.set_tooltip(Some(t));
+                            // Real tooltip where supported (no-op on AppIndicator), menu line everywhere.
+                            let _ = tray.set_tooltip(Some(&t));
+                            status_item.set_text(&t);
+                            status_text = t;
                         }
                         TrayMsg::Menu(entries) => {
-                            if let Ok(m) = build_menu(&entries) {
+                            if let Ok((m, item)) = build_menu(&entries, &status_text) {
+                                status_item = item;
                                 tray.set_menu(Some(Box::new(m)));
                             }
                         }
