@@ -4,7 +4,7 @@ title: Covers reload when revisiting a platform
 status: In Progress
 assignee: []
 created_date: '2026-12-21 13:38'
-updated_date: '2026-12-22 01:25'
+updated_date: '2026-12-22 11:04'
 labels:
   - rust-rewrite
   - rust-gui
@@ -34,4 +34,6 @@ Smoke 2026-12-21: after switching platforms and coming back, already-seen covers
 
 <!-- SECTION:NOTES:BEGIN -->
 AC#1 done in TASK-072.33 (decode 155 -> 13 ms/cover in dev). AC#2/#3 shipped (ThumbDisk, byte budget). AC#4 left open: only decode time measured, not time-to-repaint of a revisited platform (needs GUI).
+
+2026-12-22 missing: only AC#4. Time to repaint a revisited platform, release and dev, measured in the running GUI. Code is in.
 <!-- SECTION:NOTES:END -->

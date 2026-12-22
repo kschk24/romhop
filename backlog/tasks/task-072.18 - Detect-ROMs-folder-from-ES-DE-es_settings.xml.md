@@ -4,7 +4,7 @@ title: Detect ROMs folder from ES-DE es_settings.xml
 status: In Progress
 assignee: []
 created_date: '2026-12-21 13:00'
-updated_date: '2026-12-22 01:25'
+updated_date: '2026-12-22 11:04'
 labels:
   - rust-rewrite
   - rust-gui
@@ -36,4 +36,6 @@ Smoke 2026-12-21: wizard 'Detect' fills saves/states from retroarch.cfg but neve
 
 <!-- SECTION:NOTES:BEGIN -->
 AC#3 (CLI setup uses detect_rom_dir) not satisfied: Rust CLI has no setup command; only wizard/settings use it.
+
+2026-12-22 missing: only AC#3. Rust CLI has no setup command yet (TASK-084.19); it should call esde_cfg::detect_rom_dir for the roms_root default.
 <!-- SECTION:NOTES:END -->

@@ -1,9 +1,10 @@
 ---
 id: TASK-076
 title: 'Hexagonal core: Service Layer owns every shared use case'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-21 12:52'
+updated_date: '2026-12-22 11:04'
 labels:
   - rust-rewrite
   - core-dedup
@@ -26,7 +27,13 @@ Plan: A audit -> B download/upload fix (in flight) -> fix subtasks per audit fin
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Audit done and every finding has a fix subtask or a documented won't-fix
-- [ ] #2 No use-case orchestration remains in cmd_*.rs or real/*.rs
-- [ ] #3 Architecture rule documented and guarded (subtask Z)
+- [x] #1 Audit done and every finding has a fix subtask or a documented won't-fix
+- [x] #2 No use-case orchestration remains in cmd_*.rs or real/*.rs
+- [x] #3 Architecture rule documented and guarded (subtask Z)
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+All 11 subtasks Done. Verified 2026-12-22: check_core_rule.sh passes (CI step in rust.yml), cargo test --workspace 565 passed / 0 failed, adapter files scanned for loops/filtering/filesystem use: no use-case logic duplicated between CLI and GUI. Left as frontend behaviour, not moved: real/download.rs run_roms (fails every item on setup error; decides when a batch reads as cancelled); cli name/platform term matching in cmd_download/cmd_upload/cmd_pull (input selection). The guard only covers download_rom, run_upload_batch, upload_game, download_cover.
+<!-- SECTION:FINAL_SUMMARY:END -->

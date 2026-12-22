@@ -4,7 +4,7 @@ title: Group GUI injected callables into a typed AppServices container
 status: To Do
 assignee: []
 created_date: '2026-06-25 18:01'
-updated_date: '2026-06-25 18:02'
+updated_date: '2026-12-22 11:04'
 labels:
   - architecture-analysis
   - Enhancement
@@ -28,3 +28,9 @@ Opportunistic / low risk — do when next touching app.run() wiring. Pure refact
 - [ ] #3 app.run() is still the single composition root; no widget imports core
 - [ ] #4 GUI tests construct a fake AppServices; full suite green
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22 status: not done. Targets the Python GUI (gui/app.run), which TASK-084.21 removes. The Rust GUI already has a typed AppServices (romhop-ui-model/src/services.rs). Candidate for archiving as obsolete.
+<!-- SECTION:NOTES:END -->

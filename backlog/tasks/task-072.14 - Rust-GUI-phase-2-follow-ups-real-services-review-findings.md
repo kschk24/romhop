@@ -4,7 +4,7 @@ title: 'Rust GUI phase 2 follow-ups: real services + review findings'
 status: In Progress
 assignee: []
 created_date: '2026-12-21 03:44'
-updated_date: '2026-12-22 01:25'
+updated_date: '2026-12-22 11:04'
 labels:
   - rust-rewrite
   - rust-gui
@@ -44,4 +44,6 @@ Swarm rust-gui-p2 landed all screens against fakes. Remaining work, from the swa
 
 <!-- SECTION:NOTES:BEGIN -->
 AC#1-13 verified against merged code/tests (commits 6b6036a, 44da949, 41c21e7, d471f02, 82dbb93, 86c9a9e, a9e32fa; check-for-updates button TASK-072.30). AC#14 manual smoke left open.
+
+2026-12-22 missing: only AC#14. Manual desktop smoke test, IME check of text input, RSS vs PySide6 once. Needs a person at the GUI.
 <!-- SECTION:NOTES:END -->
