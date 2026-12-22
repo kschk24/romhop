@@ -5,7 +5,7 @@ use romhop_core::config::default_settings;
 use romhop_core::library::{GameWriter, write_single_file};
 use romhop_core::mapping_cache::{MappingCache, seed_entry};
 use romhop_core::model::Rom;
-use romhop_core::remove_local::{RemoveOptions, remove_local};
+use romhop_core::remove_local::{RemoveOptions, remove_games, remove_local};
 
 fn rom(id: i64, fs_name: &str, multi: bool) -> Rom {
     let stem = Path::new(fs_name).file_stem().unwrap().to_string_lossy().to_string();
@@ -171,4 +171,31 @@ fn delete_saves_removes_unshared_names_in_unknown_folders() {
     let rep = remove_local(&e.settings, &mut e.cache, &r, &RemoveOptions { delete_saves: true });
     assert_eq!(rep.saves_removed, 1);
     assert!(rep.saves_kept.is_empty());
+}
+
+#[test]
+fn a_failing_game_does_not_stop_the_batch() {
+    let e = env();
+    let cache_path = e._t.path().join("cache.json");
+    let mut bad = rom(1, "Zelda.sfc", false);
+    bad.fs_name_no_ext = "..".into();
+    let good = rom(2, "Other.sfc", false);
+    write_single_file(&e.settings.roms_root, "snes", "Other.sfc", b"x").unwrap();
+
+    let sum = remove_games(
+        &e.settings,
+        &cache_path,
+        &[bad.clone(), good],
+        &RemoveOptions::default(),
+    )
+    .unwrap();
+    assert_eq!((sum.games_removed, sum.files_removed), (1, 1));
+    assert_eq!(sum.removed_ids, vec![2]);
+    assert_eq!(sum.errors.len(), 1);
+    assert!(
+        sum.errors[0].starts_with(&format!("{}: Unsafe game name", bad.name)),
+        "{:?}",
+        sum.errors
+    );
+    assert!(cache_path.exists());
 }

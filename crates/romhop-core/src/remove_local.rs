@@ -5,6 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use crate::Result;
 use crate::config::{Settings, roms_root_configured};
 use crate::fsutil::{base_name, safe_component};
 use crate::library::{candidate_basenames, norm};
@@ -27,6 +28,50 @@ pub struct RemoveReport {
     pub saves_kept: BTreeSet<PathBuf>,
     /// One user-facing line per failure (permission denied, ...). Never panics, never aborts the rest.
     pub errors: Vec<String>,
+}
+
+/// Outcome of removing a batch of games.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RemoveSummary {
+    pub games_removed: usize,
+    pub files_removed: usize,
+    pub saves_removed: usize,
+    /// Matching saves/states left in place because they may belong to another game.
+    pub saves_kept: usize,
+    /// Ids of the roms removed without error.
+    pub removed_ids: Vec<i64>,
+    /// One user-facing line per failure; the rest of the batch still ran.
+    pub errors: Vec<String>,
+}
+
+/// [`remove_local`] for every rom, against the mapping cache at `mapping_cache_path` (loaded and saved here).
+/// `Err` only when the cache cannot be read or written; per-game failures are in [`RemoveSummary::errors`].
+pub fn remove_games(
+    settings: &Settings,
+    mapping_cache_path: &Path,
+    roms: &[Rom],
+    opts: &RemoveOptions,
+) -> Result<RemoveSummary> {
+    let mut cache = MappingCache::load(mapping_cache_path)?;
+    let mut summary = RemoveSummary::default();
+    let mut kept = BTreeSet::new();
+    for rom in roms {
+        let report = remove_local(settings, &mut cache, rom, opts);
+        summary.files_removed += report.files_removed;
+        summary.saves_removed += report.saves_removed;
+        kept.extend(report.saves_kept);
+        if report.errors.is_empty() {
+            summary.games_removed += 1;
+            summary.removed_ids.push(rom.id);
+        }
+        summary
+            .errors
+            .extend(report.errors.into_iter().map(|e| format!("{}: {e}", rom.name)));
+    }
+    cache.save()?;
+    // A later game of the same batch may have deleted a file an earlier one kept.
+    summary.saves_kept = kept.iter().filter(|p| p.exists()).count();
+    Ok(summary)
 }
 
 /// Delete the local ROM file(s) / game folder (.m3u + noload.txt included) of `rom` under `settings.roms_root`

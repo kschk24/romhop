@@ -21,7 +21,7 @@ const JSON_BODY_LIMIT: u64 = 256 << 20;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RomMeta {
     pub summary: Option<String>,
-    pub release_date: Option<String>,
+    pub release_year: Option<i32>,
     pub genres: Vec<String>,
     pub file_size: Option<u64>,
 }
@@ -123,7 +123,7 @@ impl RommClient {
             .collect();
         Ok(RomMeta {
             summary: text("summary"),
-            release_date: text("first_release_date_string"),
+            release_year: text("first_release_date_string").as_deref().and_then(year_of),
             genres,
             file_size: item.get("fs_size_bytes").and_then(Value::as_u64),
         })
@@ -275,6 +275,16 @@ struct RawRom {
 struct RawMetadatum {
     /// Milliseconds since the Unix epoch.
     first_release_date: Option<i64>,
+}
+
+/// First run of four digits that looks like a year in a release-date string ("1994-06-01", "Jun 1, 1994").
+pub fn year_of(date: &str) -> Option<i32> {
+    let bytes = date.as_bytes();
+    (0..bytes.len().saturating_sub(3))
+        .filter(|&i| bytes[i..i + 4].iter().all(u8::is_ascii_digit))
+        .filter(|&i| i == 0 || !bytes[i - 1].is_ascii_digit())
+        .filter(|&i| bytes.get(i + 4).is_none_or(|b| !b.is_ascii_digit()))
+        .find_map(|i| date[i..i + 4].parse().ok())
 }
 
 /// Calendar year (UTC) of a millisecond Unix timestamp (days-to-civil, Howard Hinnant).

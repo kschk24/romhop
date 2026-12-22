@@ -26,7 +26,7 @@ impl std::error::Error for ServiceError {}
 
 impl From<romhop_core::Error> for ServiceError {
     fn from(e: romhop_core::Error) -> Self {
-        ServiceError(e.to_string())
+        ServiceError(crate::vm::failure::describe(&e))
     }
 }
 
@@ -45,19 +45,7 @@ pub struct RomDetail {
     pub local_dir: Option<PathBuf>,
 }
 
-/// Outcome of removing games from the local library.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RemoveSummary {
-    pub games_removed: usize,
-    pub files_removed: usize,
-    pub saves_removed: usize,
-    /// Matching saves/states left in place because they may belong to another game.
-    pub saves_kept: usize,
-    /// Ids of the roms removed without error (the caller emits `LocalRemoved` for exactly these).
-    pub removed_ids: Vec<i64>,
-    /// One user-facing line per failure; the rest of the batch still ran.
-    pub errors: Vec<String>,
-}
+pub use romhop_core::remove_local::RemoveSummary;
 
 pub trait LibraryService: Send + Sync {
     /// Delete local files + mapping-cache entry of each rom; saves/states only if `delete_saves`.
