@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 22:45'
+updated_date: '2026-12-22 23:04'
 labels:
   - rust-gui
   - downloads-view
@@ -31,11 +31,17 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Show downloads opens the screen from everywhere; Hide downloads and Esc return to the previous screen
-- [ ] #2 Every state of spec 4.2 is shown with its exact text and matches the mockups at 1280x800 and 820x600
-- [ ] #3 Pause, Resume, Cancel, Move to top, Remove from queue, Remove all, Try again and Clear work
-- [ ] #4 Without room, Show downloads becomes an icon with a tooltip
-- [ ] #5 With 500 queued games only visible rows are drawn
-- [ ] #6 CHANGELOG.md Unreleased has an entry
+- [x] #1 Show downloads opens the screen from everywhere; Hide downloads and Esc return to the previous screen
+- [x] #2 Every state of spec 4.2 is shown with its exact text and matches the mockups at 1280x800 and 820x600
+- [x] #3 Pause, Resume, Cancel, Move to top, Remove from queue, Remove all, Try again and Clear work
+- [x] #4 Without room, Show downloads becomes an icon with a tooltip
+- [x] #5 With 500 queued games only visible rows are drawn
+- [x] #6 CHANGELOG.md Unreleased has an entry
 - [ ] #7 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Built and reviewed (b047557..c7af311), pictures compared with the mockups. Only the full test run is open; it happens once at the end of the plan.
+<!-- SECTION:NOTES:END -->

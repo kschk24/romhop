@@ -1,10 +1,11 @@
 ---
 id: TASK-088.07
 title: 'Downloads screen: reorder by drag and keyboard'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 22:47'
+updated_date: '2026-12-22 23:04'
 labels:
   - rust-gui
   - downloads-view
