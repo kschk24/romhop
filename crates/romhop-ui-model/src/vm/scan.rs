@@ -1,20 +1,27 @@
-//! Scan result dialog view-model (units scan-vm / scan-dialog, TASK-072.09, TASK-072.14 #8).
-//! Checklist: Python tests/test_gui_scan_dialog.py (src/romhop/gui/scan_result_dialog.py).
+//! Scan result dialog view-model (spec §12.3). Batch state and list cursor are shared with
+//! [`crate::vm::upload`].
 use crate::events::UploadEvent;
 use crate::services::{ScanSummary, UnmatchedGame, UploadCandidate};
+use crate::vm::menu::Move;
 use crate::vm::selection::RangeSelection;
-use crate::vm::upload::progress_line;
+use crate::vm::upload::{Batch, games, list_step};
+
+pub const DIALOG_H: f32 = 500.;
+pub const ROW_H: f32 = 44.;
 
 #[derive(Debug)]
 pub struct ScanVm {
     summary: ScanSummary,
+    /// Unmatched games by name; every index below refers to this order.
     sorted: Vec<UnmatchedGame>,
+    /// Platform display name per game.
+    names: Vec<String>,
+    uploaded: Vec<bool>,
     selected: RangeSelection<usize>,
-    progress: Option<String>,
-    log: Vec<String>,
-    current: Option<String>,
-    /// 1-based (index, total) of the item being uploaded.
-    position: Option<(usize, usize)>,
+    batch: Batch,
+    /// Row index of every game in the batch.
+    order: Vec<usize>,
+    cursor: usize,
 }
 
 impl ScanVm {
@@ -22,112 +29,185 @@ impl ScanVm {
         let mut sorted = summary.unmatched.clone();
         sorted.sort_by(|a, b| a.game_name.cmp(&b.game_name));
         Self {
+            names: sorted.iter().map(|g| g.system.clone()).collect(),
+            uploaded: vec![false; sorted.len()],
             summary,
             sorted,
             selected: RangeSelection::new(),
-            progress: None,
-            log: Vec::new(),
-            current: None,
-            position: None,
+            batch: Batch::default(),
+            order: Vec::new(),
+            cursor: 0,
         }
     }
-    /// e.g. "Matched 4 games. 1 not found in RomM." plus "N name collision(s)." when `collisions > 0`.
+
     pub fn headline(&self) -> String {
-        let mut text = format!(
-            "Matched {} games. {} not found in RomM.",
-            self.summary.matched,
-            self.summary.unmatched.len()
-        );
-        match self.summary.collisions {
-            0 => {}
-            1 => text.push_str(" 1 name collision."),
-            n => text.push_str(&format!(" {n} name collisions.")),
+        format!(
+            "{} found in RomM, {} not found.",
+            games(self.summary.matched),
+            self.sorted.len()
+        )
+    }
+
+    /// With nothing unmatched: the whole result, and whether it gets a check mark.
+    pub fn everything_found(&self) -> Option<(String, bool)> {
+        if !self.sorted.is_empty() {
+            return None;
         }
-        text
+        Some(match self.summary.matched {
+            0 => ("No games found in your ROMs folder.".into(), false),
+            1 => ("The 1 game was found in RomM.".into(), true),
+            n => (format!("All {n} games were found in RomM."), true),
+        })
     }
-    /// Unmatched games sorted by name; every index below refers to this order.
-    pub fn unmatched(&self) -> Vec<UnmatchedGame> {
-        self.sorted.clone()
-    }
-    /// Collisions section text (`None` when there are none).
+
+    /// The warning about shared file names (`None` without any).
     pub fn collisions_text(&self) -> Option<String> {
-        let n = self.summary.collisions;
-        (n > 0).then(|| format!("Collisions: {n} (saves disambiguated by core at sync time)"))
+        match self.summary.collisions {
+            0 => None,
+            1 => Some("1 game shares a file name. romhop tells its saves apart by RetroArch core.".into()),
+            n => Some(format!(
+                "{n} games share a file name. romhop tells their saves apart by RetroArch core."
+            )),
+        }
     }
-    /// Line under an unmatched game: its system plus the hint "rescan in RomM or rename".
-    pub fn unmatched_line(&self, index: usize) -> String {
-        format!("{} - rescan in RomM or rename", self.sorted[index].system)
+
+    /// Shown once above the list.
+    pub fn hint(&self) -> &'static str {
+        "To add the missing games, upload them here, or rename them to match RomM and scan again."
     }
-    /// Checkbox click on the sorted list; `shift` selects a range (shared `RangeSelection`). Returns the new state.
-    pub fn click(&mut self, index: usize, shift: bool) -> bool {
+
+    pub fn unmatched(&self) -> &[UnmatchedGame] {
+        &self.sorted
+    }
+
+    /// Second line of a row: the platform's display name, or "In RomM" once uploaded.
+    pub fn unmatched_line(&self, index: usize) -> &str {
+        if self.uploaded[index] {
+            "In RomM"
+        } else {
+            &self.names[index]
+        }
+    }
+
+    pub fn set_platform_name(&mut self, index: usize, name: String) {
+        if let Some(slot) = self.names.get_mut(index).filter(|_| !name.is_empty()) {
+            *slot = name;
+        }
+    }
+
+    /// A scan knows only the ES-DE folder. The upload candidates know the RomM platform, which
+    /// the upload needs when the two differ, and its display name.
+    pub fn resolve(&mut self, candidates: &[UploadCandidate]) {
+        if self.batch.is_running() {
+            return;
+        }
+        for i in 0..self.sorted.len() {
+            let game = &self.sorted[i];
+            let named: Vec<_> = candidates.iter().filter(|c| c.game_name == game.game_name).collect();
+            let only_one = self.sorted.iter().filter(|g| g.game_name == game.game_name).count() == 1;
+            let found = named
+                .iter()
+                .find(|c| c.platform_slug == game.platform_slug)
+                .or_else(|| (only_one && named.len() == 1).then(|| &named[0]));
+            if let Some(c) = found {
+                self.names[i] = c.platform_name.clone();
+                self.sorted[i].platform_slug = c.platform_slug.clone();
+            }
+        }
+    }
+
+    pub fn batch(&self) -> &Batch {
+        &self.batch
+    }
+
+    pub fn row_disabled(&self, index: usize) -> bool {
+        self.batch.is_running() || self.uploaded[index]
+    }
+
+    /// Checkbox click; `shift` selects a range.
+    pub fn click(&mut self, index: usize, shift: bool) {
+        if self.row_disabled(index) {
+            return;
+        }
+        self.cursor = index;
         let order: Vec<usize> = (0..self.sorted.len()).collect();
-        self.selected.click(index, shift, &order, |_| false)
+        let uploaded = &self.uploaded;
+        self.selected.click(index, shift, &order, |i| uploaded[*i]);
     }
+
     pub fn shift_released(&mut self) {
         self.selected.shift_released();
     }
+
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn move_cursor(&mut self, dir: Move) {
+        self.cursor = list_step(self.cursor, self.sorted.len(), dir);
+    }
+
+    pub fn toggle_cursor(&mut self, shift: bool) {
+        if self.cursor < self.sorted.len() {
+            self.click(self.cursor, shift);
+        }
+    }
+
     pub fn is_selected(&self, index: usize) -> bool {
         self.selected.contains(&index)
     }
+
+    pub fn selected_count(&self) -> usize {
+        self.selected.len()
+    }
+
+    pub fn can_select_all(&self) -> bool {
+        (0..self.sorted.len()).any(|i| !self.row_disabled(i))
+    }
+
     pub fn select_all(&mut self) {
         for i in 0..self.sorted.len() {
-            self.selected.set(i, true);
+            if !self.row_disabled(i) {
+                self.selected.set(i, true);
+            }
         }
     }
+
+    fn selected_indices(&self) -> Vec<usize> {
+        (0..self.sorted.len()).filter(|i| self.selected.contains(i)).collect()
+    }
+
     /// Selected games as upload candidates (same path as the Upload dialog).
     pub fn selected_candidates(&self) -> Vec<UploadCandidate> {
-        self.sorted
+        self.selected_indices()
             .iter()
-            .enumerate()
-            .filter(|(i, _)| self.selected.contains(i))
-            .map(|(_, g)| UploadCandidate::from(g))
+            .map(|i| UploadCandidate {
+                platform_name: self.names[*i].clone(),
+                ..UploadCandidate::from(&self.sorted[*i])
+            })
             .collect()
     }
-    /// "Uploading <name> (i/n)…" from `UploadEvent::ItemStarted`, then byte progress from `Progress`.
-    pub fn progress_text(&self) -> Option<String> {
-        self.progress.clone()
-    }
-    /// Feed one upload event (progress, per-item log line, finished). Returns true when the view must repaint.
-    pub fn on_upload_event(&mut self, event: &UploadEvent) -> bool {
-        match event {
-            UploadEvent::BatchStarted { .. } => {
-                self.log.clear();
-                true
-            }
-            UploadEvent::ItemStarted {
-                index,
-                total,
-                game_name,
-            } => {
-                self.progress = Some(format!("Uploading {game_name} ({index}/{total})\u{2026}"));
-                self.current = Some(game_name.clone());
-                self.position = Some((*index, *total));
-                true
-            }
-            UploadEvent::Progress { game_name, sent, total } => {
-                self.progress = Some(progress_line(game_name, self.position, *sent, *total));
-                true
-            }
-            UploadEvent::Message { is_error, message } => {
-                if *is_error {
-                    self.log.push(format!("Error: {message}"));
-                } else {
-                    self.log.push(message.clone());
-                }
-                true
-            }
-            UploadEvent::BatchFinished { cancelled } => {
-                self.progress = None;
-                self.current = None;
-                self.position = None;
-                self.log
-                    .push(if *cancelled { "Cancelled" } else { "Upload complete" }.into());
-                true
-            }
+
+    /// Starts the batch: the games to hand to the service, `None` when nothing may start.
+    pub fn start(&mut self) -> Option<Vec<UploadCandidate>> {
+        if self.batch.is_running() || self.selected.is_empty() {
+            return None;
         }
+        self.order = self.selected_indices();
+        let games = self.selected_candidates();
+        self.batch.start(games.iter().map(|g| g.game_name.clone()).collect());
+        Some(games)
     }
-    /// Per-item log lines so far.
-    pub fn log(&self) -> &[String] {
-        &self.log
+
+    pub fn stop(&mut self) {
+        self.batch.stop();
+    }
+
+    /// An uploaded game turns into "In RomM" and loses its check; the others stay checked.
+    pub fn apply(&mut self, event: &UploadEvent) {
+        if let Some(i) = self.batch.apply(event).map(|k| self.order[k]) {
+            self.uploaded[i] = true;
+            self.selected.set(i, false);
+        }
     }
 }

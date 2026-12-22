@@ -1,31 +1,317 @@
-//! Upload dialog view-model (unit upload, TASK-072.08). Checklist: Python tests/test_gui_upload_dialog.py.
-//! The platform filter must filter the list fully (TASK-063); "select all" acts on visible rows only.
+//! Upload dialog view-model (spec §12.1, §12.2), and what it shares with the scan result dialog:
+//! the running [`Batch`], the list cursor and the dialog sizes.
+//! The platform filter filters the list fully (TASK-063); "Select all" and "Clear" act on visible rows only.
 use crate::events::UploadEvent;
 use crate::human_size;
 use crate::services::UploadCandidate;
+use crate::vm::menu::Move;
 use crate::vm::selection::RangeSelection;
+
+pub const DIALOG_W: f32 = 640.;
+pub const DIALOG_H: f32 = 520.;
+pub const FILTER_W: f32 = 176.;
+pub const ROW_H: f32 = 28.;
+pub const BAR_H: f32 = 4.;
+/// Space the dialog host leaves above and below a dialog, together.
+const HOST_MARGIN: f32 = 120.;
+/// Padding, border, title, gaps and footer of a dialog frame.
+const CHROME: f32 = 132.;
+
+/// Height of a dialog's list, so that a dialog `dialog_h` high is filled and only the list scrolls.
+/// `other` is what the body shows above and below the list.
+pub fn list_height(dialog_h: f32, window_h: f32, other: f32) -> f32 {
+    (dialog_h.min(window_h - HOST_MARGIN) - CHROME - other).max(3. * ROW_H)
+}
+
+/// "1 game", "2 games".
+pub fn games(n: usize) -> String {
+    format!("{n} game{}", if n == 1 { "" } else { "s" })
+}
+
+/// The main button: "Upload 2 games", or "Upload" (disabled) with nothing checked.
+pub fn upload_label(checked: usize) -> String {
+    match checked {
+        0 => "Upload".into(),
+        n => format!("Upload {}", games(n)),
+    }
+}
+
+pub fn selected_label(n: usize) -> String {
+    format!("{n} selected")
+}
+
+/// Where the list cursor goes; the ends do not wrap.
+pub fn list_step(cursor: usize, len: usize, dir: Move) -> usize {
+    let last = len.saturating_sub(1);
+    match dir {
+        Move::Up => cursor.saturating_sub(1).min(last),
+        Move::Down => (cursor + 1).min(last),
+        Move::Home => 0,
+        Move::End => last,
+    }
+}
+
+/// "1.2 / 4.0 MB · 30%"; the unit is written once when both sides share it.
+pub fn amounts(sent: u64, total: u64) -> String {
+    let pct = (sent * 100).checked_div(total).unwrap_or(100);
+    let (a, b) = (human_size(sent), human_size(total));
+    let a = match (a.split_once(' '), b.split_once(' ')) {
+        (Some((value, unit)), Some((_, other))) if unit == other => value.to_owned(),
+        _ => a,
+    };
+    format!("{a} / {b} \u{b7} {pct}%")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Ok,
+    Error,
+    Dim,
+}
+
+/// The line a batch leaves behind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outcome {
+    pub tone: Tone,
+    pub text: String,
+    /// The last error, for a batch with failed games.
+    pub reason: Option<String>,
+}
+
+/// The progress bar and the two texts above it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Progress {
+    /// "1/2 Moss Runner".
+    pub label: String,
+    /// "1.2 / 4.0 MB · 30%", empty before the first bytes.
+    pub amounts: String,
+    /// 0..=1 of the current game.
+    pub fraction: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Idle,
+    Running,
+    Stopping,
+    Finished,
+    Stopped,
+}
+
+/// One upload batch, fed by [`UploadEvent`]s. A game counts as uploaded when a non-error message
+/// arrives while it is the current item (the upload path reports every item that way).
+#[derive(Debug, Default)]
+pub struct Batch {
+    phase: Phase,
+    /// Game names in the order they were requested, each with "uploaded".
+    requested: Vec<(String, bool)>,
+    /// Games before this one have had their turn.
+    next: usize,
+    current: Option<usize>,
+    position: Option<(usize, usize)>,
+    name: String,
+    bytes: Option<(u64, u64)>,
+    reason: Option<String>,
+    log: Vec<String>,
+}
+
+impl Batch {
+    pub fn start(&mut self, names: Vec<String>) {
+        *self = Self {
+            phase: Phase::Running,
+            requested: names.into_iter().map(|n| (n, false)).collect(),
+            ..Self::default()
+        };
+    }
+
+    /// "Stop upload" was pressed: the running request ends first.
+    pub fn stop(&mut self) {
+        if self.phase == Phase::Running {
+            self.phase = Phase::Stopping;
+        }
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// No second batch can start, and the rows are locked.
+    pub fn is_running(&self) -> bool {
+        matches!(self.phase, Phase::Running | Phase::Stopping)
+    }
+
+    fn uploaded(&self) -> usize {
+        self.requested.iter().filter(|r| r.1).count()
+    }
+
+    /// Returns the index (into the started names) of a game that has just been uploaded.
+    pub fn apply(&mut self, event: &UploadEvent) -> Option<usize> {
+        if !self.is_running() {
+            // The service's error can arrive after its `BatchFinished`.
+            if let UploadEvent::Message {
+                is_error: true,
+                message,
+            } = event
+                && self.failed() > 0
+            {
+                self.reason = Some(message.clone());
+            }
+            return None;
+        }
+        match event {
+            UploadEvent::BatchStarted { .. } => {}
+            UploadEvent::ItemStarted {
+                index,
+                total,
+                game_name,
+            } => {
+                self.current = (self.next..self.requested.len()).find(|i| self.requested[*i].0 == *game_name);
+                self.next = self.current.map_or(self.next, |i| i + 1);
+                self.position = Some((*index, *total));
+                self.name = game_name.clone();
+                self.bytes = None;
+            }
+            UploadEvent::Progress { sent, total, .. } => self.bytes = Some((*sent, *total)),
+            UploadEvent::Message { is_error, message } => {
+                self.log.push(message.clone());
+                if *is_error {
+                    self.reason = Some(message.clone());
+                    self.current = None;
+                } else if let Some(i) = self.current.take() {
+                    self.requested[i].1 = true;
+                    return Some(i);
+                }
+            }
+            UploadEvent::BatchFinished { cancelled } => {
+                self.phase = if *cancelled { Phase::Stopped } else { Phase::Finished };
+                self.current = None;
+            }
+        }
+        None
+    }
+
+    fn failed(&self) -> usize {
+        match self.phase {
+            Phase::Finished => self.requested.len() - self.uploaded(),
+            _ => 0,
+        }
+    }
+
+    /// `Some` while running or stopping.
+    pub fn progress(&self) -> Option<Progress> {
+        if !self.is_running() {
+            return None;
+        }
+        let label = match self.position {
+            Some((i, n)) => format!("{i}/{n} {}", self.name),
+            None => "Starting upload\u{2026}".into(),
+        };
+        let (sent, total) = self.bytes.unwrap_or_default();
+        Some(Progress {
+            label,
+            amounts: self.bytes.map(|(s, t)| amounts(s, t)).unwrap_or_default(),
+            fraction: if total == 0 {
+                0.
+            } else {
+                (sent as f64 / total as f64).min(1.) as f32
+            },
+        })
+    }
+
+    /// `Some` once the batch ended.
+    pub fn outcome(&self) -> Option<Outcome> {
+        let line = |tone, text: String, reason| Some(Outcome { tone, text, reason });
+        match self.phase {
+            Phase::Stopped => line(Tone::Dim, "Upload stopped".into(), None),
+            Phase::Finished => match self.failed() {
+                0 => line(Tone::Ok, format!("{} uploaded", games(self.uploaded())), None),
+                n => line(
+                    Tone::Error,
+                    format!("{n} failed, {} uploaded", self.uploaded()),
+                    self.reason.clone(),
+                ),
+            },
+            _ => None,
+        }
+    }
+
+    /// The last two messages.
+    pub fn log_tail(&self) -> &[String] {
+        &self.log[self.log.len().saturating_sub(2)..]
+    }
+}
+
+/// What the dialog shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Body {
+    Loading,
+    /// "Local games not loaded: <reason>".
+    NotLoaded(String),
+    /// "Nothing to upload" and this line.
+    Nothing(&'static str),
+    List,
+}
 
 #[derive(Debug, Default)]
 pub struct UploadVm {
     candidates: Vec<UploadCandidate>,
     checked: RangeSelection<usize>,
     platform: Option<String>,
-    running: bool,
-    status: String,
-    /// 1-based position of the running item and the batch size, from the last `ItemStarted`.
-    position: Option<(usize, usize)>,
+    batch: Batch,
+    /// Candidate index of every game in the batch.
+    order: Vec<usize>,
+    /// Row of the list cursor, within the visible rows.
+    cursor: usize,
+    loaded: bool,
+    load_error: Option<String>,
+    no_local_games: bool,
+    interrupted: bool,
 }
 
 impl UploadVm {
     pub fn new(candidates: Vec<UploadCandidate>) -> Self {
-        Self {
-            candidates,
-            checked: RangeSelection::new(),
-            platform: None,
-            running: false,
-            status: String::new(),
-            position: None,
+        let mut vm = Self::default();
+        vm.load(Ok(candidates), false, false);
+        vm
+    }
+
+    /// The answer of the service. `interrupted`: the last session crashed. `no_local_games`: the
+    /// ROMs folder holds no game at all.
+    pub fn load(&mut self, result: Result<Vec<UploadCandidate>, String>, interrupted: bool, no_local_games: bool) {
+        match result {
+            Ok(candidates) => self.candidates = candidates,
+            Err(reason) => self.load_error = Some(reason),
         }
+        self.interrupted = interrupted;
+        self.no_local_games = no_local_games;
+        self.loaded = true;
+    }
+
+    pub fn body(&self) -> Body {
+        if !self.loaded {
+            Body::Loading
+        } else if let Some(e) = &self.load_error {
+            Body::NotLoaded(format!("Local games not loaded: {e}"))
+        } else if self.candidates.is_empty() && self.no_local_games {
+            Body::Nothing("No games found in your ROMs folder.")
+        } else if self.candidates.is_empty()
+            || (self.batch.phase() == Phase::Idle && self.candidates.iter().all(|c| c.already_uploaded))
+        {
+            Body::Nothing("Every local game is already in RomM.")
+        } else {
+            Body::List
+        }
+    }
+
+    /// The warning about an interrupted upload, until a new one starts.
+    pub fn notice(&self) -> Option<&'static str> {
+        (self.interrupted && self.batch.phase() == Phase::Idle)
+            .then_some("The last upload was interrupted. Select the games again to continue.")
+    }
+
+    pub fn batch(&self) -> &Batch {
+        &self.batch
     }
 
     /// `(slug, display name)` distinct, sorted by name.
@@ -42,6 +328,7 @@ impl UploadVm {
 
     pub fn set_platform(&mut self, slug: Option<String>) {
         self.platform = slug;
+        self.cursor = 0;
     }
 
     /// Active filter: `None` = all platforms.
@@ -63,20 +350,31 @@ impl UploadVm {
         &self.candidates[index]
     }
 
+    /// Right column of a row: the platform, or "In RomM" (such a row is disabled).
+    pub fn row_note(&self, index: usize) -> &str {
+        let c = &self.candidates[index];
+        if c.already_uploaded {
+            "In RomM"
+        } else {
+            &c.platform_name
+        }
+    }
+
+    pub fn row_disabled(&self, index: usize) -> bool {
+        self.batch.is_running() || self.candidates[index].already_uploaded
+    }
+
     pub fn is_checked(&self, index: usize) -> bool {
         self.checked.contains(&index)
     }
 
-    /// Already-uploaded candidates cannot be checked.
-    pub fn toggle(&mut self, index: usize) {
-        self.click(index, false);
-    }
-
     /// Checkbox click; with `shift` checks/unchecks the visible range from the last plain click.
-    /// Already-uploaded rows never change.
     pub fn click(&mut self, index: usize, shift: bool) {
-        if self.candidates[index].already_uploaded {
+        if self.row_disabled(index) {
             return;
+        }
+        if let Some(row) = self.visible().iter().position(|i| *i == index) {
+            self.cursor = row;
         }
         let order = self.visible();
         let candidates = &self.candidates;
@@ -89,85 +387,78 @@ impl UploadVm {
         self.checked.shift_released();
     }
 
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn move_cursor(&mut self, dir: Move) {
+        self.cursor = list_step(self.cursor, self.visible().len(), dir);
+    }
+
+    /// Space (with `shift`: a range) on the cursor row.
+    pub fn toggle_cursor(&mut self, shift: bool) {
+        if let Some(i) = self.visible().get(self.cursor) {
+            self.click(*i, shift);
+        }
+    }
+
     /// Only visible rows change; already-uploaded rows never get checked.
     pub fn set_all_visible(&mut self, checked: bool) {
         for i in self.visible() {
-            if !self.candidates[i].already_uploaded {
+            if !self.row_disabled(i) {
                 self.checked.set(i, checked);
             }
         }
     }
 
+    pub fn can_select_all(&self) -> bool {
+        self.visible().iter().any(|i| !self.row_disabled(*i))
+    }
+
+    pub fn can_clear(&self) -> bool {
+        !self.batch.is_running() && self.visible().iter().any(|i| self.is_checked(*i))
+    }
+
     /// Every checked candidate, in list order, regardless of the current filter.
     pub fn checked(&self) -> Vec<UploadCandidate> {
-        self.candidates
+        self.checked_indices()
             .iter()
-            .enumerate()
-            .filter(|(i, c)| self.checked.contains(i) && !c.already_uploaded)
-            .map(|(_, c)| c.clone())
+            .map(|i| self.candidates[*i].clone())
+            .collect()
+    }
+
+    fn checked_indices(&self) -> Vec<usize> {
+        (0..self.candidates.len())
+            .filter(|i| self.checked.contains(i) && !self.candidates[*i].already_uploaded)
             .collect()
     }
 
     pub fn can_start(&self) -> bool {
-        !self.running && !self.checked().is_empty()
+        !self.batch.is_running() && !self.checked_indices().is_empty()
     }
 
+    /// Starts the batch: the games to hand to the service, `None` when nothing may start.
+    pub fn start(&mut self) -> Option<Vec<UploadCandidate>> {
+        if !self.can_start() {
+            return None;
+        }
+        self.order = self.checked_indices();
+        let games = self.checked();
+        self.batch.start(games.iter().map(|g| g.game_name.clone()).collect());
+        Some(games)
+    }
+
+    pub fn stop(&mut self) {
+        self.batch.stop();
+    }
+
+    /// An uploaded game turns into "In RomM" and loses its check; the others stay checked.
     pub fn apply(&mut self, event: &UploadEvent) {
-        match event {
-            UploadEvent::BatchStarted { total } => {
-                self.running = true;
-                self.position = None;
-                self.status = format!("Uploading 0/{total}");
-            }
-            UploadEvent::ItemStarted {
-                index,
-                total,
-                game_name,
-            } => {
-                self.position = Some((*index, *total));
-                self.status = format!("Uploading {game_name} ({index}/{total})\u{2026}");
-            }
-            UploadEvent::Progress { game_name, sent, total } => {
-                self.status = progress_line(game_name, self.position, *sent, *total);
-            }
-            UploadEvent::Message { is_error, message } => {
-                self.status = if *is_error {
-                    format!("Error: {message}")
-                } else {
-                    message.clone()
-                };
-            }
-            UploadEvent::BatchFinished { cancelled } => {
-                self.running = false;
-                self.status = if *cancelled {
-                    "Upload cancelled".into()
-                } else {
-                    "Upload finished".into()
-                };
-            }
+        if let Some(i) = self.batch.apply(event).map(|k| self.order[k]) {
+            self.candidates[i].already_uploaded = true;
+            self.checked.set(i, false);
         }
     }
-
-    /// Latest progress/status line; when idle and nothing happened yet, the selection count.
-    pub fn status_label(&self) -> String {
-        if self.running || !self.status.is_empty() {
-            self.status.clone()
-        } else {
-            format!("{} selected", self.checked().len())
-        }
-    }
-}
-
-/// "Game (2/5) · 1.2 MB / 4.0 MB · 30%": byte progress of the current upload item. Shared by the upload
-/// and scan dialogs; `position` is the 1-based (index, total) of the batch when known.
-pub fn progress_line(game_name: &str, position: Option<(usize, usize)>, sent: u64, total: u64) -> String {
-    let pct = (sent * 100).checked_div(total).unwrap_or(100);
-    let at = position.map(|(i, n)| format!(" ({i}/{n})")).unwrap_or_default();
-    format!(
-        "{game_name}{at} \u{b7} {} / {} \u{b7} {pct}%",
-        human_size(sent),
-        human_size(total)
-    )
 }
 
 #[cfg(test)]

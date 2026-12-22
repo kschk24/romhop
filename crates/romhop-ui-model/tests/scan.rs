@@ -1,114 +1,100 @@
 use romhop_ui_model::events::UploadEvent;
-use romhop_ui_model::services::ScanSummary;
+use romhop_ui_model::services::{ScanSummary, UploadCandidate};
+use romhop_ui_model::vm::menu::Move;
 use romhop_ui_model::vm::scan::ScanVm;
-
-#[test]
-fn headline_counts_matched_and_unmatched() {
-    let vm = ScanVm::new(ScanSummary {
-        matched: 4,
-        unmatched: vec![ug("Unknown Game")],
-        collisions: 0,
-    });
-    assert_eq!(vm.headline(), "Matched 4 games. 1 not found in RomM.");
-}
-
-#[test]
-fn headline_with_no_unmatched() {
-    let vm = ScanVm::new(ScanSummary {
-        matched: 2,
-        unmatched: vec![],
-        collisions: 0,
-    });
-    assert_eq!(vm.headline(), "Matched 2 games. 0 not found in RomM.");
-}
-
-#[test]
-fn unmatched_is_sorted() {
-    let vm = ScanVm::new(ScanSummary {
-        matched: 0,
-        unmatched: vec![ug("Zelda"), ug("Action"), ug("Mario")],
-        collisions: 0,
-    });
-    let names: Vec<String> = vm.unmatched().into_iter().map(|g| g.game_name).collect();
-    assert_eq!(names, vec!["Action", "Mario", "Zelda"]);
-}
-
-fn vm3() -> ScanVm {
-    ScanVm::new(ScanSummary {
-        matched: 1,
-        unmatched: vec![ug("C"), ug("A"), ug("B")],
-        collisions: 2,
-    })
-}
-
-#[test]
-fn collisions_in_headline_and_section() {
-    let vm = vm3();
-    assert_eq!(
-        vm.headline(),
-        "Matched 1 games. 3 not found in RomM. 2 name collisions."
-    );
-    assert!(vm.collisions_text().unwrap().contains('2'));
-    let none = ScanVm::new(ScanSummary::default());
-    assert_eq!(none.collisions_text(), None);
-    assert!(!none.headline().contains("collision"));
-}
-
-#[test]
-fn unmatched_line_has_system_and_hint() {
-    let line = vm3().unmatched_line(0);
-    assert!(line.contains("snes") && line.contains("rescan in RomM or rename"));
-}
-
-#[test]
-fn selection_click_range_and_select_all() {
-    let mut vm = vm3();
-    assert!(vm.click(0, false));
-    vm.click(2, true);
-    assert!(vm.is_selected(1));
-    assert_eq!(vm.selected_candidates().len(), 3);
-    assert_eq!(vm.selected_candidates()[0].game_name, "A");
-    let mut vm = vm3();
-    vm.select_all();
-    assert_eq!(vm.selected_candidates().len(), 3);
-    vm.click(1, false);
-    vm.shift_released();
-    assert_eq!(vm.selected_candidates().len(), 2);
-}
-
-#[test]
-fn upload_progress_and_log() {
-    let mut vm = vm3();
-    assert!(vm.on_upload_event(&UploadEvent::ItemStarted {
-        index: 1,
-        total: 3,
-        game_name: "A".into()
-    }));
-    assert_eq!(vm.progress_text().unwrap(), "Uploading A (1/3)\u{2026}");
-    assert!(vm.on_upload_event(&UploadEvent::Progress {
-        game_name: "A".into(),
-        sent: 50,
-        total: 200
-    }));
-    assert_eq!(vm.progress_text().unwrap(), "A (1/3) \u{b7} 50 B / 200 B \u{b7} 25%");
-    vm.on_upload_event(&UploadEvent::Message {
-        is_error: true,
-        message: "platform snes not found in RomM".into(),
-    });
-    vm.on_upload_event(&UploadEvent::Message {
-        is_error: true,
-        message: "disk full".into(),
-    });
-    assert_eq!(vm.log().len(), 2);
-    vm.on_upload_event(&UploadEvent::BatchFinished { cancelled: false });
-    assert_eq!(vm.progress_text(), None);
-    assert_eq!(vm.log().last().unwrap(), "Upload complete");
-}
 
 fn ug(name: &str) -> romhop_ui_model::UnmatchedGame {
     romhop_ui_model::UnmatchedGame {
         game_name: name.into(),
-        system: "snes".into(),
-        platform_slug: "snes".into(),
+        system: "gc".into(),
+        platform_slug: "gc".into(),
     }
+}
+
+fn vm(matched: usize, names: &[&str], collisions: usize) -> ScanVm {
+    ScanVm::new(ScanSummary {
+        matched,
+        unmatched: names.iter().map(|n| ug(n)).collect(),
+        collisions,
+    })
+}
+
+#[test]
+fn texts() {
+    let some = vm(42, &["b", "a"], 2);
+    assert_eq!(some.headline(), "42 games found in RomM, 2 not found.");
+    assert_eq!(
+        some.collisions_text().unwrap(),
+        "2 games share a file name. romhop tells their saves apart by RetroArch core."
+    );
+    assert_eq!(some.everything_found(), None);
+    assert_eq!(some.unmatched()[0].game_name, "a");
+    assert_eq!(vm(1, &["a"], 0).headline(), "1 game found in RomM, 1 not found.");
+    assert_eq!(vm(1, &[], 0).collisions_text(), None);
+    assert_eq!(
+        vm(42, &[], 0).everything_found(),
+        Some(("All 42 games were found in RomM.".into(), true))
+    );
+    assert_eq!(
+        vm(0, &[], 0).everything_found(),
+        Some(("No games found in your ROMs folder.".into(), false))
+    );
+}
+
+#[test]
+fn rows_show_the_display_name_and_upload_the_romm_slug() {
+    let mut v = vm(0, &["Pikmin", "Luigi"], 0);
+    v.set_platform_name(0, "GameCube".into());
+    v.set_platform_name(1, String::new());
+    assert_eq!((v.unmatched_line(0), v.unmatched_line(1)), ("GameCube", "gc"));
+    v.resolve(&[UploadCandidate {
+        game_name: "Pikmin".into(),
+        platform_slug: "ngc".into(),
+        platform_name: "Nintendo GameCube".into(),
+        already_uploaded: false,
+    }]);
+    assert_eq!(v.unmatched_line(1), "Nintendo GameCube");
+    v.select_all();
+    let picked = v.selected_candidates();
+    assert_eq!(
+        (picked[1].platform_slug.as_str(), picked[0].platform_slug.as_str()),
+        ("ngc", "gc")
+    );
+}
+
+#[test]
+fn picker_and_batch() {
+    let mut v = vm(1, &["C", "A", "B"], 0);
+    assert_eq!(v.start(), None);
+    v.toggle_cursor(false);
+    v.move_cursor(Move::End);
+    v.toggle_cursor(true);
+    assert_eq!(v.selected_count(), 3);
+    v.shift_released();
+    v.click(1, true);
+    assert_eq!(v.selected_count(), 2);
+
+    assert_eq!(v.start().unwrap().len(), 2);
+    assert_eq!(v.start(), None, "no second batch");
+    assert!(v.row_disabled(0) && !v.can_select_all());
+    for (index, name, ok) in [(1, "A", true), (2, "C", false)] {
+        v.apply(&UploadEvent::ItemStarted {
+            index,
+            total: 2,
+            game_name: name.into(),
+        });
+        v.apply(&UploadEvent::Message {
+            is_error: !ok,
+            message: format!("line {index}"),
+        });
+    }
+    v.apply(&UploadEvent::Message {
+        is_error: true,
+        message: "line 3".into(),
+    });
+    assert_eq!(v.batch().log_tail(), ["line 2", "line 3"]);
+    v.apply(&UploadEvent::BatchFinished { cancelled: false });
+    assert_eq!(v.batch().outcome().unwrap().text, "1 failed, 1 uploaded");
+    assert_eq!((v.unmatched_line(0), v.is_selected(0)), ("In RomM", false));
+    assert!(v.is_selected(2) && !v.row_disabled(2));
 }
