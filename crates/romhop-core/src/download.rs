@@ -420,7 +420,10 @@ pub fn download_game(
     let locals = index_local_library(&settings.roms_root, &settings.platform_overrides, Some(&system));
     let target_keys = [norm(&rom.fs_name), norm(&rom.fs_name_no_ext)];
     if let Some(local) = locals.iter().find(|g| target_keys.contains(&g.match_key)) {
-        remember(cache, seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names))?;
+        remember(
+            cache,
+            seed_entry(rom.id, &system, &rom.fs_name_no_ext, &local.file_names),
+        )?;
         // Left by a download that stopped before the game got here another way.
         if let Err(e) = discard_partial(rom, settings) {
             log::warn!("partial file of rom {} not deleted: {e}", rom.id);
