@@ -470,3 +470,9 @@ fn a_reorder_slides_the_rows_that_stay_and_adds_others_at_once() {
     assert_eq!(moving.shift(1, (0., 40.), 0.).dy, 40.);
     assert_eq!(moving.shift(2, (0., 40.), 0.), Shift::NONE);
 }
+
+#[test]
+fn pause_is_disabled_once_an_unpacking_game_has_taken_it() {
+    let card = card(state(Some(Phase::Finishing), vec![], Halt::Paused));
+    assert_eq!(buttons(&card), [(Pause, "Pause", false), (Cancel(1), "Cancel", false)]);
+}

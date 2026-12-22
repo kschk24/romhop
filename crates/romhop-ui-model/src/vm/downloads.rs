@@ -556,7 +556,8 @@ impl DownloadsVm {
             line: Some(line),
             time_left,
             buttons: vec![
-                button(CardAction::Pause, "Pause", !stopping),
+                // Unpacking is finished first: a pause taken then shows nothing but this.
+                button(CardAction::Pause, "Pause", !stopping && state.halt != Halt::Paused),
                 button(
                     CardAction::Cancel(current.game.rom.id),
                     "Cancel",

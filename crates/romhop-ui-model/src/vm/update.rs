@@ -329,6 +329,7 @@ impl UpdateVm {
         }
         self.state = BannerState::Hidden;
         self.restart_after_install = false;
+        self.install_when_found = false;
         if self.holds_queue {
             self.release_queue();
         }

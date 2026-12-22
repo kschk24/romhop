@@ -413,3 +413,13 @@ fn a_second_check_does_not_undo_a_running_install() {
     }
     assert!(vm.take_restart());
 }
+
+#[test]
+fn later_during_the_queues_check_installs_nothing_found_afterwards() {
+    let mut vm = UpdateVm::new();
+    vm.update_reached();
+    assert!(vm.take_recheck());
+    vm.dismiss();
+    vm.apply(&UpdateEvent::Available(info("0.5.0")));
+    assert!(vm.take_install_ready().is_none());
+}
