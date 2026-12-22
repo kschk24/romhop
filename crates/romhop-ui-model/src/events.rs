@@ -45,6 +45,8 @@ pub enum AppEvent {
     Navigate(Route),
     /// Tray "Show window" or a second instance started: raise/reopen the window.
     ShowWindow,
+    /// The window was shown (opened or raised) or closed to the tray. The lamp pauses polling while hidden.
+    WindowVisible(bool),
     /// Tray "Quit": real exit (the window close button only hides to tray).
     Quit,
     /// RomM reachability changed (connection lamp). Emitted by the lamp view after each check.

@@ -41,6 +41,33 @@ pub fn should_poll(window_visible: bool, state: &ConnectionState) -> bool {
     window_visible && *state != ConnectionState::Checking
 }
 
+/// Window visibility as the shell reports it (`AppEvent::WindowVisible`): polling pauses while the window is
+/// hidden in the tray and one check runs when it comes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PollGate {
+    visible: bool,
+}
+
+impl PollGate {
+    /// `visible`: whether the window is shown at startup (`false` for `--tray`).
+    pub fn new(visible: bool) -> Self {
+        Self { visible }
+    }
+    pub fn visible(&self) -> bool {
+        self.visible
+    }
+    /// Returns true when the window just became visible: the caller re-checks once.
+    pub fn set_visible(&mut self, visible: bool) -> bool {
+        let shown = visible && !self.visible;
+        self.visible = visible;
+        shown
+    }
+    /// Periodic poll step: check now?
+    pub fn poll_due(&self, state: &ConnectionState) -> bool {
+        should_poll(self.visible, state)
+    }
+}
+
 /// Activity-log line for a state change (`None` when the class did not change or the state is `Checking`).
 pub fn activity_line(old: &ConnectionState, new: &ConnectionState, host: &str) -> Option<String> {
     if lamp_class(old) == lamp_class(new) {

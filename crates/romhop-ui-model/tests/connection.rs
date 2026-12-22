@@ -1,5 +1,5 @@
 use romhop_ui_model::ConnectionState as C;
-use romhop_ui_model::vm::connection::{POLL_INTERVAL, activity_line, lamp_class, should_poll, tooltip};
+use romhop_ui_model::vm::connection::{POLL_INTERVAL, PollGate, activity_line, lamp_class, should_poll, tooltip};
 use romhop_ui_model::vm::sync::StatusClass;
 
 #[test]
@@ -45,4 +45,19 @@ fn activity_only_on_class_change_and_never_for_checking() {
     assert_eq!(activity_line(&C::Ok, &C::Ok, "h"), None);
     assert_eq!(activity_line(&e, &C::Error("other".into()), "h"), None);
     assert_eq!(activity_line(&C::Ok, &C::Checking, "h"), None);
+}
+
+#[test]
+fn poll_gate_pauses_when_hidden_and_rechecks_once_on_show() {
+    let mut gate = PollGate::new(true);
+    assert!(gate.poll_due(&C::Ok));
+    assert!(!gate.set_visible(true), "already visible: no extra check");
+    assert!(!gate.set_visible(false));
+    assert!(!gate.poll_due(&C::Ok), "hidden: polling paused");
+    assert!(gate.set_visible(true), "shown again: one re-check");
+    assert!(!gate.set_visible(true));
+    assert!(
+        !PollGate::new(false).poll_due(&C::Error("e".into())),
+        "starts hidden with --tray"
+    );
 }

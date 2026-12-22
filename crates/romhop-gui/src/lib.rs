@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Bounds, Context, Global, QuitMode, WindowBounds, WindowHandle, WindowOptions, px, size};
 pub use romhop_ui_model as model;
-use romhop_ui_model::{AppServices, EventReceiver, EventSink};
+use romhop_ui_model::{AppEvent, AppServices, EventReceiver, EventSink};
 
 use crate::shell::Shell;
 
@@ -109,7 +109,9 @@ pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_
     let has_tray = tray.is_some();
     let shell = cx.new(|cx| Shell::new(ui, rx, tray, cx));
     cx.set_global(AppState { shell, window: None });
-    if !(start_hidden && has_tray) {
+    if start_hidden && has_tray {
+        cx.global::<Ui>().events.emit(AppEvent::WindowVisible(false));
+    } else {
         show_window(cx);
     }
     if has_tray {
@@ -117,6 +119,7 @@ pub fn start_with(ui: Ui, rx: EventReceiver, tray: Option<Box<dyn Tray>>, start_
         let mut hint = romhop_ui_model::vm::notify::CloseHint::new();
         cx.on_window_closed(move |cx, _| {
             let ui = cx.global::<Ui>().clone();
+            ui.events.emit(AppEvent::WindowVisible(false));
             if let Some(n) = hint.on_close(ui.services.settings.load().sync_enabled) {
                 cx.background_spawn(async move {
                     let _ = ui.platform.notify(&n);
@@ -145,6 +148,7 @@ pub fn show_window(cx: &mut App) {
     if let Some(handle) = window
         && handle.update(cx, |_, window, _| window.activate_window()).is_ok()
     {
+        cx.global::<Ui>().events.emit(AppEvent::WindowVisible(true));
         return;
     }
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
@@ -171,4 +175,5 @@ pub fn show_window(cx: &mut App) {
         .expect("open window");
     cx.global_mut::<AppState>().window = Some(handle);
     cx.activate(true);
+    cx.global::<Ui>().events.emit(AppEvent::WindowVisible(true));
 }

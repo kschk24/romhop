@@ -1,23 +1,16 @@
 //! RomM connection lamp in the bottom bar (TASK-072.16). Logic: `romhop_ui_model::vm::connection`.
-use std::time::{Duration, Instant};
-
 use gpui::{Context, IntoElement, Render, Task, Window, div, prelude::*, px};
-use romhop_ui_model::vm::connection::{POLL_INTERVAL, activity_line, host_of, lamp_class, should_poll, tooltip};
+use romhop_ui_model::vm::connection::{POLL_INTERVAL, PollGate, activity_line, host_of, lamp_class, tooltip};
 use romhop_ui_model::{ActivityKind, AppEvent, ConnectionState, Route};
 
 use crate::Ui;
 use crate::screens::sync::class_color;
 use crate::theme::theme;
 
-/// Scheduler tick. Each tick asks for a repaint; a window that is hidden in the tray never paints.
-const TICK: Duration = Duration::from_secs(1);
-/// No paint for this long = the window is hidden.
-const HIDDEN_AFTER: Duration = Duration::from_millis(2500);
-
 /// Lamp (reusing `screens::sync::lamp` + `class_color`) with host tooltip. Checks via
 /// `SettingsService::test_connection(url, "")` on the background executor at startup, on `SettingsSaved`,
-/// `ConnectionCheckRequested`, `LibraryFailed`, and every `POLL_INTERVAL` while the window is visible (no
-/// render for ~2 s = hidden: pause, re-check once on the next render). Emits `AppEvent::Connection(..)`
+/// `ConnectionCheckRequested`, `LibraryFailed`, and every `POLL_INTERVAL` while the window is visible (`AppEvent::WindowVisible`
+/// from the shell: pause while hidden in the tray, re-check once on show). Emits `AppEvent::Connection(..)`
 /// and an activity line on class change. Click -> `Navigate(Route::Settings)`.
 pub struct ConnectionLamp {
     pub ui: Ui,
@@ -29,24 +22,20 @@ pub struct ConnectionLamp {
     /// A check is running; a request that arrives meanwhile sets `recheck`.
     checking: bool,
     recheck: bool,
-    last_check: Instant,
-    last_render: Instant,
-    /// The window looked hidden at the last tick: re-check once when it paints again.
-    was_hidden: bool,
-    _tick: Task<()>,
+    gate: PollGate,
+    _poll: Task<()>,
 }
 
 impl ConnectionLamp {
     pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
-        let tick = cx.spawn(async move |this, cx| {
+        let poll = cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(TICK).await;
-                if this.update(cx, |lamp, cx| lamp.tick(cx)).is_err() {
+                cx.background_executor().timer(POLL_INTERVAL).await;
+                if this.update(cx, |lamp, cx| lamp.poll(cx)).is_err() {
                     break; // view gone
                 }
             }
         });
-        let now = Instant::now();
         let mut lamp = Self {
             ui,
             state: ConnectionState::Unknown,
@@ -54,10 +43,8 @@ impl ConnectionLamp {
             romm_url: String::new(),
             checking: false,
             recheck: false,
-            last_check: now,
-            last_render: now,
-            was_hidden: false,
-            _tick: tick,
+            gate: PollGate::new(true),
+            _poll: poll,
         };
         lamp.check(cx);
         lamp
@@ -68,28 +55,18 @@ impl ConnectionLamp {
             AppEvent::SettingsSaved(_) | AppEvent::ConnectionCheckRequested | AppEvent::LibraryFailed(_) => {
                 self.check(cx);
             }
+            AppEvent::WindowVisible(v) if self.gate.set_visible(*v) && self.gate.poll_due(&self.state) => {
+                self.check(cx);
+            }
             _ => {}
         }
     }
 
-    fn visible(&self) -> bool {
-        self.last_render.elapsed() < HIDDEN_AFTER
-    }
-
-    /// One scheduler step: poll every `POLL_INTERVAL` while visible, one re-check when the window returns.
-    fn tick(&mut self, cx: &mut Context<Self>) {
-        let visible = self.visible();
-        let due = if visible && self.was_hidden {
-            true
-        } else {
-            visible && self.last_check.elapsed() >= POLL_INTERVAL
-        };
-        self.was_hidden = !visible;
-        if due && should_poll(visible, &self.state) {
+    /// Periodic poll: skipped while the window is hidden or a check runs.
+    fn poll(&mut self, cx: &mut Context<Self>) {
+        if self.gate.poll_due(&self.state) {
             self.check(cx);
         }
-        // Ask for a paint: `render` stamps `last_render`, a hidden window never gets there.
-        cx.notify();
     }
 
     fn set_state(&mut self, new: ConnectionState) {
@@ -120,7 +97,6 @@ impl ConnectionLamp {
             return;
         }
         self.checking = true;
-        self.last_check = Instant::now();
         self.set_state(ConnectionState::Checking);
         let settings = self.ui.services.settings.clone();
         crate::run_bg(
@@ -167,7 +143,6 @@ impl Render for TipView {
 
 impl Render for ConnectionLamp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.last_render = Instant::now();
         let t = theme(cx);
         let color = class_color(lamp_class(&self.state), &t);
         let text = tooltip(&self.romm_url, &self.state);
