@@ -5,42 +5,30 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
-romhop is rebuilt from the ground up, with a new look. This version is for Linux only; Windows follows later.
+romhop has been rewritten from scratch, with a new look. This version is for Linux only; Windows follows later.
 
 ### Added
 
-- **Upload games to RomM.** Send local games that RomM does not have yet, from the app or with `romhop upload`. Your API token needs permission to add games and platforms.
-- **Game details.** Select a game to see its description, release date, genres and more, and to download, remove or open it.
-- **Remove from library.** Delete a downloaded game, with its saves if you like. Games that exist only on your computer need an extra confirmation.
-- **Get your saves back in the app.** Pull saves and savestates for the games you select. romhop asks before replacing a local file.
-- **Sorting and more filters.** Sort by name, date added, size or release year, and filter by region and language.
-- **Activity log and notifications.** See what was synced or downloaded, and turn on desktop notifications if you want them.
-- **Start on login**, hidden in the tray.
-- **Tray menu** with shortcuts to your library, settings and activity, and to start or stop sync.
-- **Connection indicator** showing whether RomM can be reached.
-- **Check for updates** button in Settings.
-- **What's new.** See what changed after each update.
+- **Upload games to RomM**, from the app or with `romhop upload`. Your API token needs permission to add games and platforms.
+- **Game details.** Description, release date, genres and more, with download, open and remove in one place.
+- **Restore saves in the app.** romhop asks before replacing a local file.
+- **Start on login** and optional **desktop notifications**.
 
 ### Changed
 
-- **New design** with three color themes (moss, charcoal and espresso), each light and dark, following your system.
-- **Everything works by keyboard.**
-- **Downloads are queued.** Add games while others download. The queue survives a restart, and an interrupted download continues where it stopped.
-- **Faster start.** Your library appears right away and refreshes in the background.
-- The ROMs folder is filled in from ES-DE during setup.
-- `romhop download` accepts several games at once.
+- **New design** in moss, charcoal and espresso, light and dark, fully usable by keyboard.
+- **Downloads are queued**, survive a restart and continue where they stopped.
+- **Faster start.** Your library appears right away.
 
 ### Fixed
 
-- Multi-disc and `.cue`/`.bin` games are recognized as one game when scanning.
-- One save missing on the server no longer stops the rest from being restored.
+- `.cue`/`.bin` games are recognized as one game when scanning.
+- One missing save on the server no longer stops the others from being restored.
 - A ROMs folder that cannot be written to now gives a clear message.
-- A stalled download or upload now stops with an error instead of hanging.
 
 ### Removed
 
-- Custom theme packages (`.romhop-theme`).
-- The `romhop setup` and `romhop install-desktop` commands. Use the setup wizard in the app; the installer adds the menu entry.
+- Custom theme packages and `romhop install-desktop`. The installer adds the menu entry.
 
 ## [v0.1.4] — 2026-06-17
 
