@@ -81,15 +81,16 @@ impl RommClient {
             if let Some(term) = search_term.filter(|t| !t.is_empty()) {
                 query.push(("search_term", term));
             }
+            // Typed, never through `Value`: a page is tens of MiB and most of its fields are not kept. An untyped
+            // tree of it costs hundreds of MiB that glibc does not give back to the OS.
+            let text = self.get_text("/api/roms", &query)?;
             // Real RomM wraps pages as {items, total, ...}; a bare list is tolerated too.
-            let page: Value = self.get_json("/api/roms", &query)?;
-            let (items, total) = if page.is_array() {
-                (page, None)
+            let (items, total) = if text.trim_start().starts_with('[') {
+                (serde_json::from_str::<Vec<RawRom>>(&text)?, None)
             } else {
-                let total = page.get("total").and_then(Value::as_u64);
-                (page.get("items").cloned().unwrap_or(Value::Array(Vec::new())), total)
+                let page: RomPage = serde_json::from_str(&text)?;
+                (page.items, page.total)
             };
-            let items: Vec<RawRom> = serde_json::from_value(items)?;
             let count = items.len();
             roms.extend(items.into_iter().map(Rom::from));
             offset += count as u64;
@@ -195,14 +196,16 @@ impl RommClient {
     }
 
     fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
+        Ok(serde_json::from_str(&self.get_text(path, query)?)?)
+    }
+
+    fn get_text(&self, path: &str, query: &[(&str, &str)]) -> Result<String> {
         let mut resp = self.send_get(path, query)?;
-        let text = resp
-            .body_mut()
+        resp.body_mut()
             .with_config()
             .limit(JSON_BODY_LIMIT)
             .read_to_string()
-            .map_err(map_ureq_error)?;
-        Ok(serde_json::from_str(&text)?)
+            .map_err(map_ureq_error)
     }
 }
 
@@ -251,6 +254,13 @@ fn map_ureq_error(err: ureq::Error) -> Error {
 #[derive(Deserialize)]
 struct RawFile {
     file_name: String,
+}
+
+#[derive(serde::Deserialize)]
+struct RomPage {
+    #[serde(default)]
+    items: Vec<RawRom>,
+    total: Option<u64>,
 }
 
 /// One item of the `/api/roms` list. Optional/nullable keys mirror the Python `.get(...) or default`.
