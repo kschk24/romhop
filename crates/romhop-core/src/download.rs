@@ -350,9 +350,6 @@ fn download_and_finalize(
         }
         limiter.tick(downloaded);
     }
-    // On disk before the rename makes the game count as downloaded.
-    out.sync_all().map_err(|e| Error::io(part, e))?;
-    drop(out);
     if let Some(received) = on_received {
         received();
     }
@@ -360,6 +357,9 @@ fn download_and_finalize(
     if cancel.is_some_and(|c| c.is_cancelled()) {
         return Err(Error::Cancelled);
     }
+    // On disk before the rename makes the game count as downloaded. After `received`: it can take a while.
+    out.sync_all().map_err(|e| Error::io(part, e))?;
+    drop(out);
 
     let multi = match is_multi_file {
         Some(v) => v,
