@@ -410,3 +410,10 @@ fn the_button_gives_way_before_a_reason_is_cut() {
         assert_eq!(vm.downloads_icon(narrow, true), icon, "{problem:?}");
     }
 }
+
+#[test]
+fn an_unpacking_game_is_at_100_percent() {
+    // The library's size is not what was sent.
+    let finishing = vm(state(Some(current(62, Some(100), Phase::Finishing)), &[], Halt::None));
+    assert_eq!(numbers(&finishing, 1280.), "100% \u{b7} 4.0 MB/s");
+}

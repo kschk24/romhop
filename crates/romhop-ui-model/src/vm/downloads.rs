@@ -11,9 +11,10 @@ use std::time::{Duration, SystemTime};
 use chrono::{DateTime, Local};
 use romhop_core::Rom;
 use romhop_core::download_manager::{
-    Current, DownloadsState, EntryId, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame,
+    Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame,
 };
 
+use super::download::front_entry;
 use super::failure;
 use crate::{human_size, human_speed};
 
@@ -28,9 +29,6 @@ pub const TRY_AGAIN: &str = "Try again";
 pub const EMPTY_TITLE: &str = "No downloads yet";
 pub const EMPTY_TEXT: &str = "Select games in the library to download them.";
 pub const GO_TO_LIBRARY: &str = "Go to library";
-/// In the card's cover box, as the gallery words it.
-pub const NO_COVER: &str = "No cover";
-pub const COVER_LOADING: &str = "Loading\u{2026}";
 const INSTALLING: &str = "Installing the update\u{2026}";
 const PAUSED: &str = "Paused";
 
@@ -143,6 +141,17 @@ pub struct DownloadsVm {
     card: Option<Card>,
     waiting: Vec<WaitingRow>,
     finished: Vec<FinishedRow>,
+    built: Option<Built>,
+}
+
+/// What the rows were built from. Progress changes none of it.
+#[derive(Debug)]
+struct Built {
+    waiting: Arc<[QueueEntry]>,
+    finished: Arc<[Finished]>,
+    running: bool,
+    /// The front entry is on the card.
+    on_card: bool,
 }
 
 impl DownloadsVm {
@@ -150,9 +159,10 @@ impl DownloadsVm {
         Self::default()
     }
 
-    pub fn apply(&mut self, state: &Arc<DownloadsState>) {
+    /// `true`: the rows changed.
+    pub fn apply(&mut self, state: &Arc<DownloadsState>) -> bool {
         self.state = Some(state.clone());
-        self.rebuild();
+        self.rebuild()
     }
 
     /// Platform slugs in the queue whose display name has not been asked for yet; each comes once.
@@ -175,6 +185,7 @@ impl DownloadsVm {
 
     pub fn set_platform_names(&mut self, names: HashMap<String, String>) {
         self.platforms.extend(names);
+        self.built = None;
         self.rebuild();
     }
 
@@ -190,6 +201,10 @@ impl DownloadsVm {
         };
         let size = human_size(remaining.bytes);
         if !remaining.exact {
+            // No size is known at all.
+            if remaining.bytes == 0 {
+                return games;
+            }
             return format!("{games} \u{b7} more than {size}");
         }
         match remaining.total_time {
@@ -276,12 +291,13 @@ impl DownloadsVm {
             .unwrap_or_else(|| rom.platform_slug.clone())
     }
 
-    fn rebuild(&mut self) {
+    /// The card every time, the rows only when what they show changed.
+    fn rebuild(&mut self) -> bool {
         let Some(state) = self.state.clone() else {
-            return;
+            return false;
         };
         let front = self.front_card(&state);
-        let skip = usize::from(front.is_some());
+        let on_card = front.is_some();
         self.card = match (&state.current, &state.halt) {
             (Some(current), _) => Some(self.current_card(&state, current)),
             (None, Halt::InstallingUpdate) => Some(Card {
@@ -291,11 +307,25 @@ impl DownloadsVm {
             (None, _) => front,
         };
         let running = state.current.is_some();
+        let same = self.built.as_ref().is_some_and(|b| {
+            Arc::ptr_eq(&b.waiting, &state.waiting)
+                && Arc::ptr_eq(&b.finished, &state.finished)
+                && (b.running, b.on_card) == (running, on_card)
+        });
+        if same {
+            return false;
+        }
+        self.built = Some(Built {
+            waiting: state.waiting.clone(),
+            finished: state.finished.clone(),
+            running,
+            on_card,
+        });
         self.waiting = state
             .waiting
             .iter()
             .enumerate()
-            .skip(skip)
+            .skip(usize::from(on_card))
             .map(|(at, entry)| match entry {
                 QueueEntry::Game(game) => WaitingRow {
                     id: entry.id(),
@@ -343,34 +373,27 @@ impl DownloadsVm {
         // Stable: newest first within each half.
         finished.sort_by_key(|r| !r.failed());
         self.finished = finished;
+        true
     }
 
     /// The card of the front entry while nothing runs. `None`: no entry belongs on the card.
     fn front_card(&self, state: &DownloadsState) -> Option<Card> {
-        if state.current.is_some() || state.halt == Halt::InstallingUpdate {
-            return None;
-        }
+        let entry = front_entry(state)?;
         let problem = match &state.halt {
             Halt::Problem(problem) => Some(problem),
             _ => None,
         };
         let paused = state.halt == Halt::Paused;
-        let mut card = match state.waiting.first()? {
+        let mut card = match entry {
             QueueEntry::Game(game) => self.game_card(game),
-            QueueEntry::Update { version } => {
-                // With nothing halted the queue is about to reach it.
-                if !paused && problem.is_none() {
-                    return None;
-                }
-                Card {
-                    note: Some(update_text(version.as_deref(), &state.waiting[1..])),
-                    ..blank(Art::Update)
-                }
-            }
+            QueueEntry::Update { version } => Card {
+                note: Some(update_text(version.as_deref(), &state.waiting[1..])),
+                ..blank(Art::Update)
+            },
         };
-        let id = match state.waiting.first().map(QueueEntry::id) {
-            Some(EntryId::Game(id)) => Some(id),
-            _ => None,
+        let id = match entry.id() {
+            EntryId::Game(id) => Some(id),
+            EntryId::Update => None,
         };
         if let Some(problem) = problem {
             card.note = None;

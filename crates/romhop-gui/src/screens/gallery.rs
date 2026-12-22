@@ -24,6 +24,7 @@ use crate::covers::{CoverLoader, CoverState};
 use crate::screens::detail::DetailPanel;
 use crate::theme::{text_root, theme};
 use crate::widgets::busy::busy_indicator;
+use crate::widgets::cover::cover_box;
 use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
@@ -1120,30 +1121,7 @@ impl GalleryView {
             }
         };
         let (w, h, radius) = (px(g.tile_w), px(g.cover_h()), px(t.radius));
-        let cover = match cover_state {
-            CoverState::Ready(image) => img(image)
-                .w(w)
-                .h(h)
-                .rounded_t(radius)
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-            other => div()
-                .w(w)
-                .h(h)
-                .rounded_t(radius)
-                .bg(t.bg)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(t.font_size_sm))
-                .text_color(t.text_dim)
-                .child(if matches!(other, CoverState::Loading) {
-                    "Loading\u{2026}"
-                } else {
-                    "No cover"
-                })
-                .into_any_element(),
-        };
+        let cover = cover_box(cover_state, g.tile_w, g.cover_h(), true, &t);
         let badge = |inset: f32| {
             div()
                 .absolute()

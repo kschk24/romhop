@@ -283,6 +283,10 @@ impl GalleryVm {
 
 /// Smallest tile; tiles grow from here so a row fills the panel.
 pub const TILE_W: f32 = 150.;
+/// In a cover's box while there is no picture.
+pub const NO_COVER: &str = "No cover";
+pub const COVER_LOADING: &str = "Loading\u{2026}";
+
 /// Checkbox and name under the cover.
 pub const LABEL_H: f32 = 32.;
 /// Cached cover size: sharp up to a 300 px tile.

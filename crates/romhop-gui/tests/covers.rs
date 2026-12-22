@@ -118,3 +118,19 @@ fn disk_thumbnail_skips_source_and_is_replaced_when_cover_url_changes() {
     assert!(matches!(load_one(&loader, rom.id), CoverState::Ready(_)));
     assert_eq!(files(&thumbs), 1);
 }
+
+#[test]
+fn leaving_drops_only_the_loads_nobody_else_asked_for() {
+    let roms = sample_roms();
+    let library = Arc::new(FakeLibrary::with_roms(roms.clone()));
+    // No workers: what is queued stays queued.
+    let covers = CoverLoader::with_options(library, 0, 1024, None);
+    covers.request_passing(&roms[0]);
+    covers.request_passing(&roms[1]);
+    covers.request(&roms[1]);
+    covers.request(&roms[2]);
+    covers.request_passing(&roms[2]);
+    covers.cancel_passing();
+    let queued: Vec<bool> = roms[..3].iter().map(|r| covers.get(r.id).is_some()).collect();
+    assert_eq!(queued, [false, true, true]);
+}

@@ -2,6 +2,7 @@
 pub mod busy;
 mod button;
 mod checkbox;
+pub mod cover;
 mod dialog;
 pub mod dropdown;
 pub mod focus;

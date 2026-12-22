@@ -155,12 +155,10 @@ impl DownloadVm {
         let state = self.state.as_ref()?;
         match &state.current {
             Some(current) => Some(current.game.rom.id),
-            None if matches!(state.halt, Halt::Paused | Halt::Problem(_)) => {
-                match state.waiting.first().map(QueueEntry::id) {
-                    Some(EntryId::Game(id)) => Some(id),
-                    _ => None,
-                }
-            }
+            None if state.halt != Halt::None => match front_entry(state)?.id() {
+                EntryId::Game(id) => Some(id),
+                EntryId::Update => None,
+            },
             None => None,
         }
     }
@@ -245,6 +243,8 @@ impl DownloadVm {
         };
         let label = self.footer().progress.map_or(0, |p| p.label.chars().count());
         let amount = match current.total.filter(|t| *t > 0) {
+            // Unpacking: all is there, though the size from the library need not match what was sent.
+            Some(_) if current.phase == Phase::Finishing => "100%".into(),
             Some(total) => format!("{}%", (u128::from(current.done) * 100 / u128::from(total)).min(100)),
             None => human_size(current.done),
         };
@@ -330,6 +330,18 @@ impl DownloadVm {
             .filter(|id| self.downloaded.contains(id))
             .collect()
     }
+}
+
+/// The queue entry on the Downloads screen's card while nothing runs: the front one while the queue is
+/// paused or stopped, and the game about to start between two games.
+pub(super) fn front_entry(state: &DownloadsState) -> Option<&QueueEntry> {
+    let front = state.waiting.first()?;
+    let shown = match state.halt {
+        Halt::Paused | Halt::Problem(_) => true,
+        Halt::None => front.id() != EntryId::Update,
+        Halt::InstallingUpdate => false,
+    };
+    (state.current.is_none() && shown).then_some(front)
 }
 
 /// The activity line of a game that is done with.

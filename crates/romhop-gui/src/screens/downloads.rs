@@ -5,19 +5,20 @@ use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, IntoElement, ObjectFit, Render, SharedString, UniformListScrollHandle,
-    Window, div, img, prelude::*, px, relative, uniform_list,
+    AnyElement, Context, Div, Entity, FontWeight, IntoElement, Render, SharedString, UniformListScrollHandle, Window,
+    div, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
-    Art, CLEAR, COVER_LOADING, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
-    GO_TO_LIBRARY, MOVE_TO_TOP, NO_COVER, REMOVE, REMOVE_ALL, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow,
+    Art, CLEAR, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow, GO_TO_LIBRARY,
+    MOVE_TO_TOP, REMOVE, REMOVE_ALL, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow,
 };
-use romhop_ui_model::{AppEvent, EntryId, Rom, Route};
+use romhop_ui_model::{AppEvent, DownloadsState, EntryId, Rom, Route};
 
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::screens::gallery::GalleryView;
 use crate::theme::theme;
+use crate::widgets::cover::cover_box;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::progress::progress_bar;
 use crate::widgets::tooltip::{tooltip, truncated};
@@ -95,16 +96,28 @@ impl DownloadsView {
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
         if let AppEvent::Downloads(state) = event {
-            self.vm.apply(state);
-            self.load_names(cx);
-            cx.notify();
+            self.apply(state, cx);
         }
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.vm.apply(&self.ui.services.downloads.state());
+    fn apply(&mut self, state: &Arc<DownloadsState>, cx: &mut Context<Self>) {
+        // Other rows may stand where the pointer is.
+        if self.vm.apply(state) {
+            self.hovered = None;
+        }
         self.load_names(cx);
         cx.notify();
+    }
+
+    /// Another screen takes its place.
+    pub fn leave(&mut self) {
+        self.hovered = None;
+        self.covers.cancel_passing();
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let state = self.ui.services.downloads.state();
+        self.apply(&state, cx);
     }
 
     fn load_names(&mut self, cx: &mut Context<Self>) {
@@ -169,48 +182,34 @@ impl DownloadsView {
     }
 
     /// The cover in a box, or the gallery's placeholder.
-    fn cover(&self, rom: Option<&Rom>, w: f32, h: f32, radius: f32, cx: &mut Context<Self>) -> AnyElement {
-        let t = theme(cx);
-        let state = rom.map(|rom| {
-            self.covers.get(rom.id).unwrap_or_else(|| {
-                self.covers.request(rom);
-                CoverState::Loading
-            })
+    fn cover(&self, rom: Option<&Rom>, w: f32, h: f32, cx: &mut Context<Self>) -> Div {
+        let state = rom.map_or(CoverState::Missing, |rom| {
+            self.covers.request_passing(rom);
+            self.covers.get(rom.id).unwrap_or(CoverState::Loading)
         });
-        let frame = div().flex_none().w(px(w)).h(px(h)).rounded(px(radius));
-        match state {
-            Some(CoverState::Ready(image)) => frame
-                .child(
-                    img(image)
-                        .w(px(w))
-                        .h(px(h))
-                        .rounded(px(radius))
-                        .object_fit(ObjectFit::Cover),
-                )
-                .into_any_element(),
-            other => frame
-                .bg(t.bg)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(t.font_size_sm))
-                .text_color(t.text_dim)
-                // The small covers of the rows have no room for words.
-                .when(w > 60., |s| {
-                    s.child(match other {
-                        Some(CoverState::Loading) => COVER_LOADING,
-                        _ => NO_COVER,
-                    })
-                })
-                .into_any_element(),
-        }
+        cover_box(state, w, h, false, &theme(cx))
+    }
+
+    /// The cover of a row. Its edge keeps the placeholder visible on the row's hover fill, which is the
+    /// placeholder's color in the light theme.
+    fn row_cover(&self, rom: Option<&Rom>, cx: &mut Context<Self>) -> Div {
+        let t = theme(cx);
+        let cover = self.cover(rom, 24., 32., cx);
+        cover.relative().child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(t.radius))
+                .border_1()
+                .border_color(t.border_strong),
+        )
     }
 
     fn card(&self, card: &Card, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = theme(cx);
         let graph_w = if narrow { 200. } else { 380. };
         let art = match &card.art {
-            Art::Cover(rom) => self.cover(rom.as_deref(), 75., 100., t.radius, cx),
+            Art::Cover(rom) => self.cover(rom.as_deref(), 75., 100., cx).into_any_element(),
             Art::Update => div()
                 .w(px(75.))
                 .h(px(100.))
@@ -422,7 +421,7 @@ impl DownloadsView {
                 .child(div().mr(px(2.)).child(remove))
                 .into_any_element();
         }
-        let cover = self.cover(self.vm.waiting_cover(row), 24., 32., t.radius_sm, cx);
+        let cover = self.row_cover(self.vm.waiting_cover(row), cx);
         base.child(
             div()
                 .flex_none()
@@ -459,7 +458,7 @@ impl DownloadsView {
         let hovered = self.hovered == Some(item);
         let since = row.settled.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let key = |part: &str| SharedString::from(format!("{part}-{}-{since}", row.rom_id));
-        let cover = self.cover(self.vm.finished_cover(row), 24., 32., t.radius_sm, cx);
+        let cover = self.row_cover(self.vm.finished_cover(row), cx);
         let (glyph, color) = if failed {
             (Icon::Alert, t.error)
         } else {

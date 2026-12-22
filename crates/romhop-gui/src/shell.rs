@@ -350,6 +350,9 @@ impl Shell {
         if route == Route::Downloads && self.route != Route::Downloads {
             self.before_downloads = self.route;
         }
+        if self.route == Route::Downloads && route != Route::Downloads {
+            self.downloads.update(cx, |d, _| d.leave());
+        }
         self.route = route;
         let open = route == Route::Downloads;
         self.download.update(cx, |d, cx| d.set_open(open, cx));

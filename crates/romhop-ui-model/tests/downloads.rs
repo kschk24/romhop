@@ -321,3 +321,27 @@ fn platform_names_are_asked_once_and_replace_the_servers() {
     assert_eq!(v.card().unwrap().platform, "PS2");
     assert_eq!(v.waiting_rows()[0].platform, "PS2");
 }
+
+#[test]
+fn header_without_any_known_size_has_no_amount() {
+    let mut s = state(Some(Phase::Downloading), (2..=6).map(entry).collect(), Halt::None);
+    s.remaining.exact = false;
+    s.remaining.bytes = 0;
+    assert_eq!(vm(s).header(), "6 games left");
+}
+
+#[test]
+fn progress_alone_does_not_rebuild_the_rows() {
+    let mut s = state(Some(Phase::Downloading), vec![entry(2)], Halt::None);
+    let mut v = DownloadsVm::new();
+    assert!(v.apply(&Arc::new(s.clone())));
+    let rows = v.waiting_rows().as_ptr();
+    s.current.as_mut().unwrap().done += 1;
+    assert!(!v.apply(&Arc::new(s.clone())));
+    assert_eq!(v.waiting_rows().as_ptr(), rows);
+    // Nothing runs any more: the front game moves to the card.
+    s.current = None;
+    s.halt = Halt::Paused;
+    assert!(v.apply(&Arc::new(s)));
+    assert!(v.waiting_rows().is_empty());
+}
