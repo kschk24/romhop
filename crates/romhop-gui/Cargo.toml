@@ -2,6 +2,7 @@
 name = "romhop-gui"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 
 # GPUI app. Depends on romhop-ui-model only, never on romhop-core directly (spec §4, §11).
 [dependencies]
