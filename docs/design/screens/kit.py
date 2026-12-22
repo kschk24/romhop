@@ -207,6 +207,8 @@ class Doc:
 
     # ------------------------------------------------------------ icons (16 px box, centre cx/cy)
     def icon(self, name, cx, cy, fg="text", bg="panel", sw=1.5):
+        if name == "grip":
+            sw = 2.8  # six dots, each a zero-length stroke
         p = {
             "down": f"M{cx-4} {cy-2}l4 4l4 -4", "x": f"M{cx-4} {cy-4}l8 8m0 -8l-8 8",
             "check": f"M{cx-4.5} {cy}l3 3.5l6 -7",
@@ -214,6 +216,9 @@ class Doc:
             "info": f"M{cx+6.5} {cy}a6.5 6.5 0 1 1 -13 0a6.5 6.5 0 1 1 13 0M{cx} {cy}v3M{cx} {cy-3}v.01",
             "alert": f"M{cx} {cy-6}l6.5 11.5h-13zM{cx} {cy-1.5}v3M{cx} {cy+3.6}v.01",
             "update": f"M{cx} {cy-6}v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M{cx-5.5} {cy+5.5}h11",
+            "grip": "".join(f"M{cx+dx} {cy+dy}v.01" for dx in (-2.5, 2.5) for dy in (-5, 0, 5)),
+            "to_top": f"M{cx-5} {cy-5.5}h10M{cx} {cy+6}v-8m-3.5 3.5l3.5 -3.5l3.5 3.5",
+            "list": "".join(f"M{cx-6} {cy+dy}v.01M{cx-2} {cy+dy}h8" for dy in (-4, 0, 4)),
         }[name]
         self.path(p, fg, bg, sw)
 
@@ -361,12 +366,16 @@ def _template():
 
 
 TPL = _template()
+# Footer wording for a stopped download queue.
+REASONS = {"unreachable": "Could not reach RomM", "token": "RomM rejected the API token", "roms": "ROMs folder is not writable",
+           "disk": "The disk is full", "server": "Queued from another RomM address"}
 TABS = [("Library", "olive", "on_olive"), ("Settings", "yellow", "ink"), ("Activity", "orange", "ink")]
 
 
 class Shell(Doc):
     """The window: stripes, header, tab bar, footer. Geometry rules are the comment in ui-template-v2.svg."""
     PANEL_W = 284
+    # route=None: no tab is active (the Downloads screen is opened from the footer)
 
     def __init__(self, *a, route=0, detail=False, tabs=None, **k):
         super().__init__(*a, **k)
@@ -469,7 +478,9 @@ class Shell(Doc):
         self.icon("alert" if kind == "failed" else "update", x - n - 14, cy, "error" if kind == "failed" else "accent")
 
     # footer: x 68 .. fx1
-    def footer(self, dl="none", lamp="ok", sync="watching", y=None, x1=None, state=None):
+    def footer(self, dl="none", lamp="ok", sync="watching", y=None, x1=None, state=None, downloads=None, selected=False, reason=None):
+        """downloads: label of the button that opens or closes the Downloads screen; it switches to that screen's
+        left group, where `selected` and `reason` (a key of REASONS) apply."""
         y = self.h - 52 if y is None else y
         x1 = self.fx1 if x1 is None else x1
         st = state or {}
@@ -496,7 +507,9 @@ class Shell(Doc):
             self.text(r + 26, cy, ltxt, "text_dim", "panel", 12)
         r -= 16
         # left group
-        if dl == "none":
+        if downloads:
+            self.download_group(dl, x, r, y, downloads, selected, reason, st.get("downloads", ""))
+        elif dl == "none":
             self.text(x, cy, "Select games to download", "text_dim", "panel", 12, w=r - x)
         elif dl == "leftover":
             n = self.text(x, cy, "3 queued, continue at the next start", "text_dim", "panel", 12, w=r - x - 110)
@@ -530,6 +543,68 @@ class Shell(Doc):
             self.progress(x, y + 27, w, 0 if unknown else .3)
             if unknown:
                 self.rect(x + w * .35, y + 27, w * .3, 4, "accent", 2)
+
+    def download_group(self, dl, x, r, y, label, selected, reason, state):
+        """Left footer group with the Downloads button. x .. r is the room left of the lamp.
+        dl: none | idle | done | failed | cancelled | run | unknown | cancelling | paused | stopped."""
+        cy = y + 20
+        buttons = [("Download (3)", "primary", "")] if selected else []
+        if selected and dl not in ("run", "unknown", "cancelling"):
+            buttons.append(("Remove (2)", "secondary", ""))
+        running = dl in ("run", "unknown", "cancelling")
+        text = {"none": "Select games to download", "done": "4 downloaded, 2 already local", "failed": "1 failed, 4 downloaded",
+                "cancelled": "Download cancelled", "paused": "Paused · 6 left", "stopped": REASONS.get(reason, "")}.get(dl, "")
+        if dl in ("idle", "done", "failed", "cancelled") and not buttons:
+            buttons = [("Download (3)", "primary", ""), ("Remove (2)", "secondary", "")]
+        action = []  # right of the text, before the Downloads button
+        if running and not selected:
+            action = [("Cancelling…", "secondary", "disabled") if dl == "cancelling" else ("Cancel", "secondary", "")]
+        elif dl == "paused" and not selected:
+            action = [("Resume", "secondary", "")]
+        elif dl == "stopped" and not selected and reason != "server":
+            action = [("Try again", "secondary", "")]
+        width = lambda b: round(tw(b[0], 13) + 24)
+        icon = "alert" if dl in ("failed", "stopped") else None
+        if running:  # the name and the percent are the least the progress block can show
+            need = tw("6 left · Star Ferry", 12) + 12 + tw("12.0 MB" if dl == "unknown" else "62%", 12)
+        else:
+            need = tw(text, 12) + (20 if icon else 0)
+        need += sum(width(b) + 8 for b in buttons + action) + 8
+        # Without room for the label the button shows the list icon, with the label as tooltip.
+        if need + round(tw(label, 13) + 24) > r - x:
+            r -= 28
+            fill = "control_hover" if state == "hover" else "control"
+            self.rect(r, y + 6, 28, 28, fill, 3)
+            self.icon("list", r + 14, cy, "text", fill)
+        else:
+            r -= self.button(r, y + 6, label, state=state, right=True)
+        r -= 8
+        for b in action:
+            r -= self.button(r, y + 6, b[0], b[1], b[2], right=True) + 8
+        if running:
+            for b in buttons:
+                r -= self.button(r, y + 6, b[0], b[1], b[2], right=True) + 8
+            r -= 8
+            w, unknown = r - x, dl == "unknown"
+            num = "12.0 MB · 4.0 MB/s" if unknown else "62% · 4.0 MB/s"
+            if tw("6 left · Star Ferry" + num, 12) + 12 > w:
+                num = "12.0 MB" if unknown else "62%"
+            self.text(x, y + 14, "6 left · Star Ferry", "text", "panel", 12, w=w - tw(num, 12) - 12)
+            self.text(r, y + 14, num, "text_dim", "panel", 12, anchor="end")
+            self.progress(x, y + 27, w, 0 if unknown else .62)
+            if unknown:
+                self.rect(x + w * .35, y + 27, w * .3, 4, "accent", 2)
+            return
+        for b in buttons:
+            x += self.button(x, y + 6, b[0], b[1]) + 8
+        if buttons:
+            x += 8
+        color = "error" if icon else "text_dim"
+        if icon:
+            self.icon(icon, x + 7, cy, "error")
+            x += 20
+        if text:
+            self.text(x, cy, text, color, "panel", 12, w=r - x)
 
     def ghost_gallery(self):
         """Neutral stand-in for a screen: this file is about the frame."""
