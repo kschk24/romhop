@@ -50,6 +50,14 @@ fn result_line_lists_errors() {
         ..Default::default()
     };
     assert_eq!(vm.result_line(&ok), "Removed 1 game");
+    let kept = RemoveSummary {
+        saves_kept: 2,
+        ..ok.clone()
+    };
+    assert_eq!(
+        vm.result_line(&kept),
+        "Removed 1 game; kept 2 save file(s) that may belong to another game"
+    );
     let bad = RemoveSummary {
         games_removed: 2,
         saves_removed: 3,

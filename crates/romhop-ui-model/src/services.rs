@@ -51,6 +51,8 @@ pub struct RemoveSummary {
     pub games_removed: usize,
     pub files_removed: usize,
     pub saves_removed: usize,
+    /// Matching saves/states left in place because they may belong to another game.
+    pub saves_kept: usize,
     /// Ids of the roms removed without error (the caller emits `LocalRemoved` for exactly these).
     pub removed_ids: Vec<i64>,
     /// One user-facing line per failure; the rest of the batch still ran.

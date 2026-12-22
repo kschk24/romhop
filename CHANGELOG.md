@@ -254,6 +254,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- Removing a game with delete saves no longer deletes the saves of a same-named game on another system: a save in a known core folder is deleted only if that core maps to the game's system, elsewhere it is kept when another cached game shares the name, and the result line says how many were kept.
 - Settings are no longer lost when `settings.ini` cannot be read: on Windows an ANSI code page file (as written by the Python app) loads with non-ASCII paths intact, anything still unreadable is copied to `settings.ini.bak` before defaults are used, and a leading `~` in the ROMs, saves and states paths is expanded.
 - **Ctrl-C now exits the GUI cleanly from a terminal.** Previously a forced
   second Ctrl-C could tear down Qt mid-state and segfault. A SIGINT handler now

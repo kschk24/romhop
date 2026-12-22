@@ -132,3 +132,46 @@ fn unsafe_name_and_unset_roms_root_report_errors_and_still_drop_entry() {
     );
     assert_eq!(rep.errors.len(), 1);
 }
+
+#[test]
+fn delete_saves_keeps_same_named_saves_of_other_systems() {
+    let mut e = env();
+    let mut gb = rom(1, "Tetris.gb", false);
+    gb.platform_slug = "gb".into();
+    e.cache.add(seed_entry(1, "gb", "Tetris", &gb.file_names));
+    e.cache.add(seed_entry(2, "nes", "Tetris", &["Tetris.nes".into()]));
+    e.settings.core_overrides.insert("Gambatte".into(), "gb".into());
+
+    let (s, st) = (&e.settings.saves_dir, &e.settings.states_dir);
+    let gone = [s.join("Gambatte/Tetris.srm"), st.join("Gambatte/Tetris.state1")];
+    let kept = [
+        s.join("Nestopia/Tetris.srm"),
+        st.join("Nestopia/Tetris.state"),
+        s.join("Mystery Core/Tetris.srm"),
+        s.join("Tetris.srm"),
+    ];
+    for p in gone.iter().chain(&kept) {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"x").unwrap();
+    }
+
+    let rep = remove_local(&e.settings, &mut e.cache, &gb, &RemoveOptions { delete_saves: true });
+    assert_eq!(rep.saves_removed, 2);
+    assert!(gone.iter().all(|p| !p.exists()));
+    assert!(kept.iter().all(|p| p.exists()));
+    assert_eq!(rep.saves_kept, kept.into_iter().collect());
+}
+
+#[test]
+fn delete_saves_removes_unshared_names_in_unknown_folders() {
+    let mut e = env();
+    let r = rom(1, "Zelda.sfc", false);
+    e.cache.add(seed_entry(1, "snes", "Zelda", &r.file_names));
+    let p = e.settings.saves_dir.join("Mystery Core/Zelda.srm");
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(&p, b"x").unwrap();
+
+    let rep = remove_local(&e.settings, &mut e.cache, &r, &RemoveOptions { delete_saves: true });
+    assert_eq!(rep.saves_removed, 1);
+    assert!(rep.saves_kept.is_empty());
+}

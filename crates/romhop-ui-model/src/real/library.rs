@@ -19,10 +19,12 @@ impl LibraryService for RealLibrary {
         let mut cache = MappingCache::load(&self.0.paths.mapping_cache_path).map_err(svc_err)?;
         let opts = RemoveOptions { delete_saves };
         let mut summary = RemoveSummary::default();
+        let mut kept = BTreeSet::new();
         for rom in roms {
             let report = remove_local(&settings, &mut cache, rom, &opts);
             summary.files_removed += report.files_removed;
             summary.saves_removed += report.saves_removed;
+            kept.extend(report.saves_kept);
             if report.errors.is_empty() {
                 summary.games_removed += 1;
                 summary.removed_ids.push(rom.id);
@@ -32,6 +34,8 @@ impl LibraryService for RealLibrary {
                 .extend(report.errors.into_iter().map(|e| format!("{}: {e}", rom.name)));
         }
         cache.save().map_err(svc_err)?;
+        // A later game of the same batch may have deleted a file an earlier one kept.
+        summary.saves_kept = kept.iter().filter(|p| p.exists()).count();
         Ok(summary)
     }
 

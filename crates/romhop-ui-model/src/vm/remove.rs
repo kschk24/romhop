@@ -123,6 +123,12 @@ impl RemoveVm {
         if summary.saves_removed > 0 {
             line.push_str(&format!(" and {} save file(s)", summary.saves_removed));
         }
+        if summary.saves_kept > 0 {
+            line.push_str(&format!(
+                "; kept {} save file(s) that may belong to another game",
+                summary.saves_kept
+            ));
+        }
         if !summary.errors.is_empty() {
             line.push_str(&format!(
                 "; {} error(s): {}",

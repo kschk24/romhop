@@ -9,8 +9,8 @@ use crate::config::{Settings, roms_root_configured};
 use crate::fsutil::{base_name, safe_component};
 use crate::library::{candidate_basenames, norm};
 use crate::mapping_cache::MappingCache;
-use crate::model::Rom;
-use crate::platform_map::esde_system_for_slug;
+use crate::model::{Overrides, Rom};
+use crate::platform_map::{esde_system_for_slug, system_for_core};
 use crate::sync::{is_state_file, is_watched_file};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -23,6 +23,8 @@ pub struct RemoveOptions {
 pub struct RemoveReport {
     pub files_removed: usize,
     pub saves_removed: usize,
+    /// Saves/states with a matching name that were left alone because they may belong to another game.
+    pub saves_kept: BTreeSet<PathBuf>,
     /// One user-facing line per failure (permission denied, ...). Never panics, never aborts the rest.
     pub errors: Vec<String>,
 }
@@ -38,18 +40,19 @@ pub fn remove_local(settings: &Settings, cache: &mut MappingCache, rom: &Rom, op
         names.extend(entry.candidate_basenames.iter().cloned());
     }
 
+    let system = cached
+        .as_ref()
+        .map(|e| e.system.clone())
+        .unwrap_or_else(|| esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides));
+
     if !roms_root_configured(settings) {
         report
             .errors
             .push("ROMs folder is not set; nothing was deleted.".to_string());
     } else if safe_component(&rom.fs_name_no_ext) {
         let game = &rom.fs_name_no_ext;
-        let system = cached
-            .as_ref()
-            .map(|e| e.system.clone())
-            .unwrap_or_else(|| esde_system_for_slug(&rom.platform_slug, &settings.platform_overrides));
         if safe_component(&system) {
-            remove_rom_files(&settings.roms_root.join(system), game, rom, &mut report);
+            remove_rom_files(&settings.roms_root.join(&system), game, rom, &mut report);
         } else {
             report.errors.push(format!("Unsafe system folder name '{system}'."));
         }
@@ -61,9 +64,19 @@ pub fn remove_local(settings: &Settings, cache: &mut MappingCache, rom: &Rom, op
     }
 
     if opts.delete_saves {
-        let keys: BTreeSet<String> = names.iter().map(|n| norm(n)).collect();
+        let owner = SaveOwner {
+            keys: names.iter().map(|n| norm(n)).collect(),
+            system: &system,
+            core_overrides: &settings.core_overrides,
+            other_keys: cache
+                .entries
+                .iter()
+                .filter(|e| e.rom_id != rom.id)
+                .flat_map(|e| e.candidate_basenames.iter().map(|n| norm(n)))
+                .collect(),
+        };
         for dir in [&settings.saves_dir, &settings.states_dir] {
-            remove_saves(dir, &keys, &mut report);
+            remove_saves(dir, None, &owner, &mut report);
         }
     }
 
@@ -107,26 +120,52 @@ fn remove_file(path: &Path, counter: &mut usize, errors: &mut Vec<String>) {
     }
 }
 
+/// What decides whether a save file belongs to the game being removed.
+struct SaveOwner<'a> {
+    keys: BTreeSet<String>,
+    system: &'a str,
+    core_overrides: &'a Overrides,
+    /// Basenames of every other cached game.
+    other_keys: BTreeSet<String>,
+}
+
 /// Save/state files in `dir` (also per-core subfolders) whose name matches a candidate basename.
-fn remove_saves(dir: &Path, keys: &BTreeSet<String>, report: &mut RemoveReport) {
+/// `core` is the name of the subfolder being walked, `None` at the top level.
+/// A known core folder decides by system; elsewhere a name shared with another game is kept.
+fn remove_saves(dir: &Path, core: Option<&str>, owner: &SaveOwner, report: &mut RemoveReport) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     let mut paths: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     paths.sort();
     for path in paths {
         if path.is_dir() {
-            remove_saves(&path, keys, report);
+            let core = path.file_name().and_then(OsStr::to_str);
+            remove_saves(&path, core, owner, report);
             continue;
         }
         let Some(name) = path.file_name().and_then(OsStr::to_str) else {
             continue;
         };
-        if is_watched_file(name) && save_matches(name, keys) {
+        if !is_watched_file(name) {
+            continue;
+        }
+        let stem = save_stem(name);
+        if !owner.keys.contains(&stem) {
+            continue;
+        }
+        let ours = match core.and_then(|c| system_for_core(c, owner.core_overrides)) {
+            Some(system) => system == owner.system,
+            None => !owner.other_keys.contains(&stem),
+        };
+        if ours {
             remove_file(&path, &mut report.saves_removed, &mut report.errors);
+        } else {
+            report.saves_kept.insert(path);
         }
     }
 }
 
-fn save_matches(name: &str, keys: &BTreeSet<String>) -> bool {
+/// Normalized game name a save/state file belongs to.
+fn save_stem(name: &str) -> String {
     let stem = if is_state_file(name) {
         // `Game.state3` -> `Game`
         let trimmed = name.trim_end_matches(|c: char| c.is_ascii_digit());
@@ -134,5 +173,5 @@ fn save_matches(name: &str, keys: &BTreeSet<String>) -> bool {
     } else {
         Path::new(name).file_stem().and_then(OsStr::to_str).unwrap_or("")
     };
-    keys.contains(&norm(stem))
+    norm(stem)
 }
