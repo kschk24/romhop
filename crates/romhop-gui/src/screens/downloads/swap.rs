@@ -7,9 +7,10 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, FontWeight, IntoElement, Pixels, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ContentMask, FontWeight, IntoElement, Pixels, Window, canvas, div, point, prelude::*, px,
+    size,
 };
-use romhop_ui_model::vm::motion::{Area, Pose};
+use romhop_ui_model::vm::motion::{Area, FlightLook, Pose};
 
 use crate::covers::CoverState;
 use crate::theme::{text_root, theme};
@@ -97,69 +98,72 @@ pub(super) fn area(b: Bounds<Pixels>) -> Area {
     }
 }
 
+/// A game on its way, as it was drawn last.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Moving {
+    pub id: i64,
+    pub pose: Pose,
+    pub look: FlightLook,
+    /// The part of the window it is drawn in, from this y down to that one.
+    pub cut: (Option<f32>, Option<f32>),
+}
+
 /// One running swap.
 pub(super) struct Swap {
     pub start: Instant,
     /// The game that rises to the card.
     pub up: i64,
-    /// Where each moving game started. All but `up` go to their rows.
-    pub from: HashMap<i64, Pose>,
+    /// It rises from its row in the list, not from somewhere on the way.
+    pub from_row: bool,
+    /// Where each moving game started, in the order they are painted: `up` last, above the others.
+    pub from: Vec<Moving>,
     /// A game that left the queue: it fades out of the card.
     pub old: Option<(i64, Pose)>,
 }
 
 impl Swap {
     pub fn moves(&self, id: i64) -> bool {
-        self.from.contains_key(&id)
+        self.from.iter().any(|m| m.id == id)
     }
 }
 
 /// What one moving game looks like in this frame.
 pub(super) struct Flight {
-    pub id: i64,
-    pub pose: Pose,
+    pub game: Moving,
     pub name: String,
     pub platform: String,
     pub cover: CoverState,
-    /// The name is bold, as on the card.
-    pub bold: bool,
-    /// Opacity of its box; 0 lets through what fades in below it.
-    pub panel: f32,
-    /// Opacity of the edge a row's cover has and the card's has not.
-    pub edge: f32,
-    /// Opacity of everything.
-    pub opacity: f32,
 }
 
 /// The element of one flight, to be laid out at the origin of its box.
 fn flight(f: Flight, cx: &App) -> AnyElement {
     let t = theme(cx);
+    let Moving { id, pose, look, .. } = f.game;
     let at = |a: Area| {
         div()
             .absolute()
-            .left(px(a.x - f.pose.panel.x))
-            .top(px(a.y - f.pose.panel.y))
+            .left(px(a.x - pose.panel.x))
+            .top(px(a.y - pose.panel.y))
             .w(px(a.w))
             .h(px(a.h))
     };
     // One line, cut at the end: it never wraps on the way. A pixel more than measured, or a name that just
     // fits would be cut.
     let text = |a: Area| at(Area { w: a.w + 1., ..a }).flex().flex_col().justify_center();
-    let id = f.id;
     let (mut bg, mut border) = (t.raised, t.border_strong);
-    bg.a *= f.panel;
-    border.a *= f.panel;
+    bg.a *= look.panel;
+    border.a *= look.panel;
     let mut edge = t.border_strong;
-    edge.a *= f.edge;
-    let cover = f.pose.cover;
+    edge.a *= look.edge;
+    let cover = pose.cover;
     text_root(div(), cx)
         .debug_selector(move || format!("swap-{id}"))
         .relative()
-        .w(px(f.pose.panel.w))
-        .h(px(f.pose.panel.h))
-        .opacity(f.opacity)
+        .w(px(pose.panel.w))
+        .h(px(pose.panel.h))
+        .opacity(look.opacity)
         .child(
-            at(f.pose.panel)
+            at(pose.panel)
                 .rounded(px(t.radius))
                 .bg(bg)
                 .border_1()
@@ -179,15 +183,15 @@ fn flight(f: Flight, cx: &App) -> AnyElement {
                 ),
         )
         .child(
-            text(f.pose.name).child(
+            text(pose.name).child(
                 div()
                     .truncate()
-                    .when(f.bold, |s| s.font_weight(FontWeight::BOLD))
+                    .when(look.bold, |s| s.font_weight(FontWeight::BOLD))
                     .child(f.name),
             ),
         )
         .child(
-            text(f.pose.platform)
+            text(pose.platform)
                 .text_size(px(t.font_size_sm))
                 .text_color(t.text_dim)
                 .child(div().truncate().child(f.platform)),
@@ -200,20 +204,28 @@ fn flight(f: Flight, cx: &App) -> AnyElement {
 pub(super) fn layer(flights: impl FnOnce(&mut App) -> Vec<Flight> + 'static) -> impl IntoElement {
     canvas(
         move |_, window: &mut Window, cx: &mut App| {
+            let window_size = window.viewport_size();
             flights(cx)
                 .into_iter()
                 .map(|f| {
-                    let panel = f.pose.panel;
+                    let panel = f.game.pose.panel;
+                    let (top, bottom) = f.game.cut;
+                    let mask = (top.is_some() || bottom.is_some()).then(|| ContentMask {
+                        bounds: Bounds::from_corners(
+                            point(px(0.), px(top.unwrap_or(0.))),
+                            point(window_size.width, bottom.map_or(window_size.height, px)),
+                        ),
+                    });
                     let mut element = flight(f, cx);
                     let room = size(px(panel.w).into(), px(panel.h).into());
                     element.prepaint_as_root(point(px(panel.x), px(panel.y)), room, window, cx);
-                    element
+                    (element, mask)
                 })
                 .collect::<Vec<_>>()
         },
         |_, elements, window, cx| {
-            for mut element in elements {
-                element.paint(window, cx);
+            for (mut element, mask) in elements {
+                window.with_content_mask(mask, |window| element.paint(window, cx));
             }
         },
     )

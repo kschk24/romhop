@@ -364,9 +364,15 @@ impl DownloadsVm {
         self.waiting.iter().any(|r| r.id == entry && r.now)
     }
 
-    /// Whether the row of `entry` has "Move to top".
+    /// Whether "Move to top" counts for `entry`: its row has it and no switch is pending, which it would take
+    /// the chosen game's place in.
     pub fn can_move_to_top(&self, entry: EntryId) -> bool {
-        self.waiting.iter().any(|r| r.id == entry && r.to_top)
+        !self.switching() && self.waiting.iter().any(|r| r.id == entry && r.to_top)
+    }
+
+    /// Whether "Remove all" counts: during a switch it would drop the chosen game, which the card shows.
+    pub fn can_remove_all(&self) -> bool {
+        !self.switching()
     }
 
     /// The rom id which "Try again" on the finished row `key` would try; `None`: the row did not fail.
@@ -421,6 +427,11 @@ impl DownloadsVm {
     /// the one before. `None`: no row is left.
     pub fn focus_after_remove(&self, row: usize) -> Option<usize> {
         nearest(row, self.waiting.len())
+    }
+
+    /// Whether `cause` puts another game on the card by the user's hand, which the two show by changing places.
+    pub fn swaps(&self, cause: QueueCause) -> bool {
+        cause == QueueCause::DownloadNow || cause == QueueCause::MoveToTop && self.paused()
     }
 
     /// Whether the queue change which `cause` led to slides. `was` is the row of `entry` before it: an
@@ -530,9 +541,8 @@ impl DownloadsVm {
                     let next = starts_next == Some(entry.id());
                     WaitingRow {
                         now: !blocked && !next,
-                        // While a game downloads the first row is next anyway. During a switch it would
-                        // take the chosen game's place.
-                        to_top: !switching && !next && !(running && at == 0),
+                        // While a game downloads the first row is next anyway.
+                        to_top: !next && !(running && at == 0),
                         note: next.then_some(STARTS_NEXT),
                         ..self.game_row(game, Some(at))
                     }

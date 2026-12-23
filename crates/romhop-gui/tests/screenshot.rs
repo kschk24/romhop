@@ -923,12 +923,59 @@ fn swap_screenshots() {
         }
         frame(&mut cx, 200, "rest");
 
+        // The frame before the click, to compare the list with "015".
+        show(&mut cx, long_queue());
+        settle(&mut cx);
+        frame(&mut cx, 0, "before");
+
+        // The first row partly scrolled out.
+        let scroll = |cx: &mut HeadlessAppContext, dy: f32| {
+            cx.update_window(window, |_, window, cx| {
+                let event = gpui::ScrollEvent {
+                    position: gpui::point(px(width / 2.), px(height - 120.)),
+                    delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(dy))),
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
+            })
+            .unwrap();
+        };
+        for percent in [0, 50, 85] {
+            show(&mut cx, long_queue());
+            settle(&mut cx);
+            scroll(&mut cx, -60.);
+            settle(&mut cx);
+            act(&mut cx, Action::DownloadNow(chosen));
+            frame(&mut cx, percent * 6, &format!("scrolled-{percent:03}"));
+            settle(&mut cx);
+            scroll(&mut cx, 60.);
+        }
+
+        // The chosen game is done at once: the two go back.
+        show(&mut cx, long_queue());
+        settle(&mut cx);
+        act(&mut cx, Action::DownloadNow(chosen));
+        frame(&mut cx, 120, "back-before");
+        let mut done = long_queue();
+        let mut waiting = done.waiting.to_vec();
+        waiting.retain(|e| e.id() != chosen);
+        done.waiting = waiting.into();
+        let finished = Finished {
+            game: Arc::new(game(104, "Quiet Orbit", "Nintendo 64", 33_554_432)),
+            outcome: Outcome::Downloaded,
+            at: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_200),
+        };
+        done.finished = std::iter::once(finished).chain(done.finished.iter().cloned()).collect();
+        show(&mut cx, done);
+        frame(&mut cx, 0, "back-000");
+        frame(&mut cx, 300, "back-050");
+
         // Paused: "Move to top".
         show(&mut cx, halted(Halt::Paused));
         settle(&mut cx);
         act(&mut cx, Action::MoveToTop(EntryId::Game(103)));
         frame(&mut cx, 120, "paused-030");
-        frame(&mut cx, 400, "paused-rest");
+        frame(&mut cx, 600, "paused-rest");
 
         // A second swap during the first.
         show(&mut cx, long_queue());

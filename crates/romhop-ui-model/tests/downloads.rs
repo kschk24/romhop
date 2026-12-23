@@ -531,7 +531,9 @@ fn during_a_switch_the_chosen_game_is_on_the_card() {
     assert_eq!(texts(&v), ["Game 1", "Game 3"]);
     let rows = v.waiting_rows();
     assert!(rows[0].locked && !rows[0].now && !rows[0].to_top);
-    assert!(!rows[1].locked && rows[1].now && !rows[1].to_top);
+    // Drawn as it will be after the switch; a press on it counts for nothing until then.
+    assert!(!rows[1].locked && rows[1].now && rows[1].to_top);
+    assert!(!v.can_move_to_top(EntryId::Game(3)) && !v.can_remove_all());
     assert_eq!(v.waiting_cover(&rows[0]).map(|r| r.id), Some(1));
     assert_eq!(v.waiting_cover(&rows[1]).map(|r| r.id), Some(3));
     let id = EntryId::Game;
@@ -591,4 +593,13 @@ fn while_unpacking_the_chosen_row_starts_next() {
     assert_eq!((rows[1].note, rows[1].now), (None, true));
     assert_eq!(v.starts_next(), Some(3));
     assert!(!v.switching());
+}
+
+#[test]
+fn only_a_choice_for_the_card_swaps() {
+    let running = vm(state(Some(Phase::Downloading), vec![entry(2), entry(3)], Halt::None));
+    assert!(running.swaps(QueueCause::DownloadNow) && running.can_remove_all());
+    assert!(!running.swaps(QueueCause::MoveToTop) && !running.swaps(QueueCause::Drop));
+    let paused = vm(state(None, vec![entry(1), entry(2)], Halt::Paused));
+    assert!(paused.swaps(QueueCause::MoveToTop) && !paused.swaps(QueueCause::Remove));
 }

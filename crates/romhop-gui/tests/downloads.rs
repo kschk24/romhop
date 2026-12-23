@@ -911,8 +911,8 @@ fn a_swap_ends_at_once_when_it_does_not_happen(cx: &mut TestAppContext) {
     click(cx, "now-Game(3)");
     after(cx, 100);
     // The chosen game is removed: game 1 keeps the card.
-    cx.update_entity(&view, |view, cx| view.act(Action::Remove(EntryId::Game(3)), cx));
-    after(cx, 10);
+    fakes.services().downloads.remove(EntryId::Game(3));
+    after(cx, 100);
     assert!(cx.debug_bounds("swap-3").is_none() && cx.debug_bounds("swap-1").is_none());
     cx.read_entity(&view, |view, _| assert_eq!(view.vm().card().unwrap().game, Some(1)));
 }
@@ -1057,4 +1057,169 @@ fn a_row_out_of_view_starts_at_the_edge_of_the_list(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let list = bounds(cx, "downloads-list");
     assert_eq!(bounds(cx, "swap-30").bottom(), list.bottom());
+}
+
+#[gpui::test]
+fn a_game_falling_into_a_partly_scrolled_row_is_cut_where_the_list_begins(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 40);
+    let list = bounds(cx, "downloads-list");
+    // The header and half of the first row are out of view.
+    cx.simulate_event(ScrollEvent {
+        position: list.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-56.))),
+        ..Default::default()
+    });
+    settle(cx);
+    let card = bounds(cx, "card");
+    click(cx, "now-Game(3)");
+    let cut = |cx: &mut VisualTestContext| cx.read_entity(&view, |view, _| view.cut_above(1)).map(px);
+    assert_eq!(cut(cx), Some(card.top()), "on the card");
+    after(cx, 599);
+    let at = cut(cx).unwrap();
+    assert!((list.top() - at).abs() < px(1.), "in its row: {at:?}");
+    assert!(bounds(cx, "swap-1").top() < list.top());
+}
+
+/// Game `current` downloading, `waiting` behind it, `done` finished.
+fn queue_of(current: i64, waiting: &[i64], done: &[i64]) -> DownloadsState {
+    let game = |id| {
+        let mut rom = sample_roms().remove(0);
+        rom.id = id;
+        queued_game(rom)
+    };
+    let mut state = downloads_state();
+    state.current = Some(Current {
+        game: Arc::new(game(current)),
+        done: 1,
+        total: Some(2),
+        phase: Phase::Downloading,
+    });
+    state.waiting = waiting
+        .iter()
+        .map(|&id| QueueEntry::Game(game(id)))
+        .collect::<Vec<_>>()
+        .into();
+    state.finished = done
+        .iter()
+        .map(|&id| Finished {
+            game: Arc::new(game(id)),
+            outcome: Outcome::Downloaded,
+            at: std::time::SystemTime::UNIX_EPOCH,
+        })
+        .collect::<Vec<_>>()
+        .into();
+    state.remaining.games = waiting.len() + 1;
+    state
+}
+
+/// The screen gets `state` at once, without the shell's timer.
+fn arrive(shell: &Entity<Shell>, fakes: &Fakes, cx: &mut VisualTestContext, state: DownloadsState) {
+    fakes.downloads.set_state_quietly(state.clone());
+    let event = AppEvent::Downloads(Arc::new(state));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.handle(event, Some(window), cx)));
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_real_state_arriving_in_the_middle_moves_nothing(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "now-Game(3)");
+    after(cx, 200);
+    let at = (bounds(cx, "swap-3"), bounds(cx, "swap-1"));
+    arrive(&shell, &fakes, cx, queue_of(3, &[1, 2, 4], &[]));
+    assert_eq!((bounds(cx, "swap-3"), bounds(cx, "swap-1")), at);
+}
+
+#[gpui::test]
+fn a_chosen_game_that_finishes_on_the_way_swaps_back(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "now-Game(3)");
+    after(cx, 100);
+    let at = bounds(cx, "swap-1");
+    arrive(&shell, &fakes, cx, queue_of(1, &[2, 4], &[3]));
+    assert_eq!(bounds(cx, "swap-1"), at, "from where it is");
+    assert!(cx.debug_bounds("swap-3").is_some(), "the finished one fades");
+    after(cx, 210);
+    assert!(cx.debug_bounds("swap-3").is_none(), "faded");
+    after(cx, 90);
+    assert!(bounds(cx, "swap-1").top() < at.top(), "back up");
+    after(cx, 350);
+    assert!(cx.debug_bounds("swap-1").is_none() && cx.debug_bounds("swap-3").is_none());
+}
+
+#[gpui::test]
+fn an_interrupted_game_that_finishes_in_its_fall_fades_out(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "now-Game(3)");
+    after(cx, 100);
+    let at = bounds(cx, "swap-1");
+    arrive(&shell, &fakes, cx, queue_of(3, &[2, 4], &[1]));
+    assert_eq!(bounds(cx, "swap-1"), at, "still there");
+    after(cx, 210);
+    assert!(cx.debug_bounds("swap-1").is_none());
+    assert!(cx.debug_bounds("swap-3").is_some(), "the other goes on");
+}
+
+#[gpui::test]
+fn nothing_on_a_moving_game_takes_a_click(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "now-Game(3)");
+    arrive(&shell, &fakes, cx, queue_of(3, &[1, 2, 4], &[]));
+    after(cx, 100);
+    fakes.downloads.calls.lock().unwrap().clear();
+    click(cx, "remove-Game(1)");
+    click(cx, "card-Pause");
+    click(cx, "card-Cancel");
+    assert_eq!(calls(&fakes), [""; 0]);
+    after(cx, 600);
+    click(cx, "card-Pause");
+    assert_eq!(calls(&fakes), ["pause"]);
+}
+
+#[gpui::test]
+fn a_double_click_on_move_to_top_puts_one_game_on_the_card(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    fakes.downloads.set_state(paused(4));
+    settle(cx);
+    let at = center(cx, "top-Game(3)");
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+        });
+        settle(cx);
+    }
+    assert_eq!(calls(&fakes), ["move_to_top"]);
+}
+
+#[gpui::test]
+fn without_motion_a_quick_second_enter_chooses_nothing(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    fakes.downloads.set_state(paused(3));
+    settle(cx);
+    tab_to(&view, cx, row(2));
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("enter enter");
+    settle(cx);
+    assert_eq!(calls(&fakes), ["download_now"]);
+    after(cx, 200);
+    press_enter(cx);
+    assert_eq!(calls(&fakes), ["download_now", "download_now"]);
 }

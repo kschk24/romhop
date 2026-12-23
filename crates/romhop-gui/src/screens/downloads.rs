@@ -7,14 +7,13 @@
 //! A row dropped on the card starts that game at once; two games changing places there is [`swap`].
 mod swap;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
-    MouseButton, Pixels, Point, Render, Role, SharedString, Stateful, UniformListScrollHandle, Window, deferred, div,
-    point, prelude::*, px, relative, uniform_list,
+    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, IntoElement,
+    KeyDownEvent, MouseButton, Pixels, Point, Render, Role, SharedString, Stateful, UniformListScrollHandle, Window,
+    deferred, div, point, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
     Art, CLEAR, Card, CardAction, DOWNLOAD_NOW, DROP_HERE, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
@@ -22,10 +21,10 @@ use romhop_ui_model::vm::downloads::{
     pointed_row, reveal,
 };
 use romhop_ui_model::vm::gallery::{GridMove, grid_move};
-use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition};
+use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition, Way};
 use romhop_ui_model::{AppEvent, DownloadService, DownloadsState, EntryId, Rom, Route};
 
-use self::swap::{Flight, Layout, Part, Swap};
+use self::swap::{Flight, Layout, Moving, Part, Swap};
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::screens::gallery::GalleryView;
@@ -171,8 +170,10 @@ struct Before {
     card_pose: Option<Pose>,
     /// Where the chosen game is.
     up: Option<Pose>,
+    /// That is its place in the list, not one in the air.
+    in_row: bool,
     /// Where the games of a running swap are: the command which follows may end it.
-    flying: HashMap<i64, Pose>,
+    flying: Vec<Moving>,
 }
 
 /// The Downloads screen (Route::Downloads). Handles `Downloads`; every click is one command of
@@ -199,8 +200,12 @@ pub struct DownloadsView {
     swapped: (f32, f32),
     /// Where the parts of the card and the rows were laid out.
     layout: Layout,
-    /// Where the moving games were drawn last: a second swap starts from there.
-    flying: HashMap<i64, Pose>,
+    /// The moving games as they were drawn last: a second swap starts from there.
+    flying: Vec<Moving>,
+    /// Games that finished or failed on their way, fading out where they were since then.
+    leaving: Vec<(Moving, Instant)>,
+    /// When a game was last put on the card by the user's hand.
+    chose: Option<Instant>,
     /// The two tab stops of the list, and the card's first button.
     up_focus: FocusHandle,
     done_focus: FocusHandle,
@@ -229,7 +234,9 @@ impl DownloadsView {
             swap: None,
             swapped: (1., 1.),
             layout: Layout::default(),
-            flying: HashMap::new(),
+            flying: Vec::new(),
+            leaving: Vec::new(),
+            chose: None,
             up_focus: cx.focus_handle().tab_stop(true).tab_index(2),
             done_focus: cx.focus_handle().tab_stop(true).tab_index(4),
             card_focus: cx.focus_handle().tab_stop(true),
@@ -256,6 +263,11 @@ impl DownloadsView {
         self.drawn
     }
 
+    /// Above this y the moving game `id` is not drawn, if it is cut at all (tests).
+    pub fn cut_above(&self, id: i64) -> Option<f32> {
+        self.flying.iter().find(|m| m.id == id)?.cut.0
+    }
+
     /// How far the list is scrolled, in px (tests).
     pub fn scrolled(&self) -> f32 {
         self.scroll.scrolled().into()
@@ -270,13 +282,31 @@ impl DownloadsView {
     fn apply(&mut self, state: &Arc<DownloadsState>, cx: &mut Context<Self>) {
         // The game behind the one being unpacked rises to the card when its turn comes.
         let next = self.vm.starts_next();
-        let before = next.map(|id| (id, self.before(id), self.positions(cx)));
+        let mut before = next.map(|id| (id, self.before(id)));
+        let was = (self.card_game(), self.swap.as_ref().map(|s| s.up));
+        let rows = (before.is_some() || was.1.is_some()).then(|| self.positions(cx));
         let changed = self.vm.apply(state);
         let card = self.card_game();
-        // The switch did not happen, or another game took the card meanwhile: show what is.
-        if self.swap.as_ref().is_some_and(|s| card != Some(s.up)) {
-            self.end_swap();
-            self.moving = None;
+        // Another game took the card from the one on its way.
+        if let Some(up) = was.1.filter(|up| card != Some(*up)) {
+            // The chosen game is done already and one of the others follows: back from where they are.
+            let done = self.vm.finished_rows().iter().any(|r| r.rom_id == up);
+            match card.filter(|id| done && self.flying.iter().any(|m| m.id == *id)) {
+                Some(id) => {
+                    before = Some((
+                        id,
+                        Before {
+                            card: was.0,
+                            ..self.before(id)
+                        },
+                    ))
+                }
+                // The switch did not happen: show what is.
+                None => {
+                    self.end_swap();
+                    self.moving = None;
+                }
+            }
         }
         if changed {
             // The queue moved on: at once. (A click starts its slide after this.)
@@ -284,7 +314,7 @@ impl DownloadsView {
             // A row that stays keeps its hover; GPUI reports the ones that move under the pointer.
             self.hovered = self.hovered.filter(|h| self.vm.slots().any(|(key, _)| key == *h));
         }
-        if let Some((id, before, rows)) = before
+        if let Some(((id, before), rows)) = before.zip(rows)
             && card == Some(id)
             && before.card != card
         {
@@ -293,6 +323,7 @@ impl DownloadsView {
                 self.slide(motion::Motion::Reorder, rows, RowKey::Waiting(EntryId::Game(id)), cx);
             }
         }
+        self.drop_the_gone(cx);
         self.load_names(cx);
         cx.notify();
     }
@@ -304,6 +335,7 @@ impl DownloadsView {
         self.shown = true;
         self.moving = None;
         self.end_swap();
+        self.leaving.clear();
     }
 
     /// Ends a running drag of a row, when the list cannot take the drop any more.
@@ -323,10 +355,12 @@ impl DownloadsView {
             let at = self.vm.row_of(entry)?;
             self.layout.edge_row(self.slot(at + 1).1 < 0.)
         });
+        let flying = self.flying.iter().find(|m| m.id == up).map(|m| m.pose);
         Before {
             card: self.card_game(),
             card_pose: self.layout.card(),
-            up: self.flying.get(&up).copied().or(row),
+            up: flying.or(row),
+            in_row: flying.is_none(),
             flying: self.flying.clone(),
         }
     }
@@ -337,24 +371,41 @@ impl DownloadsView {
             return;
         };
         let in_rows = |id| self.vm.row_of(EntryId::Game(id)).is_some();
-        // Games still on their way go on from where they are.
+        // Games still on their way go on from where they are, under the two which change places now.
         let mut moving = before.flying;
-        let flown = before.card.and_then(|id| moving.get(&id).copied());
-        moving.retain(|id, _| in_rows(*id));
-        moving.insert(up, from);
+        let take = |moving: &mut Vec<Moving>, id| {
+            let at = moving.iter().position(|m| m.id == id)?;
+            Some(moving.remove(at))
+        };
+        let fresh = |id, pose, way| Moving {
+            id,
+            pose,
+            look: motion::flight_look(way, 0., 0., 1.),
+            cut: (None, None),
+        };
+        let from_row = before.in_row;
+        let risen = take(&mut moving, up).map_or_else(|| fresh(up, from, Way::Up), |m| Moving { pose: from, ..m });
+        let flown = before.card.and_then(|id| take(&mut moving, id));
+        moving.retain(|m| in_rows(m.id));
         let mut old = None;
         if let Some((down, card)) = before.card.zip(before.card_pose) {
-            let from = flown.unwrap_or(card);
-            if in_rows(down) {
-                moving.insert(down, from);
+            let flying = flown.is_some();
+            let down = flown.unwrap_or_else(|| fresh(down, card, Way::Down));
+            if in_rows(down.id) {
+                moving.push(down);
+            } else if flying {
+                // It ended on its way: it goes with the box it has, where it is.
+                self.leaving.push((down, cx.background_executor().now()));
             } else {
-                old = Some((down, from));
+                old = Some((down.id, down.pose));
             }
         }
+        moving.push(risen);
         self.flying = moving.clone();
         self.swap = Some(Swap {
             start: cx.background_executor().now(),
             up,
+            from_row,
             from: moving,
             old,
         });
@@ -365,10 +416,39 @@ impl DownloadsView {
         self.flying.clear();
     }
 
-    /// A swap runs: what was chosen is still on its way.
-    fn swapping(&self, cx: &mut Context<Self>) -> bool {
+    /// A moving game which finished or failed has no row to go to: it fades out where it is.
+    fn drop_the_gone(&mut self, cx: &mut Context<Self>) {
+        let card = self.card_game();
+        let Some(swap) = &mut self.swap else {
+            return;
+        };
         let now = cx.background_executor().now();
-        self.swap.as_ref().is_some_and(|s| now.duration_since(s.start) < SWAP)
+        let vm = &self.vm;
+        let gone = |id| Some(id) != card && vm.row_of(EntryId::Game(id)).is_none();
+        self.leaving
+            .extend(self.flying.iter().filter(|m| gone(m.id)).map(|m| (*m, now)));
+        self.flying.retain(|m| !gone(m.id));
+        swap.from.retain(|m| !gone(m.id));
+    }
+
+    /// The game is drawn by the swap: nothing on its card or row counts until it has arrived.
+    fn in_flight(&self, id: i64, cx: &mut Context<Self>) -> bool {
+        let now = cx.background_executor().now();
+        self.swap
+            .as_ref()
+            .is_some_and(|s| s.moves(id) && now.duration_since(s.start) < SWAP)
+    }
+
+    /// Whether `action` is one on such a card or row.
+    fn on_the_way(&self, action: Action, cx: &mut Context<Self>) -> bool {
+        let id = match action {
+            Action::Card(_) => self.card_game(),
+            Action::DownloadNow(EntryId::Game(id))
+            | Action::MoveToTop(EntryId::Game(id))
+            | Action::Remove(EntryId::Game(id)) => Some(id),
+            _ => None,
+        };
+        id.is_some_and(|id| self.in_flight(id, cx))
     }
 
     /// Another screen takes its place.
@@ -377,6 +457,7 @@ impl DownloadsView {
         self.hovered = None;
         self.moving = None;
         self.end_swap();
+        self.leaving.clear();
         self.layout.clear();
         self.covers.cancel_passing();
     }
@@ -409,6 +490,14 @@ impl DownloadsView {
 
     /// One click (public for tests).
     pub fn act(&mut self, action: Action, cx: &mut Context<Self>) {
+        let refused = match action {
+            Action::MoveToTop(entry) => !self.vm.can_move_to_top(entry),
+            Action::RemoveAll => !self.vm.can_remove_all(),
+            _ => false,
+        };
+        if refused || self.on_the_way(action, cx) {
+            return;
+        }
         let downloads = self.ui.services.downloads.clone();
         match action {
             Action::Card(CardAction::Pause) => downloads.pause(),
@@ -446,10 +535,11 @@ impl DownloadsView {
         cx: &mut Context<Self>,
     ) {
         let was = self.vm.row_of(entry);
-        // Only these put another game on the card by the user's hand.
-        let swaps = cause == QueueCause::DownloadNow || cause == QueueCause::MoveToTop && self.vm.paused();
+        if self.vm.swaps(cause) {
+            self.chose = Some(cx.background_executor().now());
+        }
         let before = match entry {
-            EntryId::Game(id) if swaps => Some((id, self.before(id))),
+            EntryId::Game(id) if self.vm.swaps(cause) => Some((id, self.before(id))),
             _ => None,
         };
         let mut from = self.positions(cx);
@@ -469,6 +559,7 @@ impl DownloadsView {
             // A drop on the card: the game starts where the copy was.
             if let (Some(at), Some(row)) = (released, before.up) {
                 before.up = Some(row.at(at.x.into(), at.y.into()));
+                before.in_row = false;
             }
             self.begin_swap(id, before, cx);
         }
@@ -548,73 +639,91 @@ impl DownloadsView {
         if elapsed >= SWAP {
             self.end_swap();
         }
-        if self.moving.is_some() || self.swap.is_some() {
+        self.leaving
+            .retain(|(_, since)| motion::leaving_opacity(now.duration_since(*since)) > 0.);
+        if self.moving.is_some() || self.swap.is_some() || !self.leaving.is_empty() {
             window.request_animation_frame();
         }
     }
 
     /// The moving games of this frame. Asked while it is laid out, after the card and the rows.
-    fn flights(&mut self) -> Vec<Flight> {
-        let Some(swap) = &self.swap else {
-            return Vec::new();
-        };
-        let (p, fade) = self.swapped;
+    fn flights(&mut self, cx: &App) -> Vec<Flight> {
+        let now = cx.background_executor().now();
         let list = self.layout.get(Part::List);
-        let mut flights = Vec::new();
-        let mut covers = Vec::new();
-        let mut push = |id: i64, pose: Pose, bold: bool, panel: f32, edge: f32, opacity: f32| {
-            let Some((rom, name, platform)) = self.vm.game(id) else {
-                return;
-            };
-            covers.extend(rom.cloned());
-            flights.push(Flight {
-                id,
-                pose,
-                name: name.to_string(),
-                platform,
-                cover: CoverState::Missing,
-                bold,
-                panel,
-                edge,
-                opacity,
-            });
+        let card = self.layout.card();
+        let cut = |row: Option<Pose>, row_share| {
+            let list = list?;
+            let top = motion::flight_cut(row?.panel.y, list.y, card?.panel.y, row_share);
+            Some((top, Some(list.y + list.h)))
         };
-        if let Some((id, pose)) = swap.old {
-            push(id, pose, true, 0., 0., 1. - p);
+        let mut drawn: Vec<Moving> = Vec::new();
+        // Those which left go under the others.
+        for &(mut game, since) in &self.leaving {
+            game.look.opacity *= motion::leaving_opacity(now.duration_since(since));
+            drawn.push(game);
         }
-        for (&id, &from) in swap.from.iter().filter(|(id, _)| **id != swap.up) {
-            // A row that is scrolled out of the list is aimed at its edge, and fades on the way there.
-            let row = self
-                .layout
-                .row(id)
-                .filter(|row| list.is_some_and(|l| row.panel.y + row.panel.h > l.y && row.panel.y < l.y + l.h));
-            let (to, opacity) = match (row, self.vm.row_of(EntryId::Game(id))) {
-                (Some(row), _) => (Some(row), 1.),
-                (None, Some(at)) => (self.layout.edge_row(self.slot(at + 1).1 < 0.), 1. - p),
-                (None, None) => continue,
-            };
-            push(
-                id,
-                motion::swap_step(from, to.unwrap_or(from), p),
-                p < 0.5,
-                1. - fade,
-                p,
-                opacity,
-            );
-        }
-        // Last: above everything else.
-        if let Some(&from) = swap.from.get(&swap.up) {
-            let pose = motion::swap_step(from, self.layout.card().unwrap_or(from), p);
-            push(swap.up, pose, p >= 0.5, 1. - fade, 1. - p, 1.);
-        }
-        for flight in &mut flights {
-            self.flying.insert(flight.id, flight.pose);
-            if let Some(rom) = covers.iter().find(|r| r.id == flight.id) {
-                self.covers.request_passing(rom);
-                flight.cover = self.covers.get(rom.id).unwrap_or(CoverState::Loading);
+        let mut moved = Vec::new();
+        if let Some(swap) = &self.swap {
+            let (p, fade) = self.swapped;
+            if let Some((id, pose)) = swap.old {
+                let look = motion::flight_look(Way::Off, p, fade, 0.);
+                drawn.push(Moving {
+                    id,
+                    pose,
+                    look,
+                    cut: (None, None),
+                });
+            }
+            for &Moving {
+                id, pose: from, look, ..
+            } in &swap.from
+            {
+                let (to, way, cuts) = if id == swap.up {
+                    // Its row may begin above the list.
+                    let row = swap.from_row.then_some(from);
+                    (card, Way::Up, cut(row, 1. - p).map(|(top, _)| (top, None)))
+                } else {
+                    // A row that is scrolled out of the list is aimed at its edge, and fades on the way there.
+                    let row = self
+                        .layout
+                        .row(id)
+                        .filter(|row| list.is_some_and(|l| row.panel.y + row.panel.h > l.y && row.panel.y < l.y + l.h));
+                    match (row, self.vm.row_of(EntryId::Game(id))) {
+                        (Some(row), _) => (Some(row), Way::Down, cut(Some(row), p)),
+                        (None, Some(at)) => {
+                            let edge = self.layout.edge_row(self.slot(at + 1).1 < 0.);
+                            (edge, Way::DownUnseen, cut(edge, p))
+                        }
+                        (None, None) => continue,
+                    }
+                };
+                let game = Moving {
+                    id,
+                    pose: motion::swap_step(from, to.unwrap_or(from), p),
+                    look: motion::flight_look(way, p, fade, look.panel),
+                    cut: cuts.unwrap_or((None, None)),
+                };
+                moved.push(game);
+                drawn.push(game);
             }
         }
-        flights
+        self.flying = moved;
+        drawn
+            .into_iter()
+            .filter_map(|game| {
+                let (rom, name, platform) = self.vm.game(game.id)?;
+                let cover = rom.map_or(CoverState::Missing, |rom| {
+                    self.covers.request_passing(rom);
+                    self.covers.get(rom.id).unwrap_or(CoverState::Loading)
+                });
+                Some(Flight {
+                    game,
+                    name: name.to_string(),
+                    platform,
+                    cover,
+                })
+            })
+            .collect()
     }
 
     /// Forgets an ended drag, and scrolls while the pointer of a running one is near an edge of the list.
@@ -782,9 +891,11 @@ impl DownloadsView {
                     }
                 }
                 (false, "enter", _) => {
-                    // Not while held: each repeat would start another game. Nor while the last one is on its
-                    // way: the focus moved to a row nobody chose.
-                    let busy = self.swapping(cx) || self.vm.switching();
+                    // Not while held: each repeat would start another game. Nor right after one, whether
+                    // anything moves or not: the focus is on a row nobody chose.
+                    let now = cx.background_executor().now();
+                    let just = self.chose.is_some_and(|at| now.duration_since(at) < SWAP);
+                    let busy = just || self.vm.switching();
                     if !ev.is_held && !busy && self.vm.can_download_now(entry) {
                         self.change(QueueCause::DownloadNow, entry, None, |d| d.download_now(entry), cx);
                     }
@@ -1242,8 +1353,13 @@ impl DownloadsView {
             .w(px(28.))
             .opacity(extras)
             .children(row.to_top.then(|| {
-                let top = self
-                    .button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
+                let top = Button::new(key("queue-top"), MOVE_TO_TOP)
+                    .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
+                        // As "Download now": while paused it puts a game on the card too.
+                        if ev.click_count() <= 1 {
+                            this.act(Action::MoveToTop(entry), cx);
+                        }
+                    }))
                     .ghost()
                     .icon_only(Icon::ToTop);
                 Self::row_button(top).debug_selector(move || format!("top-{entry:?}"))
@@ -1343,7 +1459,8 @@ impl DownloadsView {
             .ringed(base, ringed, cx)
             .when(dragged, |s| s.bg(t.control))
             .debug_selector(move || format!("row-{entry:?}"));
-        let base = if row.locked {
+        let moving = matches!(entry, EntryId::Game(id) if self.in_flight(id, cx));
+        let base = if row.locked || moving {
             base
         } else {
             base.on_drag(Dragged(entry), move |_, grab, _, cx| {
@@ -1453,10 +1570,7 @@ impl DownloadsView {
         let item = if ix < upper {
             match ix.checked_sub(1) {
                 None => {
-                    // During a switch it would drop the chosen game, which the card shows.
-                    let all = self
-                        .button("remove-all", REMOVE_ALL, Action::RemoveAll, cx)
-                        .disabled(self.vm.switching());
+                    let all = self.button("remove-all", REMOVE_ALL, Action::RemoveAll, cx);
                     let hint = self.vm.drag_hint().map(Into::into);
                     self.section(UP_NEXT, hint, all, 1, cx).into_any_element()
                 }
@@ -1618,9 +1732,9 @@ impl Render for DownloadsView {
                 .child(Scrollbar::new("downloads-scrollbar", &self.scroll))
                 .into_any_element()
         };
-        let layer = self.swap.is_some().then(|| {
+        let layer = (self.swap.is_some() || !self.leaving.is_empty()).then(|| {
             let view = cx.entity();
-            swap::layer(move |cx| view.update(cx, |this, _| this.flights()))
+            swap::layer(move |cx| view.update(cx, |this, cx| this.flights(cx)))
         });
         div()
             .relative()
