@@ -1887,3 +1887,120 @@ fn a_game_added_during_a_download_reports_its_partial_file() {
     assert_eq!(current(&state), Some(1));
     env.server.release(1);
 }
+
+/// The queue's measuring writes nothing into the ROMs folder, which may be slow or on the network.
+#[cfg(unix)]
+#[test]
+fn measuring_leaves_the_roms_folder_alone() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1, 2]));
+    env.manager.pause();
+    env.put_partial(2, 10);
+    let root = std::fs::File::open(env.dir.path().join("roms")).unwrap();
+    root.set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+    env.start();
+    env.until_state("measured", |s| s.partials.contains_key(&2));
+    assert_eq!(
+        root.metadata().unwrap().modified().unwrap(),
+        std::time::SystemTime::UNIX_EPOCH
+    );
+}
+
+#[test]
+fn a_move_to_the_card_drops_the_other_address_problem_of_a_paused_queue_too() {
+    for paused in [false, true] {
+        let mut env = Env::new();
+        let other = Server::start();
+        env.manager.add(roms(&[1]));
+        env.set_address(&other.url);
+        env.manager.add(roms(&[2]));
+        env.start();
+        env.until_state("other server", stopped_by(Problem::OtherServer));
+        if paused {
+            env.manager.pause();
+        }
+        env.manager.move_to_top(game(2));
+        let halt = env.manager.state().halt.clone();
+        if paused {
+            assert_eq!(halt, Halt::Paused);
+            env.manager.resume();
+        }
+        // Game 2 runs, then the queue reaches the game of the other address again.
+        env.until_state("other again", |s| {
+            finished(s) == [2] && s.halt == Halt::Problem(Problem::OtherServer)
+        });
+        assert_eq!(other.requested(), [2]);
+        assert!(env.server.requested().is_empty());
+    }
+}
+
+#[test]
+fn two_games_with_one_file_show_its_progress_once() {
+    let mut env = Env::new();
+    let mut twin = rom(2);
+    twin.fs_name = "G1.gb".into();
+    env.manager.add(vec![rom(1), twin, rom(3)]);
+    env.manager.pause();
+    env.put_partial(1, 10);
+    env.start();
+    let state = env.until_state("measured", |s| !s.partials.is_empty());
+    assert_eq!(state.partials.keys().copied().collect::<Vec<_>>(), [1]);
+    assert_eq!(state.remaining.bytes, 3 * BODY as u64 - 10);
+    env.manager.move_before(game(2), Some(game(1)));
+    assert_eq!(env.manager.state().partials.keys().copied().collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn a_save_keeps_the_measured_amounts_of_the_same_folders() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1, 2]));
+    env.manager.pause();
+    env.put_partial(2, 10);
+    env.start();
+    env.until_state("measured", |s| s.partials.contains_key(&2));
+    env.put_partial(2, 20);
+    env.manager.settings_changed();
+    assert!(env.manager.state().partials.contains_key(&2), "not lost meanwhile");
+    env.until_state("measured again", |s| s.partials.get(&2).is_some_and(|p| p.0 == 20));
+    std::fs::remove_file(env.part(2)).unwrap();
+    env.manager.settings_changed();
+    env.until_state("gone", |s| s.partials.is_empty());
+}
+
+#[test]
+fn a_game_that_cannot_be_continued_shows_no_progress() {
+    // A bundle of several files, and a file the server gives no version of.
+    for bundle in [true, false] {
+        let mut env = Env::new();
+        env.server.set(|b| {
+            b.no_etag = !bundle;
+            b.stall.insert(1);
+        });
+        let mut first = rom(1);
+        first.has_multiple_files = bundle;
+        env.manager.add(vec![first, rom(2)]);
+        env.start();
+        env.until_stalled();
+        assert!(!env.manager.state().current.as_ref().unwrap().resumes);
+        env.server.set(|b| b.hold.insert(2));
+        env.manager.move_to_top(game(2));
+        env.server.release(1);
+        env.until_requested(2);
+        assert!(env.manager.state().partials.is_empty(), "bundle: {bundle}");
+        env.server.release(2);
+    }
+}
+
+#[test]
+fn resume_after_a_pause_on_its_way_and_a_move_to_top_starts_the_chosen_game() {
+    let env = three_with_the_first_stalled();
+    env.server.set(|b| b.hold.insert(3));
+    env.manager.pause();
+    env.manager.move_to_top(game(3));
+    env.manager.resume();
+    env.server.release(1);
+    env.until_requested(3);
+    let state = env.manager.state();
+    assert_eq!((current(&state), state.halt.clone()), (Some(3), Halt::None));
+    env.server.release(3);
+}

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::cancel::CancelToken;
-use crate::config::{RomsRootIssue, Settings, roms_root_problem};
+use crate::config::{Settings, roms_root_problem, roms_root_unset};
 use crate::error::{Error, Result};
 use crate::fsutil::{base_name, safe_component, sync_dir, tmp_path, write_atomic};
 use crate::library::{GameWriter, norm};
@@ -155,7 +155,7 @@ pub(crate) fn partial_target(rom: &Rom, overrides: &Overrides) -> Option<(String
 /// Delete the partial file (and its sidecar) of a game that will not be downloaded any further.
 pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
     // Without a ROMs folder there is nowhere a partial file could be; the path would start at the current directory.
-    if matches!(roms_root_problem(&settings.roms_root), Some(RomsRootIssue::NotSet)) {
+    if roms_root_unset(&settings.roms_root) {
         return Ok(());
     }
     let (system, file_name) = target_names(rom, &settings.platform_overrides)?;
@@ -166,7 +166,7 @@ pub fn discard_partial(rom: &Rom, settings: &Settings) -> Result<()> {
 
 /// Bytes on disk and the whole size of a game whose download can be continued.
 pub(crate) fn partial_size(rom: &Rom, settings: &Settings) -> Option<(u64, Option<u64>)> {
-    if matches!(roms_root_problem(&settings.roms_root), Some(RomsRootIssue::NotSet)) {
+    if roms_root_unset(&settings.roms_root) {
         return None;
     }
     let (system, file_name) = target_names(rom, &settings.platform_overrides).ok()?;

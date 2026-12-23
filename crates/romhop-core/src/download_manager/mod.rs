@@ -19,7 +19,7 @@ use crate::config::Settings;
 use crate::connect::LoginMissing;
 use crate::download::RateLimitSource;
 use crate::library_cache;
-use crate::model::Rom;
+use crate::model::{Overrides, Rom};
 use crate::romm_client::RommClient;
 
 pub use queue_file::QueueFile;
@@ -67,6 +67,19 @@ type Listener = Arc<dyn Fn(ManagerEvent) + Send + Sync>;
 /// Bytes done and total of a partial file.
 type Partial = (u64, Option<u64>);
 
+/// Where a partial file goes, see [`partial_target`](crate::download::partial_target).
+type Target = (String, String);
+
+/// What was found on disk for a queued game.
+struct Measured {
+    /// `saved_settings` then: after a save it is looked at again, and shown until then.
+    at: u64,
+    there: Option<(Partial, Target)>,
+}
+
+/// What of the settings decides where partial files are.
+type Folders = (PathBuf, Overrides);
+
 /// The game `run` works on. It stays the first queue entry until it is settled.
 struct Running {
     game: Arc<QueuedGame>,
@@ -81,6 +94,8 @@ struct Running {
     again: bool,
     /// The game of "Move to top", which this one stops for, or which follows it when it is being unpacked.
     switch_to: Option<EntryId>,
+    /// The file it downloads into, once the settings it runs with are known.
+    target: Option<Target>,
 }
 
 struct Inner {
@@ -101,11 +116,12 @@ struct Inner {
     saved_settings: u64,
     restored_connections: u64,
     /// The partial files of queued games, by rom id, as far as `run` has looked: `None` = it has none.
-    partials: HashMap<i64, Option<Partial>>,
+    partials: HashMap<i64, Measured>,
     /// A queued game may be missing in `partials`.
     unmeasured: bool,
     /// How often games were dropped, with their partial files: what was measured across that is stale.
     drops: u64,
+    folders: Folders,
     /// Newest first.
     finished: Vec<Finished>,
     counts: RunCounts,
@@ -166,6 +182,16 @@ fn same_server(game: &str, current: &str) -> bool {
     blank(game) || game.trim_end_matches('/') == current.trim_end_matches('/')
 }
 
+fn folders(settings: &Settings) -> Folders {
+    (settings.roms_root.clone(), settings.platform_overrides.clone())
+}
+
+/// The partial file of `rom`, if its download can be continued, with the file it is.
+fn found_partial(rom: &Rom, settings: &Settings) -> Option<(Partial, Target)> {
+    let overrides = &settings.platform_overrides;
+    crate::download::partial_size(rom, settings).zip(crate::download::partial_target(rom, overrides))
+}
+
 /// The queue of the last start, without doubles.
 fn load_queue(deps: &ManagerDeps) -> QueueFile {
     let server = (deps.settings)().romm_url;
@@ -207,6 +233,7 @@ impl DownloadManager {
                 partials: HashMap::new(),
                 unmeasured: true,
                 drops: 0,
+                folders: folders(&(deps.settings)()),
                 finished: Vec::new(),
                 counts: RunCounts::default(),
                 speed,
@@ -311,6 +338,14 @@ impl Inner {
             .collect()
     }
 
+    /// The card's game belongs to the address `server`: nothing is wrong with it. `run` finds the problem
+    /// again when it reaches a game of another one.
+    fn clear_other_server(&mut self, server: &str) -> bool {
+        let belongs = !blank(server)
+            && matches!(self.entries.first(), Some(QueueEntry::Game(g)) if same_server(&g.server, server));
+        belongs && self.problem.take_if(|p| *p == Problem::OtherServer).is_some()
+    }
+
     fn queue_changed(&mut self) {
         self.waiting_list = None;
         // Nothing left that a stop could apply to.
@@ -354,7 +389,8 @@ impl Inner {
                 QueueEntry::Game(g) if !g.needs_lookup => Some(&g.rom),
                 _ => None,
             })
-            .filter(|rom| running != Some(rom.id) && !self.partials.contains_key(&rom.id))
+            .filter(|rom| running != Some(rom.id))
+            .filter(|rom| self.partials.get(&rom.id).is_none_or(|m| m.at != self.saved_settings))
             .cloned()
             .collect()
     }
@@ -411,7 +447,16 @@ impl Inner {
         let partials = self
             .partials_list
             .get_or_insert_with(|| {
-                let there = self.partials.iter().filter_map(|(id, p)| Some((*id, (*p)?)));
+                // One file, one game shows it: the running one, else the first in the queue.
+                let running = self.running.as_ref().and_then(|r| r.target.as_ref());
+                let mut shown: HashSet<&Target> = running.into_iter().collect();
+                let there = self.entries[fixed..].iter().filter_map(|entry| {
+                    let EntryId::Game(id) = entry.id() else {
+                        return None;
+                    };
+                    let (partial, target) = self.partials.get(&id)?.there.as_ref()?;
+                    shown.insert(target).then_some((id, *partial))
+                });
                 Arc::new(there.collect())
             })
             .clone();

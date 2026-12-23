@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::{
-    DownloadManager, EntryId, Inner, Outcome, Phase, Problem, QueueEntry, QueuedGame, RunCounts, blank, lock,
+    DownloadManager, EntryId, Inner, Outcome, Phase, Problem, QueueEntry, QueuedGame, RunCounts, blank, folders, lock,
     same_server,
 };
 use crate::model::Rom;
@@ -74,6 +74,7 @@ impl DownloadManager {
     /// Put `entry` before `before`, at the end with `None`. Naming the neighbor stays right when the queue
     /// changed during a drag.
     pub fn move_before(&self, entry: EntryId, before: Option<EntryId>) {
+        let server = (self.deps.settings)().romm_url;
         self.command(|inner| {
             if before == Some(entry) {
                 return false;
@@ -91,8 +92,9 @@ impl DownloadManager {
                 None => inner.entries.len(),
             };
             inner.entries.insert(to, moved);
+            let cleared = inner.clear_other_server(&server);
             inner.queue_changed();
-            to != from
+            cleared || to != from
         });
     }
 
@@ -100,6 +102,7 @@ impl DownloadManager {
     /// right after it; while it is being unpacked or cancelled it is left to finish. A paused or stopped queue
     /// stays so, with `entry` in front. The update row has no such command.
     pub fn move_to_top(&self, entry: EntryId) {
+        let server = (self.deps.settings)().romm_url;
         self.command(|inner| {
             let fixed = inner.fixed();
             let Some(from) = inner
@@ -111,6 +114,7 @@ impl DownloadManager {
             // Behind the running game, which stays in front until it has stopped: see `settle`.
             inner.entries[fixed..=from].rotate_right(1);
             let mut changed = from > fixed;
+            changed |= inner.clear_other_server(&server);
             let paused = inner.paused;
             if let Some(running) = inner.running.as_mut()
                 && running.switch_to != Some(entry)
@@ -234,14 +238,19 @@ impl DownloadManager {
     }
 
     pub fn settings_changed(&self) {
+        let folders = folders(&(self.deps.settings)());
         self.command(|inner| {
             inner.saved_settings += 1;
             // Another server or token may list what was missing.
             inner.unlisted.clear();
-            // The ROMs folder may be another one now.
-            let measured = !inner.partials.is_empty();
-            inner.partials.clear();
-            inner.partials_list = None;
+            // What was measured stays until measured again, unless it was in other folders.
+            let moved = inner.folders != folders;
+            inner.folders = folders;
+            let measured = moved && !inner.partials.is_empty();
+            if moved {
+                inner.partials.clear();
+                inner.partials_list = None;
+            }
             inner.unmeasured = true;
             // `run` stops again if the address still differs.
             let cleared = inner.problem.take_if(|p| {

@@ -33,6 +33,8 @@ pub struct Behaviour {
     pub stall: HashSet<i64>,
     /// Content answers without a Content-Length: the closing connection ends them.
     pub no_length: HashSet<i64>,
+    /// Content answers carry no ETag, so nothing can be continued.
+    pub no_etag: bool,
     /// Pings wait before the answer.
     pub hold_pings: bool,
     /// Stalled answers that then end without the rest.
@@ -176,7 +178,8 @@ impl Server {
             (200, String::new())
         };
         let length = (!self.set(|b| b.no_length.contains(&id))).then_some(BODY - from);
-        send_head(&mut stream, status, length, &format!("ETag: \"e\"\r\n{extra}"));
+        let etag = if self.set(|b| b.no_etag) { "" } else { "ETag: \"e\"\r\n" };
+        send_head(&mut stream, status, length, &format!("{etag}{extra}"));
         let rest = &body[from..];
         let first = rest.len().min(STALL);
         let _ = stream.write_all(&rest[..first]);

@@ -576,10 +576,16 @@ fn dir_writable(dir: &Path) -> bool {
     }
 }
 
+/// No ROMs folder is set. Looks at the path only, not at the disk.
+pub fn roms_root_unset(roms_root: &Path) -> bool {
+    let root = expanduser(roms_root);
+    root.as_os_str().is_empty() || root.as_os_str() == "."
+}
+
 /// What is wrong with the roms root, or `None` when usable.
 pub fn roms_root_problem(roms_root: &Path) -> Option<RomsRootIssue> {
     let root = expanduser(roms_root);
-    if root.as_os_str().is_empty() || root.as_os_str() == "." {
+    if roms_root_unset(&root) {
         return Some(RomsRootIssue::NotSet);
     }
     let mut at = root.clone();

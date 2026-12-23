@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use super::{
-    DownloadManager, EntryId, Finished, Inner, ManagerEvent, Outcome, Phase, Problem, QueueEntry, QueuedGame, Running,
-    blank, lock, same_server,
+    DownloadManager, EntryId, Finished, Inner, ManagerEvent, Measured, Outcome, Phase, Problem, QueueEntry, QueuedGame,
+    Running, blank, found_partial, lock, same_server,
 };
 use crate::cancel::CancelToken;
 use crate::config::{Settings, roms_root_problem};
@@ -140,7 +140,7 @@ impl DownloadManager {
             restored_connections: inner.restored_connections,
         };
         // Where this start continues, as far as anybody looked.
-        let there = inner.partials.remove(&game.rom.id).flatten();
+        let there = inner.partials.remove(&game.rom.id).and_then(|m| m.there).map(|t| t.0);
         inner.partials_list = None;
         inner.running = Some(Running {
             done: there.map_or(0, |p| p.0),
@@ -152,6 +152,7 @@ impl DownloadManager {
             pause: job.pause.clone(),
             again: false,
             switch_to: None,
+            target: None,
         });
         inner.queue_changed();
         self.post_changed(inner);
@@ -199,7 +200,7 @@ impl DownloadManager {
             return;
         }
         let settings = (self.deps.settings)();
-        let sizes: Vec<_> = roms.iter().map(|rom| (rom.id, partial_size(rom, &settings))).collect();
+        let sizes: Vec<_> = roms.iter().map(|rom| (rom.id, found_partial(rom, &settings))).collect();
         {
             let mut inner = lock(&self.inner);
             // Measured in the old ROMs folder, or of a file that is gone: again.
@@ -209,10 +210,16 @@ impl DownloadManager {
             }
             let queued: HashSet<EntryId> = inner.entries.iter().map(QueueEntry::id).collect();
             let mut found = false;
-            for (id, partial) in sizes {
+            for (id, there) in sizes {
                 if queued.contains(&EntryId::Game(id)) {
-                    found |= partial.is_some();
-                    inner.partials.insert(id, partial);
+                    let before = inner.partials.insert(
+                        id,
+                        Measured {
+                            at: saved_settings,
+                            there,
+                        },
+                    );
+                    found |= before.and_then(|m| m.there) != inner.partials[&id].there;
                 }
             }
             // One report for all of them, and none when there is nothing to report.
@@ -273,6 +280,10 @@ impl DownloadManager {
         if let Some(stop) = stopped() {
             return Err(stop);
         }
+        if let Some(running) = lock(&self.inner).running.as_mut() {
+            running.target = crate::download::partial_target(&game.rom, &settings.platform_overrides);
+        }
+        lock(&self.inner).partials_list = None;
         // Games added while this one connected.
         self.measure();
         // What is on disk already is not speed.
@@ -436,7 +447,7 @@ impl DownloadManager {
         let game = lock(&self.inner).running.as_ref().map(|r| r.game.clone());
         let partial = game
             .filter(|_| result.is_err())
-            .and_then(|game| partial_size(&game.rom, settings));
+            .and_then(|game| found_partial(&game.rom, settings));
         {
             let mut inner = lock(&self.inner);
             let now = (self.deps.clock)();
@@ -447,8 +458,11 @@ impl DownloadManager {
             // The partial file of a game that stays.
             let total = running.total;
             // Measured in a folder that may not be the one any more: then `run` measures again.
-            let measured = (job.saved_settings == inner.saved_settings)
-                .then(|| (running.game.rom.id, partial.map(|(done, size)| (done, total.or(size)))));
+            let measured = (job.saved_settings == inner.saved_settings).then(|| {
+                let there = partial.map(|((done, size), target)| ((done, total.or(size)), target));
+                let at = job.saved_settings;
+                (running.game.rom.id, Measured { at, there })
+            });
             if answered {
                 inner.outage = None;
             }
