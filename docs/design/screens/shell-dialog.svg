@@ -3,52 +3,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1280" height="800" viewBox="0 0 1280 800" font-family="'JetBrains Mono', monospace" style="font-feature-settings:'calt' 0">
 <title>Shell</title>
 <g inkscape:groupmode="layer" inkscape:label="background" id="background-0">
-<rect x="0" y="0" width="1280" height="800" rx="6" fill="#101109"/>
+<rect x="0" y="0" width="1280" height="800" rx="8" fill="#101109"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="bars" id="bars-3">
-<rect x="56" y="12" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
-<rect x="68" y="60" width="1144" height="36" rx="6" fill="#1b1d13"/>
-<rect x="22.67" y="748" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
+<rect x="56" y="12" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
+<rect x="68" y="60" width="1144" height="36" rx="8" fill="#1b1d13"/>
+<rect x="22.67" y="748" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="tabs" id="tabs-8">
-<path d="M71 110V66a3 3 0 0 1 3 -3h64a3 3 0 0 1 3 3v44z" fill="#435c00"/>
+<path d="M71 110V67a4 4 0 0 1 4 -4h62a4 4 0 0 1 4 4v43z" fill="#435c00"/>
 <text x="106" y="82.2" font-size="12" font-weight="700" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Library</text>
-<rect x="157" y="63" width="70" height="30" rx="3" fill="#f7d145"/>
+<rect x="157" y="63" width="70" height="30" rx="4" fill="#f7d145"/>
 <text x="192" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Settings</text>
-<rect x="243" y="63" width="70" height="30" rx="3" fill="#f58732"/>
+<rect x="243" y="63" width="70" height="30" rx="4" fill="#f58732"/>
 <text x="278" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Activity</text>
-<rect x="1129" y="64" width="79" height="28" rx="3" fill="#383b2e"/>
+<rect x="1129" y="64" width="79" height="28" rx="4" fill="#383b2e"/>
 <text x="1141" y="82.55" font-size="13" fill="#ede8d8" xml:space="preserve">Upload…</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="content" id="content-18">
-<rect x="68" y="104" width="848" height="636" rx="6" fill="#1b1d13"/>
-<rect x="928" y="104" width="284" height="636" rx="6" fill="#1b1d13"/>
-<rect x="84" y="118" width="816" height="64" rx="3" fill="#101109"/>
+<rect x="68" y="104" width="848" height="636" rx="8" fill="#1b1d13"/>
+<rect x="928" y="104" width="284" height="636" rx="8" fill="#1b1d13"/>
+<rect x="84" y="118" width="816" height="64" rx="4" fill="#101109"/>
 <text x="492" y="154.2" font-size="12" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Search, filter and sort (next step)</text>
-<rect x="84" y="196" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="246" y="196" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="408" y="196" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="570" y="196" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="732" y="196" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="84" y="436" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="246" y="436" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="408" y="436" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="570" y="436" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="732" y="436" width="150" height="200" rx="6" fill="#101109"/>
-<rect x="84" y="676" width="150" height="52" rx="6" fill="#101109"/>
-<rect x="246" y="676" width="150" height="52" rx="6" fill="#101109"/>
-<rect x="408" y="676" width="150" height="52" rx="6" fill="#101109"/>
-<rect x="570" y="676" width="150" height="52" rx="6" fill="#101109"/>
-<rect x="732" y="676" width="150" height="52" rx="6" fill="#101109"/>
+<rect x="84" y="196" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="246" y="196" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="408" y="196" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="570" y="196" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="732" y="196" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="84" y="436" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="246" y="436" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="408" y="436" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="570" y="436" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="732" y="436" width="150" height="200" rx="8" fill="#101109"/>
+<rect x="84" y="676" width="150" height="52" rx="8" fill="#101109"/>
+<rect x="246" y="676" width="150" height="52" rx="8" fill="#101109"/>
+<rect x="408" y="676" width="150" height="52" rx="8" fill="#101109"/>
+<rect x="570" y="676" width="150" height="52" rx="8" fill="#101109"/>
+<rect x="732" y="676" width="150" height="52" rx="8" fill="#101109"/>
 <text x="1070" y="404.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Detail panel</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="footer" id="footer-40">
-<rect x="832.33" y="754" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="832.33" y="754" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860.33" y="772.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715.33" y="772.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="602.33" y="754" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="602.33" y="754" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="614.33" y="772.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="68" y="766.2" font-size="12" fill="#ede8d8" xml:space="preserve">2/5 Frog Quest</text>
 <text x="586.33" y="766.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">12.0 / 40.0 MB · 1.2 MB/s</text>
@@ -56,18 +56,18 @@
 <rect x="68" y="775" width="155.499" height="4" rx="2" fill="#f7d145"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="dialog backdrop" id="dialog-backdrop-53">
-<rect x="0" y="0" width="1280" height="800" rx="6" fill="#000000" fill-opacity="0.6"/>
+<rect x="0" y="0" width="1280" height="800" rx="8" fill="#000000" fill-opacity="0.6"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="dialog" id="dialog-56">
-<rect x="380.5" y="294.5" width="519" height="211" rx="5.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
+<rect x="380.5" y="294.5" width="519" height="211" rx="7.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
 <text x="400" y="327.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Dialog title</text>
 <text x="400" y="370.55" font-size="13" fill="#ede8d8" xml:space="preserve">Body text on the raised surface. Errors appear</text>
 <text x="400" y="390.55" font-size="13" fill="#ede8d8" xml:space="preserve">here, next to what failed.</text>
 <text x="400" y="418.2" font-size="12" fill="#a69e8d" xml:space="preserve">Secondary text</text>
-<rect x="770" y="458" width="110" height="28" rx="3" fill="#f7d145"/>
-<rect x="767" y="455" width="116" height="34" rx="6" fill="none" stroke="#ede8d8" stroke-width="2"/>
+<rect x="770" y="458" width="110" height="28" rx="4" fill="#f7d145"/>
+<rect x="767" y="455" width="116" height="34" rx="7" fill="none" stroke="#ede8d8" stroke-width="2"/>
 <text x="782" y="476.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Main action</text>
-<rect x="687" y="458" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="687" y="458" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="699" y="476.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-68">

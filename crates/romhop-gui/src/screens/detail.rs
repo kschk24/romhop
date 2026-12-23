@@ -18,7 +18,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Rom};
 use crate::Ui;
 use crate::platform::{Platform, PlatformError, PlatformResult};
 use crate::run_bg;
-use crate::theme::theme;
+use crate::theme::{prose, theme};
 use crate::widgets::busy::busy_indicator;
 use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
@@ -320,7 +320,7 @@ impl DetailPanel {
                 div()
                     .flex()
                     .items_start()
-                    .mb(px(6.))
+                    .mb_2()
                     .child(
                         div()
                             .flex_none()
@@ -358,7 +358,11 @@ impl DetailPanel {
                     );
             }
             TextBlock::Summary(summary) => {
-                let mut text = div().mt_3().line_height(px(20.)).text_color(t.text_dim).child(summary);
+                let mut text = prose(div(), cx)
+                    .mt_3()
+                    .line_height(px(20.))
+                    .text_color(t.text_dim)
+                    .child(summary);
                 if self.vm.summary_collapsed() {
                     text = text.line_clamp(SUMMARY_MAX_LINES).text_ellipsis();
                 }

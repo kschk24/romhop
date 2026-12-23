@@ -1118,7 +1118,7 @@ impl DownloadsView {
                 .opacity(extras)
                 .flex()
                 .items_start()
-                .gap(px(6.))
+                .gap_2()
                 .text_size(px(t.font_size_sm))
                 .text_color(t.error)
                 .child(icon(Icon::Alert, t.error))
@@ -1183,7 +1183,7 @@ impl DownloadsView {
                 .flex_col()
                 .items_center()
                 .map(|s| if upper { s.justify_end() } else { s.justify_start() })
-                .py(px(14.))
+                .py_4()
                 .font_weight(FontWeight::BOLD)
                 .child(self.vm.drop_label())
         });
@@ -1355,7 +1355,7 @@ impl DownloadsView {
         let (own, extras) = if moving { (0., self.swapped.1) } else { (1., 1.) };
         let grip = div()
             .flex_none()
-            .ml(px(4.5))
+            .ml_1()
             // A row that cannot be dragged has no cue for it.
             .opacity(if row.locked { 0. } else { extras })
             .child(icon_stroked(Icon::Grip, t.text_dim, GRIP_STROKE));
@@ -1400,12 +1400,12 @@ impl DownloadsView {
                         .border_color(t.border_strong),
                 )
                 .child(grip)
-                .child(div().flex_none().ml(px(10.5)).child(icon(Icon::Update, t.accent)))
+                .child(div().flex_none().ml_3().child(icon(Icon::Update, t.accent)))
                 .child(
                     dim()
                         .flex_1()
                         .min_w_0()
-                        .ml(px(15.))
+                        .ml_3()
                         .child(truncated(key("queue-name"), row.text.clone())),
                 )
                 .child(remove);
@@ -1423,13 +1423,13 @@ impl DownloadsView {
                     .flex()
                     .items_center()
                     .child(grip)
-                    .child(div().flex_none().ml(px(7.5)).opacity(own).child(cover))
+                    .child(div().flex_none().ml_2().opacity(own).child(cover))
                     .child(
                         div()
                             .relative()
                             .flex_1()
                             .min_w_0()
-                            .ml(px(10.))
+                            .ml_2()
                             .mr_3()
                             .opacity(own)
                             .child(truncated(key("queue-name"), row.text.clone()))
@@ -1445,7 +1445,7 @@ impl DownloadsView {
                     .child(div().truncate().child(row.platform.clone()))
                     .children(measure(Part::RowPlatform)),
             )
-            .child(size.flex_none().mx(px(14.)).opacity(extras))
+            .child(size.flex_none().mx_3().opacity(extras))
             .child(top)
             .child(remove)
     }
@@ -1550,7 +1550,7 @@ impl DownloadsView {
                 div()
                     .min_w_0()
                     .max_w(relative(0.5))
-                    .ml(px(10.))
+                    .ml_2()
                     .child(truncated(key("finished-name"), row.name.clone())),
             )
             .child(
@@ -1700,7 +1700,7 @@ impl Render for DownloadsView {
                 .primary();
             div()
                 .px(px(SIDE))
-                .pt(px(14.))
+                .pt_3()
                 .flex()
                 .flex_col()
                 .items_start()

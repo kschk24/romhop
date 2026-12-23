@@ -3,25 +3,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1280" height="800" viewBox="0 0 1280 800" font-family="'JetBrains Mono', monospace" style="font-feature-settings:'calt' 0">
 <title>Activity</title>
 <g inkscape:groupmode="layer" inkscape:label="background" id="background-0">
-<rect x="0" y="0" width="1280" height="800" rx="6" fill="#101109"/>
+<rect x="0" y="0" width="1280" height="800" rx="8" fill="#101109"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="bars" id="bars-3">
-<rect x="56" y="12" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
-<rect x="68" y="60" width="1144" height="36" rx="6" fill="#1b1d13"/>
-<rect x="22.67" y="748" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
+<rect x="56" y="12" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
+<rect x="68" y="60" width="1144" height="36" rx="8" fill="#1b1d13"/>
+<rect x="22.67" y="748" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="tabs" id="tabs-8">
-<rect x="71" y="63" width="70" height="30" rx="3" fill="#435c00"/>
+<rect x="71" y="63" width="70" height="30" rx="4" fill="#435c00"/>
 <text x="106" y="82.2" font-size="12" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Library</text>
-<rect x="157" y="63" width="70" height="30" rx="3" fill="#f7d145"/>
+<rect x="157" y="63" width="70" height="30" rx="4" fill="#f7d145"/>
 <text x="192" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Settings</text>
-<path d="M243 110V66a3 3 0 0 1 3 -3h64a3 3 0 0 1 3 3v44z" fill="#f58732"/>
+<path d="M243 110V67a4 4 0 0 1 4 -4h62a4 4 0 0 1 4 4v43z" fill="#f58732"/>
 <text x="278" y="82.2" font-size="12" font-weight="700" text-anchor="middle" fill="#101109" xml:space="preserve">Activity</text>
-<rect x="1129" y="64" width="79" height="28" rx="3" fill="#383b2e"/>
+<rect x="1129" y="64" width="79" height="28" rx="4" fill="#383b2e"/>
 <text x="1141" y="82.55" font-size="13" fill="#ede8d8" xml:space="preserve">Upload…</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="content" id="content-18">
-<rect x="68" y="104" width="1144" height="636" rx="6" fill="#1b1d13"/>
+<rect x="68" y="104" width="1144" height="636" rx="8" fill="#1b1d13"/>
 <text x="84" y="139.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Activity</text>
 <text x="176" y="139.2" font-size="12" fill="#a69e8d" xml:space="preserve">Since romhop started, newest first</text>
 <text x="84" y="180.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Nothing yet</text>
@@ -29,7 +29,7 @@
 <text x="84" y="224.55" font-size="13" fill="#a69e8d" xml:space="preserve">here.</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="footer" id="footer-26">
-<rect x="832.33" y="754" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="832.33" y="754" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860.33" y="772.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>

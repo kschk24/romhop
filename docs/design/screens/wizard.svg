@@ -3,156 +3,156 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1280" height="800" viewBox="0 0 1280 800" font-family="'JetBrains Mono', monospace" style="font-feature-settings:'calt' 0">
 <title>wizard</title>
 <g inkscape:groupmode="layer" inkscape:label="background" id="background-0">
-<rect x="0" y="0" width="1280" height="800" rx="6" fill="#101109"/>
+<rect x="0" y="0" width="1280" height="800" rx="8" fill="#101109"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="bars" id="bars-3">
-<rect x="56" y="12" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
-<rect x="68" y="60" width="1144" height="36" rx="6" fill="#1b1d13"/>
-<rect x="22.67" y="748" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
+<rect x="56" y="12" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
+<rect x="68" y="60" width="1144" height="36" rx="8" fill="#1b1d13"/>
+<rect x="22.67" y="748" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="tabs" id="tabs-8">
-<path d="M71 110V66a3 3 0 0 1 3 -3h64a3 3 0 0 1 3 3v44z" fill="#435c00"/>
+<path d="M71 110V67a4 4 0 0 1 4 -4h62a4 4 0 0 1 4 4v43z" fill="#435c00"/>
 <text x="106" y="82.2" font-size="12" font-weight="700" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Library</text>
-<rect x="157" y="63" width="70" height="30" rx="3" fill="#f7d145"/>
+<rect x="157" y="63" width="70" height="30" rx="4" fill="#f7d145"/>
 <text x="192" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Settings</text>
-<rect x="243" y="63" width="70" height="30" rx="3" fill="#f58732"/>
+<rect x="243" y="63" width="70" height="30" rx="4" fill="#f58732"/>
 <text x="278" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Activity</text>
-<rect x="1129" y="64" width="79" height="28" rx="3" fill="#383b2e"/>
+<rect x="1129" y="64" width="79" height="28" rx="4" fill="#383b2e"/>
 <text x="1141" y="82.55" font-size="13" fill="#ede8d8" xml:space="preserve">Upload…</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="content" id="content-18">
-<rect x="68" y="104" width="848" height="636" rx="6" fill="#1b1d13"/>
-<rect x="928" y="104" width="284" height="636" rx="6" fill="#1b1d13"/>
-<rect x="758.75" y="124.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="782" y="136.55" font-size="13" fill="#ede8d8" xml:space="preserve">Downloaded only</text>
-<rect x="602" y="118" width="144" height="28" rx="3" fill="#383b2e"/>
-<text x="612" y="136.55" font-size="13" fill="#ede8d8" xml:space="preserve">Languages</text>
-<path d="M728 130l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="450" y="118" width="144" height="28" rx="3" fill="#383b2e"/>
-<text x="460" y="136.55" font-size="13" fill="#ede8d8" xml:space="preserve">Regions</text>
-<path d="M576 130l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="266" y="118" width="176" height="28" rx="3" fill="#383b2e"/>
-<text x="276" y="136.55" font-size="13" fill="#ede8d8" xml:space="preserve">All platforms</text>
-<path d="M424 130l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="84.5" y="118.5" width="173" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
-<path d="M100.5 133.5l4 4M102 130.5a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="114" y="136.55" font-size="13" fill="#a69e8d" xml:space="preserve">Search games</text>
-<text x="84" y="172.2" font-size="12" fill="#a69e8d" xml:space="preserve">412 games · 3 selected</text>
-<text x="266.4" y="172.2" font-size="12" fill="#ede8d8" xml:space="preserve">Select all</text>
-<text x="366.4" y="172.2" font-size="12" fill="#ede8d8" xml:space="preserve">Clear selection</text>
-<rect x="724" y="154" width="176" height="28" rx="3" fill="#383b2e"/>
-<text x="734" y="172.55" font-size="13" fill="#ede8d8" xml:space="preserve">Sort: Name A–Z</text>
-<path d="M882 166l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="84" y="194" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="84" y="194" width="153.6" height="205" rx="6" fill="#5b6b8c"/>
-<path d="M203.81 296.50L203.64 300.25L203.15 303.97L202.34 307.63L201.21 311.21L199.78 314.68L198.05 318.00L196.03 321.17L193.75 324.15L191.21 326.91L188.45 329.45L185.47 331.73L182.30 333.75L178.98 335.48L175.51 336.91L171.93 338.04L168.27 338.85L164.55 339.34L160.80 339.51L157.05 339.34L153.33 338.85L149.67 338.04L146.09 336.91L142.62 335.48L139.30 333.75L136.13 331.73L133.15 329.45L130.39 326.91L127.85 324.15L125.57 321.17L123.55 318.00L121.82 314.68L120.39 311.21L119.26 307.63L118.45 303.97L117.96 300.25L117.79 296.50L117.96 292.75L118.45 289.03L119.26 285.37L120.39 281.79L121.82 278.32L123.55 275.00L125.57 271.83L127.85 268.85L130.39 266.09L133.15 263.55L136.13 261.27L139.30 259.25L142.62 257.52L146.09 256.09L149.67 254.96L153.33 254.15L157.05 253.66L160.80 253.49L164.55 253.66L168.27 254.15L171.93 254.96L175.51 256.09L178.98 257.52L182.30 259.25L185.47 261.27L188.45 263.55L191.21 266.09L193.75 268.85L196.03 271.83L198.05 275.00L199.78 278.32L201.21 281.79L202.34 285.37L203.15 289.03L203.64 292.75z" fill="#c9b27c"/>
-<rect x="90" y="200" width="40.8" height="20" rx="3" fill="#2a2d20"/>
-<text x="96" y="214.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
-<rect x="147.6" y="373" width="84" height="20" rx="3" fill="#40a961"/>
-<text x="189.6" y="387.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
-<rect x="92.75" y="407.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="116" y="419.2" font-size="12" fill="#ede8d8" xml:space="preserve">Moss Runner</text>
-<rect x="249.6" y="194" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="249.6" y="194" width="153.6" height="205" rx="6" fill="#7a4b52"/>
-<path d="M274.18 345.70L326.40 255.50L378.62 345.70z" fill="#d9a48f"/>
-<rect x="255.6" y="200" width="127.2" height="20" rx="3" fill="#2a2d20"/>
-<text x="261.6" y="214.2" font-size="12" fill="#ede8d8" xml:space="preserve">Game Boy Advance</text>
-<rect x="257.6" y="407" width="16" height="16" rx="3" fill="#f7d145"/>
-<path d="M261.1 415l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="281.6" y="419.2" font-size="12" fill="#ede8d8" xml:space="preserve">Frog Quest (USA)</text>
-<rect x="250.6" y="195" width="151.6" height="235" rx="5" fill="none" stroke="#f7d145" stroke-width="2"/>
-<rect x="415.2" y="194" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="415.2" y="194" width="153.6" height="205" rx="6" fill="#3f6f6a"/>
-<rect x="442.848" y="267.8" width="98.304" height="12.3" rx="3" fill="#b7cf9a"/>
-<rect x="442.848" y="294.45" width="73.728" height="12.3" rx="3" fill="#b7cf9a"/>
-<rect x="442.848" y="321.1" width="49.152" height="12.3" rx="3" fill="#b7cf9a"/>
-<rect x="421.2" y="200" width="91.2" height="20" rx="3" fill="#2a2d20"/>
-<text x="427.2" y="214.2" font-size="12" fill="#ede8d8" xml:space="preserve">Nintendo 64</text>
-<rect x="423.95" y="407.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="447.2" y="419.2" font-size="12" fill="#ede8d8" xml:space="preserve">Lantern Bay</text>
-<rect x="580.8" y="194" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="580.8" y="194" width="153.6" height="205" rx="6" fill="#6a5a86"/>
-<path d="M700.61 296.50L700.44 300.25L699.95 303.97L699.14 307.63L698.01 311.21L696.58 314.68L694.85 318.00L692.83 321.17L690.55 324.15L688.01 326.91L685.25 329.45L682.27 331.73L679.10 333.75L675.78 335.48L672.31 336.91L668.73 338.04L665.07 338.85L661.35 339.34L657.60 339.51L653.85 339.34L650.13 338.85L646.47 338.04L642.89 336.91L639.42 335.48L636.10 333.75L632.93 331.73L629.95 329.45L627.19 326.91L624.65 324.15L622.37 321.17L620.35 318.00L618.62 314.68L617.19 311.21L616.06 307.63L615.25 303.97L614.76 300.25L614.59 296.50L614.76 292.75L615.25 289.03L616.06 285.37L617.19 281.79L618.62 278.32L620.35 275.00L622.37 271.83L624.65 268.85L627.19 266.09L629.95 263.55L632.93 261.27L636.10 259.25L639.42 257.52L642.89 256.09L646.47 254.96L650.13 254.15L653.85 253.66L657.60 253.49L661.35 253.66L665.07 254.15L668.73 254.96L672.31 256.09L675.78 257.52L679.10 259.25L682.27 261.27L685.25 263.55L688.01 266.09L690.55 268.85L692.83 271.83L694.85 275.00L696.58 278.32L698.01 281.79L699.14 285.37L699.95 289.03L700.44 292.75z" fill="#cfa9c4"/>
-<rect x="586.8" y="200" width="105.6" height="20" rx="3" fill="#2a2d20"/>
-<text x="592.8" y="214.2" font-size="12" fill="#ede8d8" xml:space="preserve">PlayStation 2</text>
-<rect x="589.55" y="407.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="612.8" y="419.2" font-size="12" fill="#ede8d8" xml:space="preserve">Pixel Harbor</text>
-<rect x="746.4" y="194" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="746.4" y="194" width="153.6" height="205" rx="6" fill="#8a6a3c"/>
-<path d="M770.98 345.70L823.20 255.50L875.42 345.70z" fill="#e0cf9a"/>
-<rect x="752.4" y="200" width="40.8" height="20" rx="3" fill="#2a2d20"/>
-<text x="758.4" y="214.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
-<rect x="810" y="373" width="84" height="20" rx="3" fill="#40a961"/>
-<text x="852" y="387.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
-<rect x="754.4" y="407" width="16" height="16" rx="3" fill="#f7d145"/>
-<path d="M757.9 415l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="778.4" y="419.2" font-size="12" fill="#ede8d8" xml:space="preserve">Night Courier</text>
-<rect x="747.4" y="195" width="151.6" height="235" rx="5" fill="none" stroke="#f7d145" stroke-width="2"/>
-<rect x="84" y="443" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="84" y="443" width="153.6" height="205" rx="6" fill="#44607a"/>
-<rect x="111.648" y="516.8" width="98.304" height="12.3" rx="3" fill="#9cc0c9"/>
-<rect x="111.648" y="543.45" width="73.728" height="12.3" rx="3" fill="#9cc0c9"/>
-<rect x="111.648" y="570.1" width="49.152" height="12.3" rx="3" fill="#9cc0c9"/>
-<rect x="90" y="449" width="84" height="20" rx="3" fill="#2a2d20"/>
-<text x="96" y="463.2" font-size="12" fill="#ede8d8" xml:space="preserve">Mega Drive</text>
-<rect x="147.6" y="622" width="84" height="20" rx="3" fill="#40a961"/>
-<text x="189.6" y="636.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
-<rect x="92.75" y="656.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="116" y="668.2" font-size="12" fill="#ede8d8" xml:space="preserve">Turbo Marsh GP</text>
-<rect x="249.6" y="443" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="249.6" y="443" width="153.6" height="205" rx="6" fill="#5b6b8c"/>
-<path d="M369.41 545.50L369.24 549.25L368.75 552.97L367.94 556.63L366.81 560.21L365.38 563.68L363.65 567.00L361.63 570.17L359.35 573.15L356.81 575.91L354.05 578.45L351.07 580.73L347.90 582.75L344.58 584.48L341.11 585.91L337.53 587.04L333.87 587.85L330.15 588.34L326.40 588.51L322.65 588.34L318.93 587.85L315.27 587.04L311.69 585.91L308.22 584.48L304.90 582.75L301.73 580.73L298.75 578.45L295.99 575.91L293.45 573.15L291.17 570.17L289.15 567.00L287.42 563.68L285.99 560.21L284.86 556.63L284.05 552.97L283.56 549.25L283.39 545.50L283.56 541.75L284.05 538.03L284.86 534.37L285.99 530.79L287.42 527.32L289.15 524.00L291.17 520.83L293.45 517.85L295.99 515.09L298.75 512.55L301.73 510.27L304.90 508.25L308.22 506.52L311.69 505.09L315.27 503.96L318.93 503.15L322.65 502.66L326.40 502.49L330.15 502.66L333.87 503.15L337.53 503.96L341.11 505.09L344.58 506.52L347.90 508.25L351.07 510.27L354.05 512.55L356.81 515.09L359.35 517.85L361.63 520.83L363.65 524.00L365.38 527.32L366.81 530.79L367.94 534.37L368.75 538.03L369.24 541.75z" fill="#c9b27c"/>
-<rect x="255.6" y="449" width="40.8" height="20" rx="3" fill="#2a2d20"/>
-<text x="261.6" y="463.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
-<rect x="258.35" y="656.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="281.6" y="668.2" font-size="12" fill="#ede8d8" xml:space="preserve">Echo Valley II</text>
-<rect x="415.2" y="443" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="415.2" y="443" width="153.6" height="205" rx="6" fill="#7a4b52"/>
-<path d="M439.78 594.70L492.00 504.50L544.22 594.70z" fill="#d9a48f"/>
-<rect x="421.2" y="449" width="127.2" height="20" rx="3" fill="#2a2d20"/>
-<text x="427.2" y="463.2" font-size="12" fill="#ede8d8" xml:space="preserve">Game Boy Advance</text>
-<rect x="423.2" y="656" width="16" height="16" rx="3" fill="#f7d145"/>
-<path d="M426.7 664l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="447.2" y="668.2" font-size="12" fill="#ede8d8" xml:space="preserve">Paper Kingdom</text>
-<rect x="416.2" y="444" width="151.6" height="235" rx="5" fill="none" stroke="#f7d145" stroke-width="2"/>
-<rect x="580.8" y="443" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="580.8" y="443" width="153.6" height="205" rx="6" fill="#3f6f6a"/>
-<rect x="608.448" y="516.8" width="98.304" height="12.3" rx="3" fill="#b7cf9a"/>
-<rect x="608.448" y="543.45" width="73.728" height="12.3" rx="3" fill="#b7cf9a"/>
-<rect x="608.448" y="570.1" width="49.152" height="12.3" rx="3" fill="#b7cf9a"/>
-<rect x="586.8" y="449" width="91.2" height="20" rx="3" fill="#2a2d20"/>
-<text x="592.8" y="463.2" font-size="12" fill="#ede8d8" xml:space="preserve">Nintendo 64</text>
-<rect x="644.4" y="622" width="84" height="20" rx="3" fill="#40a961"/>
-<text x="686.4" y="636.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
-<rect x="589.55" y="656.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="612.8" y="668.2" font-size="12" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
-<rect x="746.4" y="443" width="153.6" height="237" rx="6" fill="#2a2d20"/>
-<rect x="746.4" y="443" width="153.6" height="205" rx="6" fill="#6a5a86"/>
-<path d="M866.21 545.50L866.04 549.25L865.55 552.97L864.74 556.63L863.61 560.21L862.18 563.68L860.45 567.00L858.43 570.17L856.15 573.15L853.61 575.91L850.85 578.45L847.87 580.73L844.70 582.75L841.38 584.48L837.91 585.91L834.33 587.04L830.67 587.85L826.95 588.34L823.20 588.51L819.45 588.34L815.73 587.85L812.07 587.04L808.49 585.91L805.02 584.48L801.70 582.75L798.53 580.73L795.55 578.45L792.79 575.91L790.25 573.15L787.97 570.17L785.95 567.00L784.22 563.68L782.79 560.21L781.66 556.63L780.85 552.97L780.36 549.25L780.19 545.50L780.36 541.75L780.85 538.03L781.66 534.37L782.79 530.79L784.22 527.32L785.95 524.00L787.97 520.83L790.25 517.85L792.79 515.09L795.55 512.55L798.53 510.27L801.70 508.25L805.02 506.52L808.49 505.09L812.07 503.96L815.73 503.15L819.45 502.66L823.20 502.49L826.95 502.66L830.67 503.15L834.33 503.96L837.91 505.09L841.38 506.52L844.70 508.25L847.87 510.27L850.85 512.55L853.61 515.09L856.15 517.85L858.43 520.83L860.45 524.00L862.18 527.32L863.61 530.79L864.74 534.37L865.55 538.03L866.04 541.75z" fill="#cfa9c4"/>
-<rect x="752.4" y="449" width="105.6" height="20" rx="3" fill="#2a2d20"/>
-<text x="758.4" y="463.2" font-size="12" fill="#ede8d8" xml:space="preserve">PlayStation 2</text>
-<rect x="755.15" y="656.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
-<text x="778.4" y="668.2" font-size="12" fill="#ede8d8" xml:space="preserve">Copper Gears</text>
-<path d="M84 739V698a6 6 0 0 1 6 -6H231.6a6 6 0 0 1 6 6V739" fill="#2a2d20"/>
-<path d="M84 739V698a6 6 0 0 1 6 -6H231.6a6 6 0 0 1 6 6V739" fill="#8a6a3c"/>
-<rect x="90" y="698" width="40.8" height="20" rx="3" fill="#2a2d20"/>
-<text x="96" y="712.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
-<path d="M249.6 739V698a6 6 0 0 1 6 -6H397.2a6 6 0 0 1 6 6V739" fill="#2a2d20"/>
-<path d="M249.6 739V698a6 6 0 0 1 6 -6H397.2a6 6 0 0 1 6 6V739" fill="#44607a"/>
-<rect x="255.6" y="698" width="84" height="20" rx="3" fill="#2a2d20"/>
-<text x="261.6" y="712.2" font-size="12" fill="#ede8d8" xml:space="preserve">Mega Drive</text>
-<path d="M415.2 739V698a6 6 0 0 1 6 -6H562.8a6 6 0 0 1 6 6V739" fill="#2a2d20"/>
-<path d="M415.2 739V698a6 6 0 0 1 6 -6H562.8a6 6 0 0 1 6 6V739" fill="#5b6b8c"/>
-<rect x="421.2" y="698" width="40.8" height="20" rx="3" fill="#2a2d20"/>
-<text x="427.2" y="712.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
-<path d="M580.8 739V698a6 6 0 0 1 6 -6H728.4a6 6 0 0 1 6 6V739" fill="#2a2d20"/>
-<path d="M580.8 739V698a6 6 0 0 1 6 -6H728.4a6 6 0 0 1 6 6V739" fill="#7a4b52"/>
-<rect x="586.8" y="698" width="127.2" height="20" rx="3" fill="#2a2d20"/>
-<text x="592.8" y="712.2" font-size="12" fill="#ede8d8" xml:space="preserve">Game Boy Advance</text>
-<path d="M746.4 739V698a6 6 0 0 1 6 -6H894a6 6 0 0 1 6 6V739" fill="#2a2d20"/>
-<path d="M746.4 739V698a6 6 0 0 1 6 -6H894a6 6 0 0 1 6 6V739" fill="#3f6f6a"/>
-<rect x="752.4" y="698" width="91.2" height="20" rx="3" fill="#2a2d20"/>
-<text x="758.4" y="712.2" font-size="12" fill="#ede8d8" xml:space="preserve">Nintendo 64</text>
+<rect x="68" y="104" width="848" height="636" rx="8" fill="#1b1d13"/>
+<rect x="928" y="104" width="284" height="636" rx="8" fill="#1b1d13"/>
+<rect x="758.75" y="126.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="782" y="138.55" font-size="13" fill="#ede8d8" xml:space="preserve">Downloaded only</text>
+<rect x="602" y="120" width="144" height="28" rx="4" fill="#383b2e"/>
+<text x="614" y="138.55" font-size="13" fill="#ede8d8" xml:space="preserve">Languages</text>
+<path d="M726 132l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="450" y="120" width="144" height="28" rx="4" fill="#383b2e"/>
+<text x="462" y="138.55" font-size="13" fill="#ede8d8" xml:space="preserve">Regions</text>
+<path d="M574 132l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="266" y="120" width="176" height="28" rx="4" fill="#383b2e"/>
+<text x="278" y="138.55" font-size="13" fill="#ede8d8" xml:space="preserve">All platforms</text>
+<path d="M422 132l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="84.5" y="120.5" width="173" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<path d="M100.5 135.5l4 4M102 132.5a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="114" y="138.55" font-size="13" fill="#a69e8d" xml:space="preserve">Search games</text>
+<text x="84" y="174.2" font-size="12" fill="#a69e8d" xml:space="preserve">412 games · 3 selected</text>
+<text x="266.4" y="174.2" font-size="12" fill="#ede8d8" xml:space="preserve">Select all</text>
+<text x="366.4" y="174.2" font-size="12" fill="#ede8d8" xml:space="preserve">Clear selection</text>
+<rect x="724" y="156" width="176" height="28" rx="4" fill="#383b2e"/>
+<text x="736" y="174.55" font-size="13" fill="#ede8d8" xml:space="preserve">Sort: Name A–Z</text>
+<path d="M880 168l4 4l4 -4" fill="none" stroke="#ede8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="84" y="196" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="84" y="196" width="153.6" height="205" rx="8" fill="#5b6b8c"/>
+<path d="M203.81 298.50L203.64 302.25L203.15 305.97L202.34 309.63L201.21 313.21L199.78 316.68L198.05 320.00L196.03 323.17L193.75 326.15L191.21 328.91L188.45 331.45L185.47 333.73L182.30 335.75L178.98 337.48L175.51 338.91L171.93 340.04L168.27 340.85L164.55 341.34L160.80 341.51L157.05 341.34L153.33 340.85L149.67 340.04L146.09 338.91L142.62 337.48L139.30 335.75L136.13 333.73L133.15 331.45L130.39 328.91L127.85 326.15L125.57 323.17L123.55 320.00L121.82 316.68L120.39 313.21L119.26 309.63L118.45 305.97L117.96 302.25L117.79 298.50L117.96 294.75L118.45 291.03L119.26 287.37L120.39 283.79L121.82 280.32L123.55 277.00L125.57 273.83L127.85 270.85L130.39 268.09L133.15 265.55L136.13 263.27L139.30 261.25L142.62 259.52L146.09 258.09L149.67 256.96L153.33 256.15L157.05 255.66L160.80 255.49L164.55 255.66L168.27 256.15L171.93 256.96L175.51 258.09L178.98 259.52L182.30 261.25L185.47 263.27L188.45 265.55L191.21 268.09L193.75 270.85L196.03 273.83L198.05 277.00L199.78 280.32L201.21 283.79L202.34 287.37L203.15 291.03L203.64 294.75z" fill="#c9b27c"/>
+<rect x="92" y="204" width="40.8" height="20" rx="4" fill="#2a2d20"/>
+<text x="98" y="218.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
+<rect x="145.6" y="373" width="84" height="20" rx="4" fill="#40a961"/>
+<text x="187.6" y="387.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
+<rect x="92.75" y="409.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="116" y="421.2" font-size="12" fill="#ede8d8" xml:space="preserve">Moss Runner</text>
+<rect x="249.6" y="196" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="249.6" y="196" width="153.6" height="205" rx="8" fill="#7a4b52"/>
+<path d="M274.18 347.70L326.40 257.50L378.62 347.70z" fill="#d9a48f"/>
+<rect x="257.6" y="204" width="127.2" height="20" rx="4" fill="#2a2d20"/>
+<text x="263.6" y="218.2" font-size="12" fill="#ede8d8" xml:space="preserve">Game Boy Advance</text>
+<rect x="257.6" y="409" width="16" height="16" rx="4" fill="#f7d145"/>
+<path d="M261.1 417l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="281.6" y="421.2" font-size="12" fill="#ede8d8" xml:space="preserve">Frog Quest (USA)</text>
+<rect x="250.6" y="197" width="151.6" height="235" rx="7" fill="none" stroke="#f7d145" stroke-width="2"/>
+<rect x="415.2" y="196" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="415.2" y="196" width="153.6" height="205" rx="8" fill="#3f6f6a"/>
+<rect x="442.848" y="269.8" width="98.304" height="12.3" rx="4" fill="#b7cf9a"/>
+<rect x="442.848" y="296.45" width="73.728" height="12.3" rx="4" fill="#b7cf9a"/>
+<rect x="442.848" y="323.1" width="49.152" height="12.3" rx="4" fill="#b7cf9a"/>
+<rect x="423.2" y="204" width="91.2" height="20" rx="4" fill="#2a2d20"/>
+<text x="429.2" y="218.2" font-size="12" fill="#ede8d8" xml:space="preserve">Nintendo 64</text>
+<rect x="423.95" y="409.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="447.2" y="421.2" font-size="12" fill="#ede8d8" xml:space="preserve">Lantern Bay</text>
+<rect x="580.8" y="196" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="580.8" y="196" width="153.6" height="205" rx="8" fill="#6a5a86"/>
+<path d="M700.61 298.50L700.44 302.25L699.95 305.97L699.14 309.63L698.01 313.21L696.58 316.68L694.85 320.00L692.83 323.17L690.55 326.15L688.01 328.91L685.25 331.45L682.27 333.73L679.10 335.75L675.78 337.48L672.31 338.91L668.73 340.04L665.07 340.85L661.35 341.34L657.60 341.51L653.85 341.34L650.13 340.85L646.47 340.04L642.89 338.91L639.42 337.48L636.10 335.75L632.93 333.73L629.95 331.45L627.19 328.91L624.65 326.15L622.37 323.17L620.35 320.00L618.62 316.68L617.19 313.21L616.06 309.63L615.25 305.97L614.76 302.25L614.59 298.50L614.76 294.75L615.25 291.03L616.06 287.37L617.19 283.79L618.62 280.32L620.35 277.00L622.37 273.83L624.65 270.85L627.19 268.09L629.95 265.55L632.93 263.27L636.10 261.25L639.42 259.52L642.89 258.09L646.47 256.96L650.13 256.15L653.85 255.66L657.60 255.49L661.35 255.66L665.07 256.15L668.73 256.96L672.31 258.09L675.78 259.52L679.10 261.25L682.27 263.27L685.25 265.55L688.01 268.09L690.55 270.85L692.83 273.83L694.85 277.00L696.58 280.32L698.01 283.79L699.14 287.37L699.95 291.03L700.44 294.75z" fill="#cfa9c4"/>
+<rect x="588.8" y="204" width="105.6" height="20" rx="4" fill="#2a2d20"/>
+<text x="594.8" y="218.2" font-size="12" fill="#ede8d8" xml:space="preserve">PlayStation 2</text>
+<rect x="589.55" y="409.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="612.8" y="421.2" font-size="12" fill="#ede8d8" xml:space="preserve">Pixel Harbor</text>
+<rect x="746.4" y="196" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="746.4" y="196" width="153.6" height="205" rx="8" fill="#8a6a3c"/>
+<path d="M770.98 347.70L823.20 257.50L875.42 347.70z" fill="#e0cf9a"/>
+<rect x="754.4" y="204" width="40.8" height="20" rx="4" fill="#2a2d20"/>
+<text x="760.4" y="218.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
+<rect x="808" y="373" width="84" height="20" rx="4" fill="#40a961"/>
+<text x="850" y="387.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
+<rect x="754.4" y="409" width="16" height="16" rx="4" fill="#f7d145"/>
+<path d="M757.9 417l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="778.4" y="421.2" font-size="12" fill="#ede8d8" xml:space="preserve">Night Courier</text>
+<rect x="747.4" y="197" width="151.6" height="235" rx="7" fill="none" stroke="#f7d145" stroke-width="2"/>
+<rect x="84" y="445" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="84" y="445" width="153.6" height="205" rx="8" fill="#44607a"/>
+<rect x="111.648" y="518.8" width="98.304" height="12.3" rx="4" fill="#9cc0c9"/>
+<rect x="111.648" y="545.45" width="73.728" height="12.3" rx="4" fill="#9cc0c9"/>
+<rect x="111.648" y="572.1" width="49.152" height="12.3" rx="4" fill="#9cc0c9"/>
+<rect x="92" y="453" width="84" height="20" rx="4" fill="#2a2d20"/>
+<text x="98" y="467.2" font-size="12" fill="#ede8d8" xml:space="preserve">Mega Drive</text>
+<rect x="145.6" y="622" width="84" height="20" rx="4" fill="#40a961"/>
+<text x="187.6" y="636.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
+<rect x="92.75" y="658.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="116" y="670.2" font-size="12" fill="#ede8d8" xml:space="preserve">Turbo Marsh GP</text>
+<rect x="249.6" y="445" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="249.6" y="445" width="153.6" height="205" rx="8" fill="#5b6b8c"/>
+<path d="M369.41 547.50L369.24 551.25L368.75 554.97L367.94 558.63L366.81 562.21L365.38 565.68L363.65 569.00L361.63 572.17L359.35 575.15L356.81 577.91L354.05 580.45L351.07 582.73L347.90 584.75L344.58 586.48L341.11 587.91L337.53 589.04L333.87 589.85L330.15 590.34L326.40 590.51L322.65 590.34L318.93 589.85L315.27 589.04L311.69 587.91L308.22 586.48L304.90 584.75L301.73 582.73L298.75 580.45L295.99 577.91L293.45 575.15L291.17 572.17L289.15 569.00L287.42 565.68L285.99 562.21L284.86 558.63L284.05 554.97L283.56 551.25L283.39 547.50L283.56 543.75L284.05 540.03L284.86 536.37L285.99 532.79L287.42 529.32L289.15 526.00L291.17 522.83L293.45 519.85L295.99 517.09L298.75 514.55L301.73 512.27L304.90 510.25L308.22 508.52L311.69 507.09L315.27 505.96L318.93 505.15L322.65 504.66L326.40 504.49L330.15 504.66L333.87 505.15L337.53 505.96L341.11 507.09L344.58 508.52L347.90 510.25L351.07 512.27L354.05 514.55L356.81 517.09L359.35 519.85L361.63 522.83L363.65 526.00L365.38 529.32L366.81 532.79L367.94 536.37L368.75 540.03L369.24 543.75z" fill="#c9b27c"/>
+<rect x="257.6" y="453" width="40.8" height="20" rx="4" fill="#2a2d20"/>
+<text x="263.6" y="467.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
+<rect x="258.35" y="658.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="281.6" y="670.2" font-size="12" fill="#ede8d8" xml:space="preserve">Echo Valley II</text>
+<rect x="415.2" y="445" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="415.2" y="445" width="153.6" height="205" rx="8" fill="#7a4b52"/>
+<path d="M439.78 596.70L492.00 506.50L544.22 596.70z" fill="#d9a48f"/>
+<rect x="423.2" y="453" width="127.2" height="20" rx="4" fill="#2a2d20"/>
+<text x="429.2" y="467.2" font-size="12" fill="#ede8d8" xml:space="preserve">Game Boy Advance</text>
+<rect x="423.2" y="658" width="16" height="16" rx="4" fill="#f7d145"/>
+<path d="M426.7 666l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="447.2" y="670.2" font-size="12" fill="#ede8d8" xml:space="preserve">Paper Kingdom</text>
+<rect x="416.2" y="446" width="151.6" height="235" rx="7" fill="none" stroke="#f7d145" stroke-width="2"/>
+<rect x="580.8" y="445" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="580.8" y="445" width="153.6" height="205" rx="8" fill="#3f6f6a"/>
+<rect x="608.448" y="518.8" width="98.304" height="12.3" rx="4" fill="#b7cf9a"/>
+<rect x="608.448" y="545.45" width="73.728" height="12.3" rx="4" fill="#b7cf9a"/>
+<rect x="608.448" y="572.1" width="49.152" height="12.3" rx="4" fill="#b7cf9a"/>
+<rect x="588.8" y="453" width="91.2" height="20" rx="4" fill="#2a2d20"/>
+<text x="594.8" y="467.2" font-size="12" fill="#ede8d8" xml:space="preserve">Nintendo 64</text>
+<rect x="642.4" y="622" width="84" height="20" rx="4" fill="#40a961"/>
+<text x="684.4" y="636.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Downloaded</text>
+<rect x="589.55" y="658.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="612.8" y="670.2" font-size="12" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
+<rect x="746.4" y="445" width="153.6" height="237" rx="8" fill="#2a2d20"/>
+<rect x="746.4" y="445" width="153.6" height="205" rx="8" fill="#6a5a86"/>
+<path d="M866.21 547.50L866.04 551.25L865.55 554.97L864.74 558.63L863.61 562.21L862.18 565.68L860.45 569.00L858.43 572.17L856.15 575.15L853.61 577.91L850.85 580.45L847.87 582.73L844.70 584.75L841.38 586.48L837.91 587.91L834.33 589.04L830.67 589.85L826.95 590.34L823.20 590.51L819.45 590.34L815.73 589.85L812.07 589.04L808.49 587.91L805.02 586.48L801.70 584.75L798.53 582.73L795.55 580.45L792.79 577.91L790.25 575.15L787.97 572.17L785.95 569.00L784.22 565.68L782.79 562.21L781.66 558.63L780.85 554.97L780.36 551.25L780.19 547.50L780.36 543.75L780.85 540.03L781.66 536.37L782.79 532.79L784.22 529.32L785.95 526.00L787.97 522.83L790.25 519.85L792.79 517.09L795.55 514.55L798.53 512.27L801.70 510.25L805.02 508.52L808.49 507.09L812.07 505.96L815.73 505.15L819.45 504.66L823.20 504.49L826.95 504.66L830.67 505.15L834.33 505.96L837.91 507.09L841.38 508.52L844.70 510.25L847.87 512.27L850.85 514.55L853.61 517.09L856.15 519.85L858.43 522.83L860.45 526.00L862.18 529.32L863.61 532.79L864.74 536.37L865.55 540.03L866.04 543.75z" fill="#cfa9c4"/>
+<rect x="754.4" y="453" width="105.6" height="20" rx="4" fill="#2a2d20"/>
+<text x="760.4" y="467.2" font-size="12" fill="#ede8d8" xml:space="preserve">PlayStation 2</text>
+<rect x="755.15" y="658.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<text x="778.4" y="670.2" font-size="12" fill="#ede8d8" xml:space="preserve">Copper Gears</text>
+<path d="M84 739V702a8 8 0 0 1 8 -8H229.6a8 8 0 0 1 8 8V739" fill="#2a2d20"/>
+<path d="M84 739V702a8 8 0 0 1 8 -8H229.6a8 8 0 0 1 8 8V739" fill="#8a6a3c"/>
+<rect x="92" y="702" width="40.8" height="20" rx="4" fill="#2a2d20"/>
+<text x="98" y="716.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
+<path d="M249.6 739V702a8 8 0 0 1 8 -8H395.2a8 8 0 0 1 8 8V739" fill="#2a2d20"/>
+<path d="M249.6 739V702a8 8 0 0 1 8 -8H395.2a8 8 0 0 1 8 8V739" fill="#44607a"/>
+<rect x="257.6" y="702" width="84" height="20" rx="4" fill="#2a2d20"/>
+<text x="263.6" y="716.2" font-size="12" fill="#ede8d8" xml:space="preserve">Mega Drive</text>
+<path d="M415.2 739V702a8 8 0 0 1 8 -8H560.8a8 8 0 0 1 8 8V739" fill="#2a2d20"/>
+<path d="M415.2 739V702a8 8 0 0 1 8 -8H560.8a8 8 0 0 1 8 8V739" fill="#5b6b8c"/>
+<rect x="423.2" y="702" width="40.8" height="20" rx="4" fill="#2a2d20"/>
+<text x="429.2" y="716.2" font-size="12" fill="#ede8d8" xml:space="preserve">SNES</text>
+<path d="M580.8 739V702a8 8 0 0 1 8 -8H726.4a8 8 0 0 1 8 8V739" fill="#2a2d20"/>
+<path d="M580.8 739V702a8 8 0 0 1 8 -8H726.4a8 8 0 0 1 8 8V739" fill="#7a4b52"/>
+<rect x="588.8" y="702" width="127.2" height="20" rx="4" fill="#2a2d20"/>
+<text x="594.8" y="716.2" font-size="12" fill="#ede8d8" xml:space="preserve">Game Boy Advance</text>
+<path d="M746.4 739V702a8 8 0 0 1 8 -8H892a8 8 0 0 1 8 8V739" fill="#2a2d20"/>
+<path d="M746.4 739V702a8 8 0 0 1 8 -8H892a8 8 0 0 1 8 8V739" fill="#3f6f6a"/>
+<rect x="754.4" y="702" width="91.2" height="20" rx="4" fill="#2a2d20"/>
+<text x="760.4" y="716.2" font-size="12" fill="#ede8d8" xml:space="preserve">Nintendo 64</text>
 <text x="944" y="135.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Frog Quest: The Long</text>
 <text x="944" y="157.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Way Round</text>
 <path d="M1184 126l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -179,47 +179,47 @@
 <text x="944" y="496.55" font-size="13" fill="#a69e8d" xml:space="preserve">care and keep an eye on the…</text>
 <text x="944" y="524.55" font-size="13" fill="#ede8d8" xml:space="preserve">Show more</text>
 <rect x="928" y="567" width="284" height="1" rx="0" fill="#383b2e"/>
-<rect x="944" y="580" width="252" height="28" rx="3" fill="#383b2e"/>
+<rect x="944" y="580" width="252" height="28" rx="4" fill="#383b2e"/>
 <text x="1070" y="598.55" font-size="13" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Pull savegames</text>
-<rect x="944" y="616" width="252" height="28" rx="3" fill="#383b2e"/>
+<rect x="944" y="616" width="252" height="28" rx="4" fill="#383b2e"/>
 <text x="1070" y="634.55" font-size="13" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Open in RomM</text>
-<rect x="944" y="652" width="252" height="28" rx="3" fill="#383b2e"/>
+<rect x="944" y="652" width="252" height="28" rx="4" fill="#383b2e"/>
 <text x="1070" y="670.55" font-size="13" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Open containing folder</text>
-<text x="1070" y="714.55" font-size="13" text-anchor="middle" fill="#ef6662" xml:space="preserve">Remove from library…</text>
+<text x="1070" y="714.55" font-size="13" text-anchor="middle" fill="#ef6662" xml:space="preserve">Remove from this device…</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="footer" id="footer-185">
-<rect x="832.33" y="754" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="832.33" y="754" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860.33" y="772.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715.33" y="772.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="68" y="754" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="754" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="772.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="754" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="754" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="772.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="dialog backdrop" id="dialog-backdrop-196">
-<rect x="0" y="0" width="1280" height="800" rx="6" fill="#000000" fill-opacity="0.6"/>
+<rect x="0" y="0" width="1280" height="800" rx="8" fill="#000000" fill-opacity="0.6"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="dialog" id="dialog-199">
-<rect x="360.5" y="205.5" width="559" height="389" rx="5.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
+<rect x="360.5" y="205.5" width="559" height="389" rx="7.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
 <text x="380" y="238.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Connect to RomM</text>
 <text x="900" y="237.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">Step 1 of 3</text>
 <rect x="380" y="255" width="168" height="4" rx="2" fill="#435c00"/>
 <rect x="556" y="255" width="168" height="4" rx="2" fill="#383b2e"/>
 <rect x="732" y="255" width="168" height="4" rx="2" fill="#383b2e"/>
 <text x="380" y="291.55" font-size="13" fill="#ede8d8" xml:space="preserve">RomM URL</text>
-<rect x="380.5" y="301.5" width="519" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<rect x="380.5" y="301.5" width="519" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
 <text x="390" y="319.55" font-size="13" fill="#ede8d8" xml:space="preserve">http://romm.local:8080</text>
 <text x="380" y="357.55" font-size="13" fill="#ede8d8" xml:space="preserve">API token</text>
-<rect x="380.5" y="367.5" width="519" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<rect x="380.5" y="367.5" width="519" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
 <text x="390" y="385.55" font-size="13" fill="#ede8d8" xml:space="preserve">••••••••••••••••••••••••••••••••</text>
 <text x="380" y="413.2" font-size="12" fill="#a69e8d" xml:space="preserve">Kept in the system keyring, never in a file.</text>
-<rect x="380" y="431" width="141" height="28" rx="3" fill="#383b2e"/>
+<rect x="380" y="431" width="141" height="28" rx="4" fill="#383b2e"/>
 <text x="392" y="449.55" font-size="13" fill="#ede8d8" xml:space="preserve">Test connection</text>
 <path d="M536.5 445l3 3.5l6 -7" fill="none" stroke="#40a961" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="555" y="449.55" font-size="13" fill="#40a961" xml:space="preserve">Connected to romm.local</text>
-<rect x="845" y="547" width="55" height="28" rx="3" fill="#f7d145"/>
+<rect x="845" y="547" width="55" height="28" rx="4" fill="#f7d145"/>
 <text x="857" y="565.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Next</text>
 <text x="774" y="565.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 </g>

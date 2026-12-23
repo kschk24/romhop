@@ -3,29 +3,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1280" height="800" viewBox="0 0 1280 800" font-family="'JetBrains Mono', monospace" style="font-feature-settings:'calt' 0">
 <title>Downloads</title>
 <g inkscape:groupmode="layer" inkscape:label="background" id="background-0">
-<rect x="0" y="0" width="1280" height="800" rx="6" fill="#101109"/>
+<rect x="0" y="0" width="1280" height="800" rx="8" fill="#101109"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="bars" id="bars-3">
-<rect x="56" y="12" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
-<rect x="68" y="60" width="1144" height="36" rx="6" fill="#1b1d13"/>
-<rect x="22.67" y="748" width="1201.33" height="40" rx="6" fill="#1b1d13"/>
+<rect x="56" y="12" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
+<rect x="68" y="60" width="1144" height="36" rx="8" fill="#1b1d13"/>
+<rect x="22.67" y="748" width="1201.33" height="40" rx="8" fill="#1b1d13"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="tabs" id="tabs-8">
-<rect x="71" y="63" width="70" height="30" rx="3" fill="#435c00"/>
+<rect x="71" y="63" width="70" height="30" rx="4" fill="#435c00"/>
 <text x="106" y="82.2" font-size="12" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Library</text>
-<rect x="157" y="63" width="70" height="30" rx="3" fill="#f7d145"/>
+<rect x="157" y="63" width="70" height="30" rx="4" fill="#f7d145"/>
 <text x="192" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Settings</text>
-<rect x="243" y="63" width="70" height="30" rx="3" fill="#f58732"/>
+<rect x="243" y="63" width="70" height="30" rx="4" fill="#f58732"/>
 <text x="278" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Activity</text>
-<rect x="1129" y="64" width="79" height="28" rx="3" fill="#383b2e"/>
+<rect x="1129" y="64" width="79" height="28" rx="4" fill="#383b2e"/>
 <text x="1141" y="82.55" font-size="13" fill="#ede8d8" xml:space="preserve">Upload…</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="content" id="content-18">
-<rect x="68" y="104" width="1144" height="636" rx="6" fill="#1b1d13"/>
+<rect x="68" y="104" width="1144" height="636" rx="8" fill="#1b1d13"/>
 <text x="84" y="137.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Downloads</text>
 <text x="188" y="137.2" font-size="12" fill="#a69e8d" xml:space="preserve">6 games left · 4.9 GB · about 20 min</text>
-<rect x="84" y="156" width="692" height="124" rx="6" fill="#2a2d20"/>
-<rect x="784" y="156" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="84" y="156" width="692" height="124" rx="8" fill="#2a2d20"/>
+<rect x="784" y="156" width="412" height="124" rx="8" fill="#2a2d20"/>
 <text x="800" y="180.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1180" y="180.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">4.0 MB/s</text>
 <path d="M800 248L800.0 228.4L822.4 220.0L844.7 213.3L867.1 215.5L889.4 208.8L911.8 206.6L934.1 211.0L956.5 236.8L978.8 230.1L1001.2 214.4L1023.5 207.7L1045.9 204.3L1068.2 206.6L1090.6 203.2L1112.9 205.4L1135.3 202.1L1157.6 203.8L1180.0 203.2L1180 248z" fill="#f7d145" fill-opacity=".15"/>
@@ -33,67 +33,67 @@
 <rect x="800" y="248" width="380" height="1" rx="0" fill="#383b2e"/>
 <text x="800" y="266.2" font-size="12" fill="#a69e8d" xml:space="preserve">Average 3.6 MB/s</text>
 <text x="1180" y="266.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">Peak 4.2 MB/s</text>
-<rect x="96" y="168" width="75" height="100" rx="6" fill="#3f6f6a"/>
-<rect x="109.5" y="204" width="48" height="6" rx="3" fill="#b7cf9a"/>
-<rect x="109.5" y="217" width="36" height="6" rx="3" fill="#b7cf9a"/>
-<rect x="109.5" y="230" width="24" height="6" rx="3" fill="#b7cf9a"/>
+<rect x="96" y="168" width="75" height="100" rx="8" fill="#3f6f6a"/>
+<rect x="109.5" y="204" width="48" height="6" rx="4" fill="#b7cf9a"/>
+<rect x="109.5" y="217" width="36" height="6" rx="4" fill="#b7cf9a"/>
+<rect x="109.5" y="230" width="24" height="6" rx="4" fill="#b7cf9a"/>
 <text x="187" y="180.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="277" y="180.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
 <rect x="187" y="194" width="573" height="8" rx="4" fill="#383b2e"/>
 <rect x="187" y="194" width="355.26" height="8" rx="4" fill="#f7d145"/>
 <text x="187" y="222.2" font-size="12" fill="#ede8d8" xml:space="preserve">62% · 1.3 of 2.1 GB</text>
 <text x="760" y="222.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min left</text>
-<rect x="187" y="240" width="63" height="28" rx="3" fill="#383b2e"/>
+<rect x="187" y="240" width="63" height="28" rx="4" fill="#383b2e"/>
 <text x="199" y="258.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
-<rect x="258" y="240" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="258" y="240" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="270" y="258.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="84" y="310.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Up next</text>
 <text x="150.6" y="310.2" font-size="12" fill="#a69e8d" xml:space="preserve">Drag to change the order</text>
 <text x="1117" y="310.2" font-size="12" fill="#ede8d8" xml:space="preserve">Clear queue</text>
-<path d="M94.0 342v.01M94.0 347v.01M94.0 352v.01M99.0 342v.01M99.0 347v.01M99.0 352v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="112" y="331" width="24" height="32" rx="6" fill="#7a4b52"/>
+<path d="M93.5 342v.01M93.5 347v.01M93.5 352v.01M98.5 342v.01M98.5 347v.01M98.5 352v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="112" y="331" width="24" height="32" rx="8" fill="#7a4b52"/>
 <path d="M115.84 354.68L124.00 340.60L132.16 354.68z" fill="#d9a48f"/>
-<text x="146" y="351.55" font-size="13" fill="#ede8d8" xml:space="preserve">Frog Quest (USA)</text>
+<text x="144" y="351.55" font-size="13" fill="#ede8d8" xml:space="preserve">Frog Quest (USA)</text>
 <text x="662.24" y="351.2" font-size="12" fill="#a69e8d" xml:space="preserve">Game Boy Advance</text>
 <text x="1124" y="351.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">8.2 MB</text>
 <path d="M1147 341.5h10M1152 353v-8m-3.5 3.5l3.5 -3.5l3.5 3.5" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1176 343l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="84" y="368" width="1112" height="38" rx="3" fill="#383b2e"/>
-<path d="M94.0 382v.01M94.0 387v.01M94.0 392v.01M99.0 382v.01M99.0 387v.01M99.0 392v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="112" y="371" width="24" height="32" rx="6" fill="#6a5a86"/>
+<rect x="84" y="368" width="1112" height="38" rx="4" fill="#383b2e"/>
+<path d="M93.5 382v.01M93.5 387v.01M93.5 392v.01M98.5 382v.01M98.5 387v.01M98.5 392v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="112" y="371" width="24" height="32" rx="8" fill="#6a5a86"/>
 <path d="M130.72 387.00L130.69 387.59L130.62 388.17L130.49 388.74L130.31 389.30L130.09 389.84L129.82 390.36L129.50 390.85L129.15 391.32L128.75 391.75L128.32 392.15L127.85 392.50L127.36 392.82L126.84 393.09L126.30 393.31L125.74 393.49L125.17 393.62L124.59 393.69L124.00 393.72L123.41 393.69L122.83 393.62L122.26 393.49L121.70 393.31L121.16 393.09L120.64 392.82L120.15 392.50L119.68 392.15L119.25 391.75L118.85 391.32L118.50 390.85L118.18 390.36L117.91 389.84L117.69 389.30L117.51 388.74L117.38 388.17L117.31 387.59L117.28 387.00L117.31 386.41L117.38 385.83L117.51 385.26L117.69 384.70L117.91 384.16L118.18 383.64L118.50 383.15L118.85 382.68L119.25 382.25L119.68 381.85L120.15 381.50L120.64 381.18L121.16 380.91L121.70 380.69L122.26 380.51L122.83 380.38L123.41 380.31L124.00 380.28L124.59 380.31L125.17 380.38L125.74 380.51L126.30 380.69L126.84 380.91L127.36 381.18L127.85 381.50L128.32 381.85L128.75 382.25L129.15 382.68L129.50 383.15L129.82 383.64L130.09 384.16L130.31 384.70L130.49 385.26L130.62 385.83L130.69 386.41z" fill="#cfa9c4"/>
-<text x="146" y="391.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pixel Harbor</text>
+<text x="144" y="391.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pixel Harbor</text>
 <text x="662.24" y="391.2" font-size="12" fill="#ede8d8" xml:space="preserve">PlayStation 2</text>
 <text x="1124" y="391.2" font-size="12" text-anchor="end" fill="#ede8d8" xml:space="preserve">1.4 GB</text>
 <path d="M1147 381.5h10M1152 393v-8m-3.5 3.5l3.5 -3.5l3.5 3.5" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1176 383l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M94.0 422v.01M94.0 427v.01M94.0 432v.01M99.0 422v.01M99.0 427v.01M99.0 432v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="112" y="411" width="24" height="32" rx="6" fill="#44607a"/>
-<rect x="116.32" y="422.52" width="15.36" height="1.92" rx="3" fill="#9cc0c9"/>
-<rect x="116.32" y="426.68" width="11.52" height="1.92" rx="3" fill="#9cc0c9"/>
-<rect x="116.32" y="430.84" width="7.68" height="1.92" rx="3" fill="#9cc0c9"/>
-<text x="146" y="431.55" font-size="13" fill="#ede8d8" xml:space="preserve">Turbo Marsh GP</text>
+<path d="M93.5 422v.01M93.5 427v.01M93.5 432v.01M98.5 422v.01M98.5 427v.01M98.5 432v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="112" y="411" width="24" height="32" rx="8" fill="#44607a"/>
+<rect x="116.32" y="422.52" width="15.36" height="1.92" rx="4" fill="#9cc0c9"/>
+<rect x="116.32" y="426.68" width="11.52" height="1.92" rx="4" fill="#9cc0c9"/>
+<rect x="116.32" y="430.84" width="7.68" height="1.92" rx="4" fill="#9cc0c9"/>
+<text x="144" y="431.55" font-size="13" fill="#ede8d8" xml:space="preserve">Turbo Marsh GP</text>
 <text x="662.24" y="431.2" font-size="12" fill="#a69e8d" xml:space="preserve">SNES</text>
 <text x="1124" y="431.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">2.1 MB</text>
 <path d="M1147 421.5h10M1152 433v-8m-3.5 3.5l3.5 -3.5l3.5 3.5" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1176 423l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M94.0 462v.01M94.0 467v.01M94.0 472v.01M99.0 462v.01M99.0 467v.01M99.0 472v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="112" y="451" width="24" height="32" rx="6" fill="#5b6b8c"/>
+<path d="M93.5 462v.01M93.5 467v.01M93.5 472v.01M98.5 462v.01M98.5 467v.01M98.5 472v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="112" y="451" width="24" height="32" rx="8" fill="#5b6b8c"/>
 <path d="M130.72 467.00L130.69 467.59L130.62 468.17L130.49 468.74L130.31 469.30L130.09 469.84L129.82 470.36L129.50 470.85L129.15 471.32L128.75 471.75L128.32 472.15L127.85 472.50L127.36 472.82L126.84 473.09L126.30 473.31L125.74 473.49L125.17 473.62L124.59 473.69L124.00 473.72L123.41 473.69L122.83 473.62L122.26 473.49L121.70 473.31L121.16 473.09L120.64 472.82L120.15 472.50L119.68 472.15L119.25 471.75L118.85 471.32L118.50 470.85L118.18 470.36L117.91 469.84L117.69 469.30L117.51 468.74L117.38 468.17L117.31 467.59L117.28 467.00L117.31 466.41L117.38 465.83L117.51 465.26L117.69 464.70L117.91 464.16L118.18 463.64L118.50 463.15L118.85 462.68L119.25 462.25L119.68 461.85L120.15 461.50L120.64 461.18L121.16 460.91L121.70 460.69L122.26 460.51L122.83 460.38L123.41 460.31L124.00 460.28L124.59 460.31L125.17 460.38L125.74 460.51L126.30 460.69L126.84 460.91L127.36 461.18L127.85 461.50L128.32 461.85L128.75 462.25L129.15 462.68L129.50 463.15L129.82 463.64L130.09 464.16L130.31 464.70L130.49 465.26L130.62 465.83L130.69 466.41z" fill="#c9b27c"/>
-<text x="146" y="471.55" font-size="13" fill="#ede8d8" xml:space="preserve">Quiet Orbit</text>
+<text x="144" y="471.55" font-size="13" fill="#ede8d8" xml:space="preserve">Quiet Orbit</text>
 <text x="662.24" y="471.2" font-size="12" fill="#a69e8d" xml:space="preserve">Nintendo 64</text>
 <text x="1124" y="471.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">24.2/46.0 MB</text>
 <path d="M1147 461.5h10M1152 473v-8m-3.5 3.5l3.5 -3.5l3.5 3.5" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1176 463l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="84.5" y="490.5" width="1111" height="33" rx="2.5" fill="none" stroke="#77786a" stroke-width="1" stroke-dasharray="4 4"/>
-<path d="M94.0 502v.01M94.0 507v.01M94.0 512v.01M99.0 502v.01M99.0 507v.01M99.0 512v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M123 501v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M117.5 512.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="146" y="511.2" font-size="12" fill="#a69e8d" xml:space="preserve">romhop v1.3.0 installs here and restarts. Later games continue after that.</text>
+<rect x="84.5" y="490.5" width="1111" height="33" rx="3.5" fill="none" stroke="#77786a" stroke-width="1" stroke-dasharray="4 4"/>
+<path d="M93.5 502v.01M93.5 507v.01M93.5 512v.01M98.5 502v.01M98.5 507v.01M98.5 512v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M124 501v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M118.5 512.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="144" y="511.2" font-size="12" fill="#a69e8d" xml:space="preserve">romhop v1.3.0 installs here and restarts. Later games continue after that.</text>
 <path d="M1176 503l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M94.0 542v.01M94.0 547v.01M94.0 552v.01M99.0 542v.01M99.0 547v.01M99.0 552v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="112" y="531" width="24" height="32" rx="6" fill="#7a4b52"/>
+<path d="M93.5 542v.01M93.5 547v.01M93.5 552v.01M98.5 542v.01M98.5 547v.01M98.5 552v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="112" y="531" width="24" height="32" rx="8" fill="#7a4b52"/>
 <path d="M115.84 554.68L124.00 540.60L132.16 554.68z" fill="#d9a48f"/>
-<text x="146" y="551.55" font-size="13" fill="#ede8d8" xml:space="preserve">Red Canyon Rally</text>
+<text x="144" y="551.55" font-size="13" fill="#ede8d8" xml:space="preserve">Red Canyon Rally</text>
 <text x="662.24" y="551.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
 <text x="1124" y="551.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">2.7 GB</text>
 <path d="M1147 541.5h10M1152 553v-8m-3.5 3.5l3.5 -3.5l3.5 3.5" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -101,38 +101,38 @@
 <text x="84" y="590.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Finished</text>
 <text x="158.4" y="590.2" font-size="12" fill="#a69e8d" xml:space="preserve">1 failed, 2 done</text>
 <text x="1160" y="590.2" font-size="12" fill="#ede8d8" xml:space="preserve">Clear</text>
-<rect x="112" y="611" width="24" height="32" rx="6" fill="#7a4b52"/>
+<rect x="112" y="611" width="24" height="32" rx="8" fill="#7a4b52"/>
 <path d="M115.84 634.68L124.00 620.60L132.16 634.68z" fill="#d9a48f"/>
 <path d="M96 621l6.5 11.5h-13zM96 625.5v3M96 630.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="146" y="631.55" font-size="13" fill="#ede8d8" xml:space="preserve">Paper Kingdom</text>
-<text x="263.4" y="631.2" font-size="12" fill="#ef6662" xml:space="preserve">The server closed the connection.</text>
-<rect x="1098" y="613" width="94" height="28" rx="3" fill="#383b2e"/>
+<text x="144" y="631.55" font-size="13" fill="#ede8d8" xml:space="preserve">Paper Kingdom</text>
+<text x="261.4" y="631.2" font-size="12" fill="#ef6662" xml:space="preserve">The server closed the connection.</text>
+<rect x="1098" y="613" width="94" height="28" rx="4" fill="#383b2e"/>
 <text x="1110" y="631.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
-<rect x="112" y="651" width="24" height="32" rx="6" fill="#44607a"/>
-<rect x="116.32" y="662.52" width="15.36" height="1.92" rx="3" fill="#9cc0c9"/>
-<rect x="116.32" y="666.68" width="11.52" height="1.92" rx="3" fill="#9cc0c9"/>
-<rect x="116.32" y="670.84" width="7.68" height="1.92" rx="3" fill="#9cc0c9"/>
+<rect x="112" y="651" width="24" height="32" rx="8" fill="#44607a"/>
+<rect x="116.32" y="662.52" width="15.36" height="1.92" rx="4" fill="#9cc0c9"/>
+<rect x="116.32" y="666.68" width="11.52" height="1.92" rx="4" fill="#9cc0c9"/>
+<rect x="116.32" y="670.84" width="7.68" height="1.92" rx="4" fill="#9cc0c9"/>
 <path d="M91.5 667l3 3.5l6 -7" fill="none" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="146" y="671.55" font-size="13" fill="#ede8d8" xml:space="preserve">Owl Detective</text>
-<text x="263.4" y="671.2" font-size="12" fill="#a69e8d" xml:space="preserve">12.4 MB</text>
+<text x="144" y="671.55" font-size="13" fill="#ede8d8" xml:space="preserve">Owl Detective</text>
+<text x="261.4" y="671.2" font-size="12" fill="#a69e8d" xml:space="preserve">12.4 MB</text>
 <text x="1188" y="671.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">14:32</text>
-<rect x="112" y="691" width="24" height="32" rx="6" fill="#6a5a86"/>
+<rect x="112" y="691" width="24" height="32" rx="8" fill="#6a5a86"/>
 <path d="M130.72 707.00L130.69 707.59L130.62 708.17L130.49 708.74L130.31 709.30L130.09 709.84L129.82 710.36L129.50 710.85L129.15 711.32L128.75 711.75L128.32 712.15L127.85 712.50L127.36 712.82L126.84 713.09L126.30 713.31L125.74 713.49L125.17 713.62L124.59 713.69L124.00 713.72L123.41 713.69L122.83 713.62L122.26 713.49L121.70 713.31L121.16 713.09L120.64 712.82L120.15 712.50L119.68 712.15L119.25 711.75L118.85 711.32L118.50 710.85L118.18 710.36L117.91 709.84L117.69 709.30L117.51 708.74L117.38 708.17L117.31 707.59L117.28 707.00L117.31 706.41L117.38 705.83L117.51 705.26L117.69 704.70L117.91 704.16L118.18 703.64L118.50 703.15L118.85 702.68L119.25 702.25L119.68 701.85L120.15 701.50L120.64 701.18L121.16 700.91L121.70 700.69L122.26 700.51L122.83 700.38L123.41 700.31L124.00 700.28L124.59 700.31L125.17 700.38L125.74 700.51L126.30 700.69L126.84 700.91L127.36 701.18L127.85 701.50L128.32 701.85L128.75 702.25L129.15 702.68L129.50 703.15L129.82 703.64L130.09 704.16L130.31 704.70L130.49 705.26L130.62 705.83L130.69 706.41z" fill="#cfa9c4"/>
 <path d="M91.5 707l3 3.5l6 -7" fill="none" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="146" y="711.55" font-size="13" fill="#ede8d8" xml:space="preserve">Copper Gears</text>
-<text x="255.6" y="711.2" font-size="12" fill="#a69e8d" xml:space="preserve">Already local</text>
+<text x="144" y="711.55" font-size="13" fill="#ede8d8" xml:space="preserve">Copper Gears</text>
+<text x="253.6" y="711.2" font-size="12" fill="#a69e8d" xml:space="preserve">Already local</text>
 <text x="1188" y="711.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">14:31</text>
 <rect x="1202" y="288" width="6" height="421.8" rx="3" fill="#77786a"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="footer" id="footer-122">
-<rect x="832.33" y="754" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="832.33" y="754" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860.33" y="772.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715.33" y="772.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="540.33" y="754" width="133" height="28" rx="3" fill="#4a4c3f"/>
+<rect x="540.33" y="754" width="133" height="28" rx="4" fill="#4a4c3f"/>
 <text x="552.33" y="772.55" font-size="13" fill="#ede8d8" xml:space="preserve">Hide downloads</text>
-<rect x="461.33" y="754" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="461.33" y="754" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="473.33" y="772.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="68" y="766.2" font-size="12" fill="#ede8d8" xml:space="preserve">6 left · Star Ferry</text>
 <text x="445.33" y="766.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">62% · 4.0 MB/s</text>

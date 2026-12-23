@@ -4,59 +4,59 @@
 <title>Scan result</title>
 <rect x="0" y="0" width="1272" height="750" rx="0" fill="#101109"/>
 <text x="24" y="38.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Some games missing, shared file names</text>
-<rect x="24.5" y="48.5" width="599" height="499" rx="5.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
+<rect x="24.5" y="48.5" width="599" height="499" rx="7.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
 <text x="44" y="81.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Scan finished</text>
 <text x="44" y="112.55" font-size="13" fill="#ede8d8" xml:space="preserve">42 games found in RomM, 5 not found.</text>
 <path d="M51 126l6.5 11.5h-13zM51 130.5v3M51 135.6v.01" fill="none" stroke="#faa61a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="66" y="136.55" font-size="13" fill="#faa61a" xml:space="preserve">2 games share a file name. romhop tells their saves apart by</text>
+<text x="66" y="136.55" font-size="13" fill="#faa61a" xml:space="preserve">2 games share a file name. romhop tells their savegames apart by</text>
 <text x="66" y="156.55" font-size="13" fill="#faa61a" xml:space="preserve">RetroArch core.</text>
 <text x="44" y="180.2" font-size="12" fill="#a69e8d" xml:space="preserve">To add the missing games, upload them here, or rename them to match RomM and</text>
 <text x="44" y="196.2" font-size="12" fill="#a69e8d" xml:space="preserve">scan again.</text>
 <text x="44" y="228.55" font-size="13" fill="#ede8d8" xml:space="preserve">Select all</text>
 <text x="604" y="228.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">2 selected</text>
-<rect x="44.5" y="246.5" width="559" height="237" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
-<rect x="56" y="266" width="16" height="16" rx="3" fill="#f7d145"/>
+<rect x="44.5" y="246.5" width="559" height="237" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<rect x="56" y="266" width="16" height="16" rx="4" fill="#f7d145"/>
 <path d="M59.5 274.0l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="82" y="269.55" font-size="13" fill="#ede8d8" xml:space="preserve">Copper Gears</text>
 <text x="82" y="287.2" font-size="12" fill="#a69e8d" xml:space="preserve">SNES</text>
-<rect x="56.75" y="310.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<rect x="56.75" y="310.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
 <text x="82" y="313.55" font-size="13" fill="#ede8d8" xml:space="preserve">Glass Archer (Rev 1)</text>
 <text x="82" y="331.2" font-size="12" fill="#a69e8d" xml:space="preserve">Game Boy Advance</text>
-<rect x="56" y="354" width="16" height="16" rx="3" fill="#f7d145"/>
+<rect x="56" y="354" width="16" height="16" rx="4" fill="#f7d145"/>
 <path d="M59.5 362.0l3 3.5l6 -7" fill="none" stroke="#101109" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="82" y="357.55" font-size="13" fill="#ede8d8" xml:space="preserve">Ivory Maze</text>
 <text x="82" y="375.2" font-size="12" fill="#a69e8d" xml:space="preserve">Nintendo 64</text>
-<rect x="56.75" y="398.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<rect x="56.75" y="398.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
 <text x="82" y="401.55" font-size="13" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="82" y="419.2" font-size="12" fill="#a69e8d" xml:space="preserve">Game Boy Advance</text>
-<rect x="56.75" y="442.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
+<rect x="56.75" y="442.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#77786a" stroke-width="1.5"/>
 <text x="82" y="445.55" font-size="13" fill="#ede8d8" xml:space="preserve">Wind Atlas</text>
 <text x="82" y="463.2" font-size="12" fill="#a69e8d" xml:space="preserve">SNES</text>
-<rect x="471" y="500" width="133" height="28" rx="3" fill="#f7d145"/>
+<rect x="471" y="500" width="133" height="28" rx="4" fill="#f7d145"/>
 <text x="483" y="518.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Upload 2 games</text>
-<rect x="396" y="500" width="63" height="28" rx="3" fill="#383b2e"/>
+<rect x="396" y="500" width="63" height="28" rx="4" fill="#383b2e"/>
 <text x="408" y="518.55" font-size="13" fill="#ede8d8" xml:space="preserve">Close</text>
 <text x="648" y="38.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Uploading</text>
-<rect x="648.5" y="48.5" width="599" height="499" rx="5.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
+<rect x="648.5" y="48.5" width="599" height="499" rx="7.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
 <text x="668" y="81.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Scan finished</text>
 <text x="668" y="112.55" font-size="13" fill="#ede8d8" xml:space="preserve">42 games found in RomM, 5 not found.</text>
 <text x="668" y="136.2" font-size="12" fill="#a69e8d" xml:space="preserve">To add the missing games, upload them here, or rename them to match RomM and</text>
 <text x="668" y="152.2" font-size="12" fill="#a69e8d" xml:space="preserve">scan again.</text>
 <text x="668" y="184.55" font-size="13" fill="#ede8d8" xml:space="preserve">Select all</text>
 <text x="1228" y="184.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">2 selected</text>
-<rect x="668.5" y="202.5" width="559" height="181" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
-<rect x="680" y="222" width="16" height="16" rx="3" fill="#383b2e"/>
+<rect x="668.5" y="202.5" width="559" height="181" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<rect x="680" y="222" width="16" height="16" rx="4" fill="#383b2e"/>
 <path d="M683.5 230.0l3 3.5l6 -7" fill="none" stroke="#a69e8d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="706" y="225.55" font-size="13" fill="#ede8d8" xml:space="preserve">Copper Gears</text>
 <text x="706" y="243.2" font-size="12" fill="#a69e8d" xml:space="preserve">SNES</text>
-<rect x="680.75" y="266.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#383b2e" stroke-width="1.5"/>
+<rect x="680.75" y="266.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#383b2e" stroke-width="1.5"/>
 <text x="706" y="269.55" font-size="13" fill="#ede8d8" xml:space="preserve">Glass Archer (Rev 1)</text>
 <text x="706" y="287.2" font-size="12" fill="#a69e8d" xml:space="preserve">Game Boy Advance</text>
-<rect x="680" y="310" width="16" height="16" rx="3" fill="#383b2e"/>
+<rect x="680" y="310" width="16" height="16" rx="4" fill="#383b2e"/>
 <path d="M683.5 318.0l3 3.5l6 -7" fill="none" stroke="#a69e8d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="706" y="313.55" font-size="13" fill="#ede8d8" xml:space="preserve">Ivory Maze</text>
 <text x="706" y="331.2" font-size="12" fill="#a69e8d" xml:space="preserve">Nintendo 64</text>
-<rect x="680.75" y="354.75" width="14.5" height="14.5" rx="2.25" fill="#101109" stroke="#383b2e" stroke-width="1.5"/>
+<rect x="680.75" y="354.75" width="14.5" height="14.5" rx="3.25" fill="#101109" stroke="#383b2e" stroke-width="1.5"/>
 <text x="706" y="357.55" font-size="13" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="706" y="375.2" font-size="12" fill="#a69e8d" xml:space="preserve">Game Boy Advance</text>
 <rect x="1218" y="208" width="6" height="59.5" rx="3" fill="#77786a"/>
@@ -66,14 +66,14 @@
 <rect x="668" y="414" width="207.2" height="4" rx="2" fill="#f7d145"/>
 <text x="668" y="440.2" font-size="12" fill="#a69e8d" xml:space="preserve">Uploaded Copper Gears</text>
 <text x="668" y="456.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM created the platform “snes”</text>
-<rect x="1118" y="500" width="110" height="28" rx="3" fill="#383b2e"/>
+<rect x="1118" y="500" width="110" height="28" rx="4" fill="#383b2e"/>
 <text x="1130" y="518.55" font-size="13" fill="#ede8d8" xml:space="preserve">Stop upload</text>
 <text x="930" y="518.55" font-size="13" fill="#ede8d8" xml:space="preserve">Close, keep uploading</text>
 <text x="24" y="586.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Everything found</text>
-<rect x="24.5" y="596.5" width="599" height="129" rx="5.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
+<rect x="24.5" y="596.5" width="599" height="129" rx="7.5" fill="#2a2d20" stroke="#77786a" stroke-width="1"/>
 <text x="44" y="629.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Scan finished</text>
 <path d="M46.5 656l3 3.5l6 -7" fill="none" stroke="#40a961" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="66" y="660.55" font-size="13" fill="#ede8d8" xml:space="preserve">All 42 games were found in RomM.</text>
-<rect x="541" y="678" width="63" height="28" rx="3" fill="#f7d145"/>
+<rect x="541" y="678" width="63" height="28" rx="4" fill="#f7d145"/>
 <text x="553" y="696.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Close</text>
 </svg>

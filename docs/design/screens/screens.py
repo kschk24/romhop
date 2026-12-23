@@ -13,7 +13,7 @@ ART = [("#5b6b8c", "#c9b27c"), ("#7a4b52", "#d9a48f"), ("#3f6f6a", "#b7cf9a"), (
 def cover(d, x, y, w, h, i):
     """Placeholder art: two flat shapes, no real game art."""
     a, b = ART[i % len(ART)]
-    d.rect(x, y, w, h, a, 6)
+    d.rect(x, y, w, h, a, 8)
     k = i % 3
     if k == 0:
         d.poly([(x + w * (.5 + .28 * math.cos(t * math.pi / 36)), y + h * .5 + w * .28 * math.sin(t * math.pi / 36)) for t in range(72)], b)
@@ -21,32 +21,32 @@ def cover(d, x, y, w, h, i):
         d.poly([(x + w * .16, y + h * .74), (x + w * .5, y + h * .3), (x + w * .84, y + h * .74)], b)
     else:
         for j in range(3):
-            d.rect(x + w * .18, y + h * (.36 + j * .13), w * (.64 - j * .16), h * .06, b, 3)
+            d.rect(x + w * .18, y + h * (.36 + j * .13), w * (.64 - j * .16), h * .06, b, 4)
 
 
 def tile(d, x, y, w, i, state="", selected=False, downloaded=False, art="cover", name=None, plat=None):
     ch = round(w * 4 / 3)
-    d.rect(x, y, w, ch + 32, "raised", 6)
+    d.rect(x, y, w, ch + 32, "raised", 8)
     if art == "cover":
         cover(d, x, y, w, ch, i)
     else:
-        d.rect(x, y, w, ch, "bg", 6)
+        d.rect(x, y, w, ch, "bg", 8)
         d.text(x + w / 2, y + ch / 2, "Loading…" if art == "loading" else "No cover", "text_dim", "bg", 12, anchor="middle")
     p = plat or PLATS[i % len(PLATS)]
-    pw = min(tw(p, 12) + 12, w - 12)
-    d.rect(x + 6, y + 6, pw, 20, "raised", 3)
-    d.text(x + 12, y + 16, p, "text", "raised", 12, w=pw - 12 + .1)
+    pw = min(tw(p, 12) + 12, w - 16)
+    d.rect(x + 8, y + 8, pw, 20, "raised", 4)
+    d.text(x + 14, y + 18, p, "text", "raised", 12, w=pw - 12 + .1)
     if downloaded:
-        d.rect(x + w - 6 - 84, y + ch - 26, 84, 20, "ok", 3)
-        d.text(x + w - 6 - 42, y + ch - 16, "Downloaded", "bg", "ok", 12, anchor="middle")
+        d.rect(x + w - 8 - 84, y + ch - 28, 84, 20, "ok", 4)
+        d.text(x + w - 8 - 42, y + ch - 18, "Downloaded", "bg", "ok", 12, anchor="middle")
     d.checkbox(x + 8, y + ch + 16, "", selected, bg="raised")
     d.text(x + 32, y + ch + 16, name or GAMES[i % len(GAMES)], "text", "raised", 12, w=w - 38)
     if selected:
-        d.rect(x, y, w, ch + 32, r=6, stroke="accent", sw=2)
+        d.rect(x, y, w, ch + 32, r=8, stroke="accent", sw=2)
     elif state == "hover":
-        d.rect(x, y, w, ch + 32, r=6, stroke="border_strong", sw=2)
+        d.rect(x, y, w, ch + 32, r=8, stroke="border_strong", sw=2)
     if state == "focus":
-        d.ring(x, y, w, ch + 32, 6)
+        d.ring(x, y, w, ch + 32, 8)
 
 
 def grid(d, x0, x1, y, bot, sel=(), local=()):
@@ -70,7 +70,7 @@ def filterbar(d, x0, x1, y, search="", platform=None, region=None, count="412 ga
     compact = w < 720
     if compact:
         # below 480 px the platform moves into the Filters menu, so search keeps a usable width
-        pw = 140 if w >= 480 else 0
+        pw = 160 if w >= 480 else 0
         d.field(x0, y, w - 144 - 8 - (pw + 8 if pw else 0), search, "Search games", icon="search", clear=bool(search))
         if pw:
             d.select(x1 - 144 - 8 - pw, y, pw, platform or "Platform", set_=bool(platform))
@@ -121,11 +121,11 @@ def detail(d, x, y, h, state="local"):
         d.text(ix, yy, k, "text_dim", "panel", 12)
         yy += d.para(ix + 84, yy, v, iw - 84, lh=18) + 6
     yy += 10
-    acts = {"local": ["Pull savegames", "Open in RomM", "Open containing folder", "Remove from library"],
-            "expanded": ["Pull savegames", "Open in RomM", "Open containing folder", "Remove from library"],
+    acts = {"local": ["Pull savegames", "Open in RomM", "Open containing folder", "Remove from this device"],
+            "expanded": ["Pull savegames", "Open in RomM", "Open containing folder", "Remove from this device"],
             "remote": ["Download", "Open in RomM"], "nosummary": ["Download", "Open in RomM"],
-            "loading": ["Download"], "failed": ["Pull savegames", "Open containing folder", "Remove from library"]}[state]
-    foot = y + h - 16 - 36 * len(acts) + 8 - (8 if "Remove from library" in acts else 0)
+            "loading": ["Download"], "failed": ["Pull savegames", "Open containing folder", "Remove from this device"]}[state]
+    foot = y + h - 16 - 36 * len(acts) + 8 - (8 if "Remove from this device" in acts else 0)
     if state == "loading":
         d.busy(ix, yy, "Loading details…")
     elif state == "failed":
@@ -146,12 +146,12 @@ def detail(d, x, y, h, state="local"):
     d.rect(x, foot - 13, W, 1, "border")
     yy = foot
     for a in acts:
-        if a == "Remove from library":
+        if a == "Remove from this device":
             yy += 8
-            d.text(ix + iw / 2, yy + 14, "Remove from library…", "error", anchor="middle")
+            d.text(ix + iw / 2, yy + 14, "Remove from this device…", "error", anchor="middle")
         else:
             primary = a == "Download"
-            d.rect(ix, yy, iw, 28, "accent" if primary else "control", 3)
+            d.rect(ix, yy, iw, 28, "accent" if primary else "control", 4)
             d.text(ix + iw / 2, yy + 14, a, "on_accent" if primary else "text", "accent" if primary else "control", bold=primary, anchor="middle")
         yy += 36
 
@@ -159,7 +159,7 @@ def detail(d, x, y, h, state="local"):
 def gallery(done, name, w=1280, h=800, theme=("moss", "dark"), panel=True, sel=(1, 4, 7), dl="idle"):
     s = Shell(name, w, h, theme, detail=panel, title="Gallery")
     x0, x1 = s.x0 + 16, s.cx1 - 16
-    y = filterbar(s, x0, x1, s.top + 14, nsel=len(sel))
+    y = filterbar(s, x0, x1, s.top + 16, nsel=len(sel))
     grid(s, x0, x1, y, s.bot - 1, sel, (0, 4, 5, 8))
     s.scrollbar(s.cx1 - 10, y, s.bot - y - 8, 0, .12)
     if panel:
@@ -202,7 +202,7 @@ def gallery_states(done):
     for i, (t, bar, body) in enumerate(cells):
         x, y = 24 + (i % 2) * 624, 24 + (i // 2) * 236
         label(d, x, y, t)
-        d.rect(x, y + 16, 608, 200, "panel", 6)
+        d.rect(x, y + 16, 608, 200, "panel", 8)
         yy = y + 30
         if bar is not None:
             yy = filterbar(d, x + 16, x + 592, yy, **bar)
@@ -221,35 +221,35 @@ def gallery_states(done):
         tile(d, x, y + 38, 143, i, **k)
     y = 1040
     label(d, 24, y, "Platform menu")
-    d.rect(24, y + 16, 300, 244, "panel", 6)
+    d.rect(24, y + 16, 300, 244, "panel", 8)
     d.select(36, y + 28, 276, "SNES", "open", True)
     menu(d, 36, y + 60, 276, [("All platforms", 412), ("Game Boy Advance", 96), ("Nintendo 64", 41), ("PlayStation 2", 158), ("SNES", 117)], 4, 1)
     label(d, 348, y, "Regions menu: several can be on")
-    d.rect(348, y + 16, 300, 244, "panel", 6)
+    d.rect(348, y + 16, 300, 244, "panel", 8)
     d.select(360, y + 28, 276, "Regions (2)", "open", True)
     menu(d, 360, y + 60, 276, [("Europe", 201), ("Germany", 18), ("Japan", 64), ("USA", 240)], (0, 3), 1, multi=True)
     label(d, 672, y, "Filters menu, narrow window")
-    d.rect(672, y + 16, 300, 244, "panel", 6)
+    d.rect(672, y + 16, 300, 244, "panel", 8)
     d.select(684, y + 28, 144, "Filters (2)", "open", True)
-    d.rect(684, y + 60, 276, 188, "raised", 6, stroke="border_strong")
+    d.rect(684, y + 60, 276, 188, "raised", 8, stroke="border_strong")
     for i, (n, v, on) in enumerate((("Platform", "SNES", True), ("Regions", "Europe", True), ("Languages", "All", False))):
         d.text(696, y + 86 + i * 34, n, "text_dim", "raised", 12)
         d.select(784, y + 72 + i * 34, 164, v, set_=on)
     d.checkbox(696, y + 188, "Downloaded only", bg="raised")
     d.button(696, y + 208, "Clear filters", bg="raised")
     label(d, 996, y, "Sort menu")
-    d.rect(996, y + 16, 260, 244, "panel", 6)
+    d.rect(996, y + 16, 260, 244, "panel", 8)
     d.select(1008, y + 28, 236, "Sort: Name A–Z", "open")
     menu(d, 1008, y + 60, 236, [(n, "") for n in ("Name A–Z", "Name Z–A", "Recently added", "File size", "Release year")], 0, 2)
     done(d)
 
 
 def menu(d, x, y, w, items, on, hot, multi=False):
-    d.rect(x, y, w, 12 + 28 * len(items), "raised", 6, stroke="border_strong")
+    d.rect(x, y, w, 16 + 28 * len(items), "raised", 8, stroke="border_strong")
     for i, (n, c) in enumerate(items):
-        yy, bg = y + 6 + i * 28, "raised"
+        yy, bg = y + 8 + i * 28, "raised"
         if i == hot:
-            d.rect(x + 6, yy, w - 12, 28, "control", 3)
+            d.rect(x + 8, yy, w - 16, 28, "control", 4)
             bg = "control"
         sel = i in on if multi else i == on
         if multi:
@@ -265,33 +265,32 @@ def detail_states(done):
     for i, (s, t) in enumerate([("remote", "Not on this device"), ("loading", "Loading"), ("failed", "Details not loaded"), ("expanded", "Long text, expanded")]):
         x = 24 + i * 304
         label(d, x, 24, t)
-        d.rect(x, 40, 284, 636, "panel", 6)
+        d.rect(x, 40, 284, 636, "panel", 8)
         detail(d, x, 40, 636, s)
     done(d)
 
 
-def srow(d, x, y, name, help_, w, edited=False, col=400):
-    """Label and help on the left. Returns the x of the control column."""
-    n = d.text(x, y, name)
+def srow(d, x, y, name, w, edited=False, col=400):
+    """One-line label (its help is a tooltip). Returns the x of the control column."""
+    n = d.text(x, y + 8, name)
     if edited:
-        d.text(x + n + 10, y, "Edited", "accent", "panel", 12)
-    d.para(x, y + 18, help_, col - 24, "text_dim", size=12, lh=16)
+        d.text(x + n + 10, y + 8, "Edited", "accent", "panel", 12)
     return x + col
 
 
 def swatches(d, x, y, sel, mode, w=120):
     for i, f in enumerate(FAMILIES):
         t, X = THEMES[f, mode], x + i * (w + 12)
-        d.rect(X, y, w, 80, "raised", 6)
-        d.rect(X + 6, y + 6, w - 12, 42, t["bg"], 3)
-        d.rect(X + 30, y + 13, w - 42, 28, t["panel"], 3)
+        d.rect(X, y, w, 80, "raised", 8)
+        d.rect(X + 6, y + 6, w - 12, 42, t["bg"], 4)
+        d.rect(X + 30, y + 13, w - 42, 28, t["panel"], 4)
         for j, c in enumerate(("olive", "yellow", "orange")):
             d.rect(X + 11 + j * 5, y + 11, 5, 32, t[c], 0)
         d.rect(X + 36, y + 20, 34, 3, t["text"], 1.5)
         d.rect(X + 36, y + 28, 22, 3, t["text_dim"], 1.5)
         on = i == sel
         if on:
-            d.rect(X, y, w, 80, r=6, stroke="accent", sw=2)
+            d.rect(X, y, w, 80, r=8, stroke="accent", sw=2)
             d.icon("check", X + 16, y + 64, "text", "raised", 2)
         d.text(X + (28 if on else 12), y + 64, f.capitalize(), "text", "raised", bold=on)
 
@@ -321,18 +320,14 @@ def tools(d, x, y, state="idle", title=True):
     if title:
         d.text(ix, y + 26, "Tools", size=16, bold=True)
         y += 24
-    items = [("Scan local library", "Finds your local games in RomM so their saves can sync."),
-             ("Upload local games", "Adds games to RomM that it does not have yet."),
-             ("Check for updates", "Looks for a new romhop version now."),
-             ("Run setup wizard", "Connection and folders, step by step.")]
+    items = ["Scan local library", "Upload local games", "Check for updates", "Run setup wizard"]
     y += 22
-    for i, (b, h) in enumerate(items):
+    for i, b in enumerate(items):
         lab, st = b, ""
         if state == "scanning" and i < 2:
             lab, st = ("Scanning…" if i == 0 else b), "disabled"
         d.button(ix, y, lab, state=st, w=iw)
-        y += 28 + 14
-        y += d.para(ix, y, h, iw, "text_dim", size=12, lh=16) + 12
+        y += 44
         if state == "scanfailed" and i == 0:
             d.icon("alert", ix + 7, y - 6, "error")
             y += d.para(ix + 22, y - 6, "Scan failed: could not reach romm.local. Check the connection, then scan again.", iw - 22, "error", size=12, lh=16) + 8
@@ -352,73 +347,73 @@ def settings(done, name="settings", part=0, theme=("moss", "dark"), w=1280, h=80
     if part == 0:
         head("Connection")
         y += 30
-        X = srow(s, x0, y, "RomM URL", "Address of your RomM server", w, True, col)
+        X = srow(s, x0, y, "RomM URL", w, True, col)
         s.field(X, y - 6, cw, "http://romm.local:8080")
-        y += 48
-        X = srow(s, x0, y, "API token", "Kept in the system keyring", w, col=col)
+        y += 44
+        X = srow(s, x0, y, "API token", w, col=col)
         s.field(X, y - 6, cw, "", "Stored. Leave empty to keep it.")
-        y += 64
+        y += 60
         if h < 700:
             head("Folders")
             y += 30
-            X = srow(s, x0, y, "ROMs folder", "Where your games are stored", w, col=col)
+            X = srow(s, x0, y, "ROMs folder", w, col=col)
             b = s.button(x1 - 12, y - 6, "Browse…", right=True)
             s.field(X, y - 6, cw - b - 8, "~/ROMs")
-            y += 48
-            X = srow(s, x0, y, "Saves folder", "Where RetroArch keeps save files", w, col=col)
+            y += 44
+            X = srow(s, x0, y, "Saves folder", w, col=col)
             b = s.button(x1 - 12, y - 6, "Browse…", right=True)
             s.field(X, y - 6, cw - b - 8, "~/.config/retroarch/saves")
         else:
             head("Folders")
             y += 30
-            for n, hp, v in (("ROMs folder", "Where your games are stored", "~/ROMs"), ("Saves folder", "Where RetroArch keeps save files", "~/.config/retroarch/saves"),
-                             ("States folder", "Where RetroArch keeps save states", "~/.config/retroarch/states")):
-                X = srow(s, x0, y, n, hp, w, col=col)
+            for n, v in (("ROMs folder", "~/ROMs"), ("Saves folder", "~/.config/retroarch/saves"),
+                             ("States folder", "~/.config/retroarch/states")):
+                X = srow(s, x0, y, n, w, col=col)
                 b = s.button(x1 - 12, y - 6, "Browse…", right=True)
                 s.field(X, y - 6, cw - b - 8, v)
-                y += 48
+                y += 44
             y += 16
             head("Appearance")
             y += 30
-            X = srow(s, x0, y, "Color theme", "Applies when you save", w, True, col=col)
+            X = srow(s, x0, y, "Color theme", w, True, col=col)
             swatches(s, X, y - 8, 0, theme[1])
             y += 96
-            X = srow(s, x0, y, "Light or dark", "System follows your desktop", w, col=col)
+            X = srow(s, x0, y, "Light or dark", w, col=col)
             s.segmented(X, y - 6, ["System", "Light", "Dark"], 0)
     else:
-        def box(n, hp, on):
+        def box(n, on):
             nonlocal y
-            X = srow(s, x0, y, n, hp, w, col=col)
+            X = srow(s, x0, y, n, w, col=col)
             s.checkbox(X, y + 6, "On" if on else "Off", on)
             y += 44
         if part == 1:
             head("Save sync")
             y += 30
-            box("Save sync", "Sends changed saves to RomM after you play", True)
-            X = srow(s, x0, y, "Wait before sync", "Time after the last change before a save is sent", w, True, col)
+            box("Save sync", True)
+            X = srow(s, x0, y, "Wait before sync", w, True, col)
             s.field(X, y - 6, 120, "5s", state="error")
             s.text(X + 132, y + 8, "Enter a number, for example 5", "error", size=12)
             y += 44
-            box("Saves sorted by core", "Turn on if RetroArch does the same", False)
-            box("States sorted by core", "Turn on if RetroArch does the same", False)
+            box("Saves sorted by core", False)
+            box("States sorted by core", False)
             y += 16
         head("Downloads and uploads")
         y += 30
-        for n, hp, v, u in (("Download limit", "0 means no limit", "0", "KB/s"), ("Upload chunk size", "Larger is faster. Lower it if uploads fail.", "10", "MB"),
-                            ("Wait for RomM import", "After an upload. 0 skips the import.", "120", "seconds")):
-            X = srow(s, x0, y, n, hp, w, col=col)
+        for n, v, u in (("Download limit", "0", "KB/s"), ("Upload chunk size", "10", "MB"),
+                            ("Wait for RomM import", "120", "seconds")):
+            X = srow(s, x0, y, n, w, col=col)
             s.field(X, y - 6, 120, v)
             s.text(X + 132, y + 8, u, "text_dim", size=12)
             y += 44
         y += 16
         head("App")
         y += 30
-        box("Start on login", "Starts hidden in the system tray", False)
+        box("Start on login", False)
         if part == 2:
-            box("Desktop notifications", "Sync, downloads and errors, while hidden", False)
-            box("Check for updates at start", "Only looks. You decide when to install.", True)
-            box("Include pre-releases", "Offers early versions, which may have bugs", False)
-            box("Debug log", "Writes more detail to the log file", False)
+            box("Desktop notifications", False)
+            box("Check for updates at start", True)
+            box("Include pre-releases", False)
+            box("Debug log", False)
     sb = s.bot - 52
     s.scrollbar(s.cx1 - 10, s.top + 56, sb - s.top - 64, (0, .3, .54)[part], .46)
     savebar(s, s.x0, s.cx1, sb, ("dirty", "error", "clean")[part])
@@ -437,24 +432,24 @@ def settings_states(done):
     label(d, 24, y, "Save bar")
     for i, k in enumerate(["clean", "dirty", "saving", "saved", "warning", "error"]):
         yy = y + 16 + i * 62
-        d.rect(24, yy, 700, 52, "panel", 6)
+        d.rect(24, yy, 700, 52, "panel", 8)
         savebar(d, 24, 724, yy, k)
         d.text(740, yy + 26, k, "text_dim", "bg", 12)
     y = 424
     label(d, 24, y, "API token")
-    d.rect(24, y + 16, 700, 122, "panel", 6)
+    d.rect(24, y + 16, 700, 122, "panel", 8)
     for i, (t, v, p) in enumerate([("stored", "", "Stored. Leave empty to keep it."), ("not set", "", "rmm_…"), ("typing", "•" * 24, "")]):
         d.text(40, y + 42 + i * 36, t, "text_dim", "panel", 12)
         d.field(140, y + 28 + i * 36, 400, v, p, "focus" if v else "")
     y = 586
     label(d, 24, y, "Search without a hit")
-    d.rect(24, y + 16, 700, 190, "panel", 6)
+    d.rect(24, y + 16, 700, 190, "panel", 8)
     d.field(40, y + 30, 280, "wallpaper", "", icon="search", clear=True)
     empty(d, 40, y + 92, "No settings match", "Nothing found for “wallpaper”.", ["Clear search"])
     for i, (t, k) in enumerate([("Tools: scan running", "scanning"), ("Tools: scan failed", "scanfailed")]):
         yy = 24 + i * 404
         label(d, 900, yy, t)
-        d.rect(900, yy + 16, 284, 376 if i == 0 else 416, "panel", 6)
+        d.rect(900, yy + 16, 284, 376 if i == 0 else 416, "panel", 8)
         tools(d, 900, yy + 16, k)
     done(d)
 
@@ -466,7 +461,7 @@ def activity(done, name="activity", nothing=False):
     s.text(x0 + 92, s.top + 31, "Since romhop started, newest first", "text_dim", size=12)
     rows = [("14:32:08", "Downloaded Frog Quest (USA)", 0), ("14:31:40", "Could not download Paper Kingdom: the server closed the connection. romhop continues with the next game.", 1),
             ("14:30:12", "Synced Lantern Bay.srm", 0), ("14:28:55", "Sync failed for Night Courier.state1: RomM has no game for this save. Run a scan in Settings, then play again. If the game is not in RomM yet, upload it first.", 1),
-            ("14:25:31", "Pulled saves: 3 written, 1 skipped, 0 kept", 0), ("14:22:10", "Settings saved", 0), ("14:20:03", "Uploaded Copper Gears", 0),
+            ("14:25:31", "3 savegames downloaded, 1 already up to date", 0), ("14:22:10", "Settings saved", 0), ("14:20:03", "Uploaded Copper Gears", 0),
             ("14:19:58", "Save sync is on", 0), ("14:19:57", "Connected to romm.local", 0)]
     y = s.top + 72
     if nothing:
@@ -523,12 +518,12 @@ def download_card(d, x0, x1, y, state="downloading", small=False):
     installing | a key of PROBLEMS."""
     gw = 200 if small else 380
     split = x1 - gw - 32  # left edge of the graph's card
-    d.rect(x0, y, split - 8 - x0, 124, "raised", 6)
-    d.rect(split, y, x1 - split, 124, "raised", 6)
+    d.rect(x0, y, split - 8 - x0, 124, "raised", 8)
+    d.rect(split, y, x1 - split, 124, "raised", 8)
     tx, r = x0 + 103, split - 8 - 16
     speed(d, split + 16, y, gw, state in ("downloading", "unknown"))
     if state in ("installing", "paused_update"):
-        d.rect(x0 + 12, y + 12, 75, 100, "control", 6)
+        d.rect(x0 + 12, y + 12, 75, 100, "control", 8)
         d.icon("update", x0 + 49.5, y + 62, "accent", "control")
         if state == "installing":
             d.text(tx, y + 20, "Installing the update…", bg="raised", bold=True)
@@ -579,7 +574,7 @@ def row_back(d, x0, x1, y, state):
         d.ring(x0, y, x1 - x0, 38)
     if state != "hover":
         return "panel", "text_dim"
-    d.rect(x0, y, x1 - x0, 38, "control", 3)
+    d.rect(x0, y, x1 - x0, 38, "control", 4)
     return "control", "text"
 
 
@@ -587,9 +582,9 @@ def queue_row(d, x0, x1, y, game, state=""):
     name, plat, size, art = game
     cy, mid = y + 19, x0 + (x1 - x0) * .52
     bg, dim = row_back(d, x0, x1, y, state)
-    d.icon("grip", x0 + 12.5, cy, "text_dim", bg)
+    d.icon("grip", x0 + 12, cy, "text_dim", bg)
     cover(d, x0 + 28, y + 3, 24, 32, art)
-    d.text(x0 + 62, cy, name, bg=bg, w=mid - x0 - 74)
+    d.text(x0 + 60, cy, name, bg=bg, w=mid - x0 - 72)
     d.text(mid, cy, plat, dim, bg, 12)
     d.text(x1 - 72, cy, size, dim, bg, 12, anchor="end")
     d.icon("to_top", x1 - 44, cy, "text_dim", bg)
@@ -599,10 +594,10 @@ def queue_row(d, x0, x1, y, game, state=""):
 def update_row(d, x0, x1, y, text=UPDATE + LATER, state=""):
     cy = y + 19
     bg, dim = row_back(d, x0, x1, y, state)
-    d.rect(x0, y + 2, x1 - x0, 34, r=3, stroke="border_strong", dash="4 4")
-    d.icon("grip", x0 + 12.5, cy, "text_dim", bg)
-    d.icon("update", x0 + 39, cy, "accent", bg)
-    d.text(x0 + 62, cy, text, dim, bg, 12, w=x1 - x0 - 90)
+    d.rect(x0, y + 2, x1 - x0, 34, r=4, stroke="border_strong", dash="4 4")
+    d.icon("grip", x0 + 12, cy, "text_dim", bg)
+    d.icon("update", x0 + 40, cy, "accent", bg)
+    d.text(x0 + 60, cy, text, dim, bg, 12, w=x1 - x0 - 88)
     d.icon("x", x1 - 16, cy, "text_dim", bg)
 
 
@@ -613,8 +608,8 @@ def finished_row(d, x0, x1, y, entry, state=""):
     bg, dim = row_back(d, x0, x1, y, state)
     cover(d, x0 + 28, y + 3, 24, 32, art)
     d.icon(*(("check", x0 + 12, cy, "ok") if when else ("alert", x0 + 12, cy, "error")), bg=bg)
-    n = d.text(x0 + 62, cy, name, bg=bg)
-    d.text(x0 + 62 + n + 16, cy, info, dim if when else "error", bg, 12, w=x1 - x0 - 62 - n - 128)
+    n = d.text(x0 + 60, cy, name, bg=bg)
+    d.text(x0 + 60 + n + 16, cy, info, dim if when else "error", bg, 12, w=x1 - x0 - 60 - n - 128)
     if when:
         d.text(x1 - 8, cy, when, dim, bg, 12, anchor="end")
     else:
@@ -689,7 +684,7 @@ def downloads_states(done):
     head("Top card at 1280 px")
     for name, state in cards:
         s.text(24, y, name, "text_dim", "bg", 12)
-        s.rect(24, y + 12, wide[1] - wide[0] + 32, 140, "panel", 6)
+        s.rect(24, y + 12, wide[1] - wide[0] + 32, 140, "panel", 8)
         download_card(s, 40, 40 + wide[1] - wide[0], y + 20, state)
         y += 176
     head("Top card at 820 px")
@@ -699,7 +694,7 @@ def downloads_states(done):
         if state == "roms":
             name, state = "ROMs folder unusable, longest text: cut after 4 lines", "roms_long"
         s.text(x, y, name, "text_dim", "bg", 12)
-        s.rect(x, y + 12, cw + 16, 140, "panel", 6)
+        s.rect(x, y + 12, cw + 16, 140, "panel", 8)
         download_card(s, x + 8, x + 8 + cw, y + 20, state, True)
         y += 176 * (i % 2)
 
@@ -707,12 +702,12 @@ def downloads_states(done):
         head(f"Screen without a card at {width} px")
         w = b - a
         s.text(24, y, "Nothing to download, some finished", "text_dim", "bg", 12)
-        s.rect(24, y + 12, w + 32, 206, "panel", 6)
+        s.rect(24, y + 12, w + 32, 206, "panel", 8)
         downloads_title(s, 40, y + 12, False)
         finished_list(s, 40, 40 + w, y + 74)
         y += 244
         s.text(24, y, "Nothing at all", "text_dim", "bg", 12)
-        s.rect(24, y + 12, w + 32, 176, "panel", 6)
+        s.rect(24, y + 12, w + 32, 176, "panel", 8)
         downloads_title(s, 40, y + 12, False)
         empty(s, 40, y + 76, "No downloads yet", "Select games in the library to download them.", ["Go to library"])
         y += 220
@@ -735,18 +730,18 @@ def downloads_states(done):
         w = b - a
         for name, draw in rows:
             s.text(24, y, name, "text_dim", "bg", 12)
-            s.rect(24, y + 12, w + 32, 54, "panel", 6)
+            s.rect(24, y + 12, w + 32, 54, "panel", 8)
             draw(s, 40, 40 + w, y + 20)
             y += 86
         s.text(24, y, "Dragging: the line shows where the row lands", "text_dim", "bg", 12)
-        s.rect(24, y + 12, w + 32, 134, "panel", 6)
+        s.rect(24, y + 12, w + 32, 134, "panel", 8)
         queue_row(s, 40, 40 + w, y + 20, game)
         queue_row(s, 40, 40 + w, y + 60, QUEUE[2])
         queue_row(s, 40, 40 + w, y + 100, pixel, "hover")  # the dragged row
         s.rect(40, y + 58, w, 2, "accent")
         y += 174
         s.text(24, y, "Icon button tooltips", "text_dim", "bg", 12)
-        s.rect(24, y + 12, w + 32, 86, "panel", 6)
+        s.rect(24, y + 12, w + 32, 86, "panel", 8)
         queue_row(s, 40, 40 + w, y + 20, pixel, "hover")
         s.tooltip(40 + w - 139 - 8 - 96, y + 62, "Move to top")
         s.tooltip(40 + w - 139, y + 62, "Remove from queue")
@@ -766,7 +761,7 @@ def downloads_states(done):
     for width, x1, bar in (("1280", 966, 922), ("820", 638, 594)):
         head(f"Footer at {width} px")
         for name, dl, k in footers:
-            s.rect(56, y, bar, 40, "panel", 6)
+            s.rect(56, y, bar, 40, "panel", 8)
             s.footer(dl, y=y, x1=x1, **{"downloads": "Show downloads", **k})
             s.text(56 + bar + 24, y + 20, name, "text_dim", "bg", 12)
             y += 46
@@ -831,20 +826,20 @@ def wizard(d, x, y, w, h, page=0, state="", first=True):
             d.text(ix, y + h - 34, "Set a ROMs folder first", "text_dim", "raised", 12)
     else:
         d.text(ix, yy, "romhop saves these settings:", bg="raised")
-        for i, (k, v) in enumerate((("RomM", "romm.local:8080"), ("ROMs", "~/ROMs"), ("Saves", "~/.config/retroarch/saves"))):
+        for i, (k, v) in enumerate((("RomM", "romm.local:8080"), ("ROMs", "~/ROMs"), ("Saves", "~/.config/retroarch/saves"), ("States", "~/.config/retroarch/states"))):
             d.text(ix, yy + 28 + i * 22, k, "text_dim", "raised", 12)
             d.text(ix + 64, yy + 28 + i * 22, v, bg="raised")
-        d.checkbox(ix, yy + 110, "Scan the local library now", state != "problem", bg="raised")
-        d.para(ix + 24, yy + 132, "Lets saves sync for games you already have.", iw - 24, "text_dim", "raised", 12, 16)
+        d.checkbox(ix, yy + 132, "Scan the local library now", state != "problem", bg="raised")
+        d.para(ix + 24, yy + 154, "Lets savegames sync for games you already have.", iw - 24, "text_dim", "raised", 12, 16)
         if state == "problem":
-            note(d, ix, yy + 168, "ROMs folder /mnt/roms is not writable. Go back and choose one you own.", iw)
+            note(d, ix, yy + 190, "ROMs folder /mnt/roms is not writable. Go back and choose one you own.", iw)
         busy = state == "saving"
         foot(d, x, y, w, h, [("Saving…" if busy else "Finish", "primary", "disabled" if busy else ""), ("Back", "secondary", "disabled" if busy else ""), ("Cancel", "ghost", "disabled" if busy else "")])
 
 
 def rows_box(d, x, y, w, h, rows, two=False):
     """Checkbox list on `bg`. rows: (name, right text, checked, disabled)."""
-    d.rect(x, y, w, h, "bg", 3, stroke="border_strong")
+    d.rect(x, y, w, h, "bg", 4, stroke="border_strong")
     rh = 44 if two else 28
     for i, (n, p, on, off) in enumerate(rows):
         yy = y + 6 + rh * i + rh / 2
@@ -916,7 +911,7 @@ def scan(d, x, y, w, h, state="list"):
     d.text(ix, yy, "42 games found in RomM, 5 not found.", bg="raised")
     yy += 24
     if state != "uploading":
-        yy += note(d, ix, yy, "2 games share a file name. romhop tells their saves apart by RetroArch core.", iw, "warn") + 4
+        yy += note(d, ix, yy, "2 games share a file name. romhop tells their savegames apart by RetroArch core.", iw, "warn") + 4
     d.para(ix, yy, "To add the missing games, upload them here, or rename them to match RomM and scan again.", iw, "text_dim", "raised", 12, 16)
     yy += 42
     b = d.button(ix - 12, yy - 8, "Select all", "ghost", bg="raised")
@@ -937,20 +932,20 @@ def scan(d, x, y, w, h, state="list"):
 
 
 def conflict(d, x, y, w, h, unknown=False):
-    d.card(x, y, w, h, "Which save do you want to keep?")
+    d.card(x, y, w, h, "Which savegame do you want to keep?")
     ix, iw = x + 20, w - 40
     d.text(ix, y + 60, "Lantern Bay.srm", bg="raised", bold=True)
     d.text(ix, y + 80, "is different on this device and in RomM.", "text_dim", "raised")
     cw = (iw - 12) / 2
     for i, (t, v, tag) in enumerate((("This device", "2026-12-21 14:03", ""), ("RomM", "Time unknown" if unknown else "2026-12-22 09:40", "" if unknown else "Newer"))):
         X = ix + i * (cw + 12)
-        d.rect(X, y + 100, cw, 64, "bg", 3, stroke="border_strong")
+        d.rect(X, y + 100, cw, 64, "bg", 4, stroke="border_strong")
         d.text(X + 12, y + 120, t, "text_dim", "bg", 12)
         d.text(X + 12, y + 144, v, "text", "bg")
         if tag:
             d.text(X + cw - 12, y + 120, tag, "accent", "bg", 12, True, "end")
-    d.para(ix, y + 188, "The RomM save would replace the file on this device. This cannot be undone.", iw, "text_dim", "raised", 12, 16)
-    foot(d, x, y, w, h, [("Use RomM save", "secondary", ""), ("Keep this device's save", "secondary", "focus")])
+    d.para(ix, y + 188, "The RomM savegame would replace the file on this device. This cannot be undone.", iw, "text_dim", "raised", 12, 16)
+    foot(d, x, y, w, h, [("Use RomM savegame", "secondary", ""), ("Keep this device's savegame", "secondary", "focus")])
 
 
 def remove(d, x, y, w, h, state="simple"):
@@ -959,14 +954,14 @@ def remove(d, x, y, w, h, state="simple"):
     ix, iw, yy = x + 20, w - 40, y + 60
     if many:
         yy += note(d, ix, yy, "2 of them are not in RomM. You cannot download them again:", iw) + 4
-        d.rect(ix, yy - 6, iw, 60, "bg", 3, stroke="error")
+        d.rect(ix, yy - 6, iw, 60, "bg", 4, stroke="error")
         for i, g in enumerate(("Copper Gears", "Glass Archer (Rev 1)")):
             d.text(ix + 12, yy + 10 + i * 24, g, "text", "bg")
         yy += 78
     else:
         yy += d.para(ix, yy, "This deletes the game files. You can download the game again from RomM.", iw, "text", "raised") + 12
     off = state == "busy"
-    d.checkbox(ix, yy, "Also delete save files and savestates", False, "disabled" if off else "", bg="raised")
+    d.checkbox(ix, yy, "Also delete savegames and savestates", False, "disabled" if off else "", bg="raised")
     yy += 32
     if many:
         on = state in ("ready", "busy", "error")
@@ -981,7 +976,7 @@ def remove(d, x, y, w, h, state="simple"):
 def in_shell(done, name, fn, size, *a, w=1280, h=800, theme=("moss", "dark"), panel=True, **k):
     s = Shell(name, w, h, theme, detail=panel, title=name)
     x0, x1 = s.x0 + 16, s.cx1 - 16
-    y = filterbar(s, x0, x1, s.top + 14, nsel=3)
+    y = filterbar(s, x0, x1, s.top + 16, nsel=3)
     grid(s, x0, x1, y, s.bot - 1, (1, 4, 7), (0, 4, 5, 8))
     if panel:
         detail(s, s.cx1 + 12, s.top, s.bot - s.top)

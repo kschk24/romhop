@@ -19,7 +19,7 @@ a mockup or a written rule.
 ## Detail panel
 - Closed; loading; failed; loaded without summary; short summary; long summary collapsed and expanded.
 - Fields appear only when set: platform, regions, languages, revision, size, year, genres.
-- Actions, not local: Download, Open in RomM. Local: Pull savegames, Open in RomM, Open containing folder, Remove from library.
+- Actions, not local: Download, Open in RomM. Local: Pull savegames, Open in RomM, Open containing folder, Remove from this device.
 
 ## Footer
 - Download: nothing selected, N selected, running (size known / unknown), cancelling, queued, update queued, item failed, finished, finished with failures, cancelled, Remove (N).

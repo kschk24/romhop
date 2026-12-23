@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-23T17:55:57Z'
-updated_date: '2026-12-23T18:41:11Z'
+updated_date: '2026-12-23T18:50:19Z'
 field_updated_at:
   status: '2026-12-23T18:06:39.133Z'
   assignee: '2026-12-23T18:06:39.133Z'
-  content: '2026-12-23T18:41:11.475Z'
+  content: '2026-12-23T18:50:19.664Z'
 labels:
   - rust-gui
 dependencies: []
@@ -25,6 +25,8 @@ workflow_history:
     checked: {ac: [1, 2, 3, 4, 8]}
   - at: '2026-12-23T18:41:11Z'
     checked: {ac: [5]}
+  - at: '2026-12-23T18:50:19Z'
+    checked: {ac: [6, 7]}
 ---
 
 ## Description
@@ -53,8 +55,8 @@ Not changing: "·" separators, the three tab colors, window buttons on the strip
 - [x] #3 No visible text says "save files" or "save states" outside the two folder labels and their settings; CONTEXT.md matches
 - [x] #4 No "(s)" plurals; the pull result is a sentence without zero counts
 - [x] #5 Settings shows no help lines; the kept facts are tooltips
-- [ ] #6 Game description and What's new use IBM Plex Sans
-- [ ] #7 Radius and spacing are on the 4px grid, and the mockups match
+- [x] #6 Game description and What's new use IBM Plex Sans
+- [x] #7 Radius and spacing are on the 4px grid, and the mockups match
 - [x] #8 The default platform filter label is not truncated at the minimum window width
 <!-- AC:END -->
 
@@ -76,4 +78,6 @@ PR 2 open: AC 6 and 7; regenerating the mockups MUST also pick up the PR 1 wordi
 Also replaced the "(s)" plurals in upload messages (core, CLI) with a shared helper, romhop_core::model::counted.
 
 AC 5: tooltips tested by hand in the running app.
+
+PR 2 implemented on feat/gui-prose-font-grid, stacked on PR 1: IBM Plex Sans 1.3.6 (Regular and Bold, official IBM release) with licence in both packaging scripts; radius 4/8 and grid spacing; mockups regenerated, including the PR 1 wording. Heights, stripe-frame geometry and icon-centring offsets left as they were. Not yet tested by hand.
 <!-- SECTION:NOTES:END -->

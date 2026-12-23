@@ -54,16 +54,16 @@ def shell_states():
         y += 20
     head("Tabs: hover (Settings), focus (Activity), active (Library)")
     s.raw(f'<g transform="translate(0 {y - 60})">')
-    s.rect(68, 60, 1144, 36, "panel", 6)
+    s.rect(68, 60, 1144, 36, "panel", 8)
     s.route = 0
     s.tabs({1: "hover", 2: "focus", "upload": "focus"})
     s.end()
-    s.rect(68, 104, 1144, 20, "panel", 6)
+    s.rect(68, 104, 1144, 20, "panel", 8)
     s.raw("</g>")
     y += 88
     head("Update banner, in the empty part of the header (x 336 to 1212)")
     for k in ("available", "prerelease", "blocked", "queued", "downloading", "ready", "failed"):
-        s.rect(336 - 12, y, 1212 - 336 + 24, 40, "panel", 6)
+        s.rect(336 - 12, y, 1212 - 336 + 24, 40, "panel", 8)
         s.text(24, y + 20, k, "text_dim", "bg", 12)
         s.update(k, y, 1212)
         y += 46
@@ -74,14 +74,14 @@ def shell_states():
             ("cancelling", "ok", "starting", "cancelling"), ("failed", "error", "error", "finished, failed"), ("done", "ok", "watching", "finished"),
             ("cancelled", "ok", "watching", "cancelled"), ("leftover", "ok", "watching", "cancelled, queue left")]
     for dl, lamp, sync, note in rows:
-        s.rect(56, y, 922, 40, "panel", 6)
+        s.rect(56, y, 922, 40, "panel", 8)
         s.footer(dl, lamp, sync, y, 966)
         s.text(996, y + 20, note, "text_dim", "bg", 12)
         y += 46
     y += 14
     head("Footer at the 820 px minimum (content x 68 to 638)")
     for dl, lamp, sync, note in (rows[1], rows[4], rows[6]):
-        s.rect(56, y, 594, 40, "panel", 6)
+        s.rect(56, y, 594, 40, "panel", 8)
         s.footer(dl, lamp, sync, y, 638)
         s.text(668, y + 20, note, "text_dim", "bg", 12)
         y += 46
@@ -92,7 +92,7 @@ def shell_states():
 def widgets(name, theme):
     d = Doc(name, 1280, 800, theme, "Shared widgets")
     d.rect(0, 0, 1280, 800, "bg")
-    d.rect(16, 16, 1248, 768, "panel", 6)
+    d.rect(16, 16, 1248, 768, "panel", 8)
 
     def head(x, y, t):
         d.text(x, y, t, "accent", "panel", 13, True)
@@ -143,12 +143,12 @@ def widgets(name, theme):
     d.text(X + 192, 132, "open", "text_dim", "panel", 12)
     d.select(X + 192, 144, 176, "All platforms", "open")
     mx, my = X + 128, 176
-    d.rect(mx, my, 240, 156, "raised", 6, stroke="border_strong")
+    d.rect(mx, my, 240, 156, "raised", 8, stroke="border_strong")
     for i, (n, c) in enumerate([("All platforms", 412), ("Game Boy Advance", 96), ("Nintendo 64", 41), ("PlayStation 2", 158), ("SNES", 117)]):
         y = my + 6 + i * 28
         bg = "raised"
         if i == 1:
-            d.rect(mx + 6, y, 228, 28, "control", 3)
+            d.rect(mx + 6, y, 228, 28, "control", 4)
             bg = "control"
         if i == 0:
             d.icon("check", mx + 18, y + 14, "text", bg, 2)
