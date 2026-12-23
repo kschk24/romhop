@@ -1574,6 +1574,33 @@ fn download_now_while_unpacking_runs_the_chosen_game_next() {
 }
 
 #[test]
+fn download_now_while_cancelling_announces_the_chosen_game() {
+    let mut env = Env::new();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let chosen = seen.clone();
+    *env.on_event.lock().unwrap() = Some(Box::new(move |manager, event| {
+        let cancelling = |s: &DownloadsState| s.current.as_ref().is_some_and(|c| c.phase == Phase::Cancelling);
+        if let ManagerEvent::Changed(state) = event
+            && cancelling(state)
+            && chosen.lock().unwrap().is_empty()
+        {
+            manager.download_now(game(3));
+            let state = manager.state();
+            chosen.lock().unwrap().push((cancelling(&state), state.chosen));
+        }
+    }));
+    env.server.set(|b| b.hold.insert(1));
+    env.manager.add(roms(&[1, 2, 3]));
+    env.start();
+    env.until_requested(1);
+    env.manager.cancel_current(1);
+    env.server.release(1);
+    env.until_done();
+    assert_eq!(*seen.lock().unwrap(), [(true, Some(3))]);
+    assert_eq!(env.server.requested(), [1, 3, 2]);
+}
+
+#[test]
 fn the_chosen_game_is_the_one_that_will_take_the_card() {
     let env = three_with_the_first_stalled();
     env.manager.download_now(game(2));

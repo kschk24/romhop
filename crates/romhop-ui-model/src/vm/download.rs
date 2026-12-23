@@ -364,7 +364,11 @@ pub(super) fn front_entry(state: &DownloadsState) -> Option<&QueueEntry> {
 pub(super) fn switching_to(state: &DownloadsState) -> Option<&QueuedGame> {
     let current = state.current.as_ref()?;
     match state.waiting.first()? {
-        QueueEntry::Game(game) if current.phase != Phase::Finishing && state.chosen == Some(game.rom.id) => Some(game),
+        QueueEntry::Game(game)
+            if !matches!(current.phase, Phase::Finishing | Phase::Cancelling) && state.chosen == Some(game.rom.id) =>
+        {
+            Some(game)
+        }
         _ => None,
     }
 }

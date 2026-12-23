@@ -135,7 +135,7 @@ pub struct Remaining {
 pub struct DownloadsState {
     pub current: Option<Current>,
     /// Rom id of the game that takes the card from `current` because of "Download now": once `current` has
-    /// stopped, or after it when it is being unpacked. It is the first of `waiting` then.
+    /// stopped, or after it when it is being unpacked or cancelled. It is the first of `waiting` then.
     pub chosen: Option<i64>,
     /// Without the current game. While paused or stopped, the front entry is the first one here.
     pub waiting: Arc<[QueueEntry]>,

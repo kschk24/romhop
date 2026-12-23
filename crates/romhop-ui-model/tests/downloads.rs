@@ -573,6 +573,14 @@ fn a_switch_on_a_paused_queue_reads_as_paused() {
 }
 
 #[test]
+fn while_cancelling_the_chosen_row_starts_next() {
+    let v = vm(switch(Phase::Cancelling, 3, &[3, 2], Halt::None));
+    assert_eq!(v.card().unwrap().game, Some(1));
+    assert_eq!(v.starts_next(), Some(3));
+    assert!(!v.switching());
+}
+
+#[test]
 fn while_unpacking_the_chosen_row_starts_next() {
     let v = vm(switch(Phase::Finishing, 3, &[3, 2], Halt::None));
     let card = v.card().unwrap();

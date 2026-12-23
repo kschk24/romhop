@@ -360,7 +360,10 @@ impl Inner {
     /// still queued. That is the asked one, or what was moved above it since.
     fn chosen(&self) -> Option<i64> {
         let running = self.running.as_ref()?;
-        if !matches!(running.phase, Phase::Switching | Phase::Pausing | Phase::Finishing) {
+        if !matches!(
+            running.phase,
+            Phase::Switching | Phase::Pausing | Phase::Finishing | Phase::Cancelling
+        ) {
             return None;
         }
         self.position(running.switch_to?)?;
