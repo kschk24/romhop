@@ -5326,7 +5326,7 @@ dependencies = [
 
 [[package]]
 name = "romhop"
-version = "0.2.0-beta.3"
+version = "0.2.0-beta.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -5342,7 +5342,7 @@ dependencies = [
 
 [[package]]
 name = "romhop-cli"
-version = "0.2.0-beta.3"
+version = "0.2.0-beta.4"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5358,7 +5358,7 @@ dependencies = [
 
 [[package]]
 name = "romhop-core"
-version = "0.2.0-beta.3"
+version = "0.2.0-beta.4"
 dependencies = [
  "chrono",
  "keyring",
@@ -5382,7 +5382,7 @@ dependencies = [
 
 [[package]]
 name = "romhop-gui"
-version = "0.2.0-beta.3"
+version = "0.2.0-beta.4"
 dependencies = [
  "anyhow",
  "gpui-pre",
@@ -5399,7 +5399,7 @@ dependencies = [
 
 [[package]]
 name = "romhop-ui-model"
-version = "0.2.0-beta.3"
+version = "0.2.0-beta.4"
 dependencies = [
  "chrono",
  "log",
