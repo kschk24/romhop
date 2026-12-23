@@ -1,4 +1,4 @@
-//! Gallery busy-state selection (TASK-072.20). Pure logic; the animation is `romhop_gui::widgets::busy`.
+//! Gallery busy-state selection. Pure logic; the animation is `romhop_gui::widgets::busy`.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BusyState {
@@ -10,8 +10,8 @@ pub enum BusyState {
     Loaded,
 }
 
-/// Priority: error shown only when nothing is busy; `Scanning` beats `Loading`; `NotConfigured` beats all
-/// except an active scan/load after the wizard finished (a connection exists, never show the empty state then).
+/// Priority: error shown only when nothing is busy; `Scanning` beats `Loading`. `NotConfigured` beats all
+/// except an active scan/load after the wizard finished: a connection exists, so never show the empty state then.
 pub fn select(configured: bool, loading: bool, scanning: bool, error: Option<&str>) -> BusyState {
     if scanning {
         BusyState::Scanning

@@ -1,4 +1,4 @@
-//! Saves and states endpoints of `RommClient` (port of `list_saves`, `upload_save`, `download_save_content`, and the state twins).
+//! Saves and states endpoints of `RommClient`.
 //! Same `impl RommClient` split as `romm_content.rs`; helpers `send_get`, `url`, `auth_header`, `agent` are `pub(crate)`.
 use std::io::Write;
 

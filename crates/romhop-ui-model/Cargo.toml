@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
-# GUI view-models, service traits, typed events and in-memory fakes. Never depends on gpui (spec §11).
+# GUI view-models, service traits, typed events and in-memory fakes. MUST NOT depend on gpui (spec §11).
 [dependencies]
 log = "0.4"
 romhop-core = { path = "../romhop-core" }

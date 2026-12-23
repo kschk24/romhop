@@ -15,7 +15,7 @@ pub struct SyncIndicator {
     vm: SyncVm,
     /// Token of the running watch loop; `None` = not running.
     cancel: Option<CancelToken>,
-    /// Bumped per started run, so a finished old run never clears a newer run's token.
+    /// Bumped per started run, so a finished old run MUST NOT clear a newer run's token.
     run_id: u64,
 }
 

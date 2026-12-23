@@ -14,8 +14,6 @@ def _error(msg="Something broke"):
     return ActivityEvent(kind=ActivityKind.ERROR, message=msg)
 
 
-# --- ActivityLogView unit tests ---
-
 def test_load_populates_rows(qtbot):
     view = ActivityLogView()
     qtbot.addWidget(view)
@@ -63,7 +61,6 @@ def test_row_includes_timestamp(qtbot):
     qtbot.addWidget(view)
     view.load([_event("test msg")])
     text = view._list.item(0).text()
-    # timestamp is HH:MM:SS — check format presence
     parts = text.split("  ", 1)
     assert len(parts) == 2
     ts, msg = parts
@@ -80,8 +77,6 @@ def test_error_row_has_distinct_foreground(qtbot):
     ok_item = view._list.item(1)
     assert err_item.foreground().color() != ok_item.foreground().color()
 
-
-# --- MainWindow integration: AC #2 + #4 ---
 
 def test_main_window_has_activity_button(qtbot):
     from romhop import config
@@ -116,7 +111,6 @@ def test_show_activity_log_loads_hub_history(qtbot):
     from romhop.gui.main_window import MainWindow
     w = MainWindow(settings=config.default_settings())
     qtbot.addWidget(w)
-    # Seed hub directly
     w._activity_hub.post(_event("first"))
     w._activity_hub.post(_event("second"))
     w.show_activity_log()
@@ -142,9 +136,8 @@ def test_hub_event_not_appended_when_log_closed(qtbot):
     w.show_activity_log()
     w.show_library()
     w._activity_hub.post(_event("after close"))
-    # re-open: history has the event, but live append was disconnected
+    # Closing disconnected the live append. The hub keeps the event, so re-opening loads it.
     w.show_activity_log()
-    # The event IS in the hub history so it appears on load — that's correct
     texts = [w.activity_log._list.item(i).text()
              for i in range(w.activity_log._list.count())]
     assert any("after close" in t for t in texts)

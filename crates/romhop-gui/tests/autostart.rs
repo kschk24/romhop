@@ -33,7 +33,7 @@ fn disable_removes_entry_and_is_idempotent() {
     set_enabled(tmp.path(), false, Path::new(EXEC)).unwrap();
     assert!(!is_enabled(tmp.path()));
     assert!(!tmp.path().join("romhop.desktop").exists());
-    // Second disable with nothing to remove must still succeed.
+    // Second disable with nothing to remove MUST still succeed.
     set_enabled(tmp.path(), false, Path::new(EXEC)).unwrap();
 }
 

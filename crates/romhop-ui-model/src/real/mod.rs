@@ -1,7 +1,7 @@
-//! Core-backed services (TASK-072.14): the real `AppServices` behind `romhop gui`. One file per domain.
+//! Core-backed services: the real `AppServices` behind `romhop gui`. One file per domain.
 //!
 //! Settings are live: every operation re-reads `settings.ini` and the token and builds a fresh
-//! `RommClient`, so Settings saves, the wizard and token changes apply without a restart. Only caches
+//! `RommClient`. So Settings saves, the wizard and token changes apply without a restart. Only caches
 //! (platform names) are shared between services.
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -148,7 +148,7 @@ impl Shared {
         load_names(&self.paths)
     }
 
-    /// `roms_root` must be set and usable; the message says what to fix.
+    /// `roms_root` MUST be set and usable; the message says what to fix.
     pub fn check_roms_root(settings: &Settings) -> Result<(), String> {
         config::check_roms_root(settings).map_err(|problem| failure::roms_folder_problem(&problem))
     }

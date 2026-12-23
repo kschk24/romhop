@@ -1,4 +1,3 @@
-//! Detail panel view-model (unit detail, TASK-072.04). Checklist: Python tests/test_gui_detail_panel.py.
 //! The panel keeps a fixed width; its size does not change between games.
 use romhop_core::Rom;
 
@@ -11,7 +10,7 @@ pub enum DetailAction {
     OpenInRomm,
     OpenFolder,
     Pull,
-    /// Remove from the local library (TASK-074); only offered for downloaded games.
+    /// Remove from the local library; only offered for downloaded games.
     Remove,
 }
 
@@ -52,7 +51,7 @@ pub enum TextBlock {
     Empty,
 }
 
-/// Python `_strip_tags`: `re.sub(r"\s*\([^)]*\)", "")` repeated until stable, then trim.
+/// MUST match Python `_strip_tags`: `re.sub(r"\s*\([^)]*\)", "")` repeated until stable, then trim.
 fn strip_tags(name: &str) -> String {
     let mut out = name.to_string();
     while let Some(open) = out.find('(') {
@@ -229,7 +228,7 @@ impl DetailVm {
     }
 
     /// Enabled actions: Download when not downloaded, OpenFolder/Pull/Remove when downloaded, OpenInRomm when detail loaded.
-    /// Order is the Python button order.
+    /// Order MUST match the Python buttons.
     pub fn actions(&self) -> Vec<DetailAction> {
         if self.rom.is_none() {
             return Vec::new();

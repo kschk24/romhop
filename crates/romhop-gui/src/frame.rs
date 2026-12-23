@@ -1,6 +1,6 @@
 //! The stripe frame (spec §5.1): bars, stripes, frog and wordmark. Geometry comes from
-//! docs/design/ui-template-v2.svg, as in docs/design/screens/kit.py; the left side stretches with
-//! the window height, the top right follows the width, corners and caps keep their size.
+//! docs/design/ui-template-v2.svg, as in docs/design/screens/kit.py. The left side stretches with
+//! the window height and the top right follows the width. Corners and caps keep their size.
 use gpui::{
     App, FillOptions, FillRule, IntoElement, LineCap, LineJoin, PathBuilder, PathStyle, Pixels, Point, Rgba,
     StrokeOptions, Styled as _, Window, canvas, point, px,
@@ -179,7 +179,7 @@ pub fn stripes(t: &Theme) -> impl IntoElement {
 mod tests {
     use super::*;
 
-    /// Parsing the whole frog and wordmark: nothing may be cut off by an unsupported command.
+    /// Both paths parse to the end: an unsupported command would cut off the rest.
     #[test]
     fn template_paths_parse_completely_and_stretch_with_the_window() {
         let t = Theme::moss_dark();

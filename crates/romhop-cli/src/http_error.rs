@@ -1,4 +1,4 @@
-//! The CLI's wording of failed RomM calls (mirrors Python `_exit_http`).
+//! The CLI's wording of failed RomM calls.
 use romhop_core::error::Error;
 use romhop_core::http_error::{Failure, classify, classify_download};
 

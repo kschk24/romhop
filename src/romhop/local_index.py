@@ -55,7 +55,7 @@ def index_local_library(roms_root: Path, overrides: dict[str, str],
 
     `system` limits the walk to a single ``roms_root/<system>`` dir. download's
     already-local check filters to one system anyway, so scoping the walk avoids
-    a full-tree scan on every download (TASK-009).
+    a full-tree scan on every download.
     """
     games: list[LocalGame] = []
     if not roms_root.is_dir():

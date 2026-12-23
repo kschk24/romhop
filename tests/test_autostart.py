@@ -8,9 +8,6 @@ import pytest
 from romhop.gui import autostart
 
 
-# --- launch command -------------------------------------------------------
-
-
 def test_launch_command_uses_launcher_path_when_not_frozen(monkeypatch):
     monkeypatch.setattr(autostart.sys, "frozen", False, raising=False)
     monkeypatch.setattr(
@@ -25,9 +22,6 @@ def test_launch_command_uses_sys_executable_when_frozen(monkeypatch):
     monkeypatch.setattr(autostart.sys, "executable", "/opt/romhop/RomHop.exe")
     cmd = autostart.launch_command()
     assert cmd == ["/opt/romhop/RomHop.exe", autostart.TRAY_FLAG]
-
-
-# --- Linux (XDG autostart) ------------------------------------------------
 
 
 def test_linux_autostart_path_under_config_autostart(tmp_path):
@@ -72,12 +66,9 @@ def test_disable_linux_removes_entry(tmp_path, monkeypatch):
 
 
 def test_disable_linux_is_idempotent_when_absent(tmp_path):
-    # No entry written; disabling must not raise.
+    # Disabling with no entry MUST NOT raise.
     autostart.disable_linux(home=tmp_path)
     assert autostart.is_enabled_linux(home=tmp_path) is False
-
-
-# --- dispatch (Linux host) ------------------------------------------------
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX dispatch")
@@ -93,15 +84,12 @@ def test_set_enabled_and_is_enabled_dispatch_linux(tmp_path, monkeypatch):
     assert autostart.is_enabled(home=tmp_path) is False
 
 
-# --- Windows (registry Run key) -------------------------------------------
-
-
 @pytest.mark.skipif(os.name != "nt", reason="Windows registry only")
 def test_windows_enable_disable_roundtrip(monkeypatch):
     monkeypatch.setattr(
         autostart, "launch_command", lambda: ["C:\\romhop\\RomHop.exe", "--tray"]
     )
-    autostart.disable_windows()  # clean slate
+    autostart.disable_windows()
     assert autostart.is_enabled_windows() is False
     autostart.enable_windows()
     assert autostart.is_enabled_windows() is True

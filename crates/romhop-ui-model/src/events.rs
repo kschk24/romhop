@@ -52,7 +52,6 @@ pub enum AppEvent {
     SettingsSaved(Box<Settings>),
     /// Ask the shell to show a dialog on top of the current screen.
     OpenDialog(DialogRequest),
-    /// Close the current dialog.
     CloseDialog,
     /// Navigate the main area.
     Navigate(Route),
@@ -119,7 +118,7 @@ pub enum DialogRequest {
     ScanResult(ScanSummary),
     /// Pull hit a differing local file; answer through the request's reply channel.
     Conflict(ConflictRequest),
-    /// Remove these downloaded roms from the local library (TASK-074).
+    /// Remove these downloaded roms from the local library.
     Remove(Vec<Rom>),
     /// The changelog.
     WhatsNew,
@@ -204,7 +203,6 @@ pub enum UpdateEvent {
     CheckFailed(String),
 }
 
-/// Python `ActivityKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActivityKind {
     SyncPush,
@@ -216,7 +214,7 @@ pub enum ActivityKind {
     Error,
 }
 
-/// Python `ActivityEvent`: kind + message + UTC timestamp.
+/// Activity event: kind + message + UTC timestamp.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivityEvent {
     pub kind: ActivityKind,

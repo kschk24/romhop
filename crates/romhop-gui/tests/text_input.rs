@@ -14,7 +14,7 @@ fn masked_display_hides_text_one_dot_per_char() {
 #[test]
 fn insert_replaces_selection_and_moves_caret() {
     let mut b = TextBuffer::new("abcdef");
-    b.selection = 1..4; // "bcd"
+    b.selection = 1..4;
     b.insert("XY");
     assert_eq!(b.text, "aXYef");
     assert_eq!(b.selection, 3..3);
@@ -23,15 +23,15 @@ fn insert_replaces_selection_and_moves_caret() {
 #[test]
 fn backspace_and_delete_respect_char_boundaries() {
     let mut b = TextBuffer::new("aäb");
-    b.backspace(); // removes 'b'
+    b.backspace();
     assert_eq!(b.text, "aä");
     b.backspace(); // removes 2-byte 'ä' whole
     assert_eq!(b.text, "a");
     let mut d = TextBuffer::new("äx");
     d.selection = 0..0;
-    d.delete(); // removes 'ä' whole
+    d.delete();
     assert_eq!(d.text, "x");
-    d.backspace(); // at start: no-op
+    d.backspace();
     assert_eq!(d.text, "x");
 }
 
@@ -39,7 +39,7 @@ fn backspace_and_delete_respect_char_boundaries() {
 fn arrows_collapse_selection_and_move_by_char() {
     let mut b = TextBuffer::new("äbc"); // caret starts at end (byte 4)
     b.left(false);
-    assert_eq!(b.selection, 3..3); // before 'c'
+    assert_eq!(b.selection, 3..3);
     b.right(false);
     assert_eq!(b.selection, 4..4);
     b.select_all();

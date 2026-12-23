@@ -70,7 +70,6 @@ fn tooltip_says_when_the_queue_is_paused() {
     assert_eq!(vm.tooltip(), "romhop: Paused - sync off");
     vm.on_event(&downloading(43, 4, Phase::Pausing, Halt::Paused));
     assert_eq!(vm.tooltip(), "romhop: Paused \u{b7} 4 left - sync off");
-    // Unpacking goes on.
     vm.on_event(&downloading(100, 1, Phase::Finishing, Halt::Paused));
     assert_eq!(vm.tooltip(), "romhop: Downloading Zelda 100% - sync off");
 }

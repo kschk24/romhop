@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AppRun must drop the caller's LD_LIBRARY_PATH. v0.1.4 started from its AppImage passes its bundled
-# libraries on, and a system shell that loads them exits 127 before the installer starts (TASK-084.22).
+# libraries on, and a system shell that loads them exits 127 before the installer starts.
 # upgrade_test.sh cannot show this on CI: Ubuntu's sh does not load any of those libraries.
 # Usage: apprun_test.sh
 set -euo pipefail

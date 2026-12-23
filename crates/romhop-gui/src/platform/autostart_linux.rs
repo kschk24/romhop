@@ -1,5 +1,5 @@
-//! XDG autostart (unit autostart, TASK-072.12). Checklist: Python tests for gui/autostart.py.
-//! File `<dir>/romhop.desktop`; same content/name as the Python version so a swap stays invisible.
+//! XDG autostart.
+//! File `<dir>/romhop.desktop`, the same file Python writes, so a swap leaves one entry.
 use std::path::{Path, PathBuf};
 
 const FILE_NAME: &str = "romhop.desktop";
@@ -29,7 +29,7 @@ pub fn is_enabled(dir: &Path) -> bool {
     entry_path(dir).is_file()
 }
 
-/// Write (or remove) the entry; `exec` = binary to start (args `gui --tray`: start hidden in the tray, Python parity).
+/// Write (or remove) the entry; `exec` = binary to start, with args `gui --tray` (start hidden in the tray).
 pub fn set_enabled(dir: &Path, enabled: bool, exec: &Path) -> std::io::Result<()> {
     let path = entry_path(dir);
     if enabled {

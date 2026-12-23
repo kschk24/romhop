@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
-# GPUI app. Depends on romhop-ui-model only, never on romhop-core directly (spec §4, §11).
+# GPUI app. Depends on romhop-ui-model only, MUST NOT depend on romhop-core directly (spec §4, §11).
 [dependencies]
 romhop-ui-model = { path = "../romhop-ui-model" }
 gpui = { workspace = true }

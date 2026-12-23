@@ -270,7 +270,6 @@ def detail_states(done):
     done(d)
 
 
-# ---------------------------------------------------------------- settings
 def srow(d, x, y, name, help_, w, edited=False, col=400):
     """Label and help on the left. Returns the x of the control column."""
     n = d.text(x, y, name)
@@ -484,7 +483,6 @@ def activity(done, name="activity", nothing=False):
     done(s)
 
 
-# ---------------------------------------------------------------- downloads
 QUEUE = [("Frog Quest (USA)", "Game Boy Advance", "8.2 MB", 1), ("Pixel Harbor", "PlayStation 2", "1.4 GB", 3),
          ("Turbo Marsh GP", "SNES", "2.1 MB", 5), ("Quiet Orbit", "Nintendo 64", "24.2/46.0 MB", 12), None,
          ("Red Canyon Rally", "PlayStation 2", "2.7 GB", 13)]
@@ -782,7 +780,7 @@ def downloads_states(done):
     done(s)
 
 
-# ---------------------------------------------------------------- dialogs: each draws into a box
+# Dialogs: each draws into a box.
 def foot(d, x, y, w, h, btns, left=None):
     """btns right to left: (label, kind, state)."""
     r = x + w - 20

@@ -192,7 +192,7 @@ fn download_state_content_returns_body_from_content_path() {
 
 #[test]
 fn download_404_is_http_error_status_404() {
-    // pull counts a 404 as an orphan, so the status must survive as Error::Http.
+    // pull counts a 404 as an orphan, so the status MUST survive as Error::Http.
     let (base, _rx) = serve(|| tiny_http::Response::from_data(b"gone".to_vec()).with_status_code(404));
 
     match client(&base, "").download_save_content(1) {

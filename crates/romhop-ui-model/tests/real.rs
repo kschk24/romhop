@@ -415,7 +415,7 @@ fn upload_candidates_lists_unmatched_games() {
     let root = e.svc.settings.load().roms_root;
     std::fs::create_dir_all(root.join("gb")).unwrap();
     std::fs::write(root.join("gb/Homebrew.gb"), b"x").unwrap();
-    // Own thread + timeout: a deadlock must fail the test, not hang the suite.
+    // Own thread + timeout: a deadlock MUST fail the test, not hang the suite.
     let (tx, done) = std::sync::mpsc::channel();
     let svc = e.svc.clone();
     thread::spawn(move || tx.send(svc.upload.candidates()));
@@ -447,7 +447,6 @@ fn upload_without_interrupted_session_is_clean() {
     )
     .unwrap();
     assert!(e.svc.upload.interrupted_session().unwrap().contains("interrupted"));
-    // Recovery cleared it.
     assert_eq!(e.svc.upload.interrupted_session(), None);
 }
 

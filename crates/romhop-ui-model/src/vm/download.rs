@@ -102,8 +102,8 @@ impl DownloadVm {
         self.state.as_ref().is_some_and(|s| s.current.is_some())
     }
 
-    /// Whether the queue is to be asked for once a second: a game downloads, or the Downloads screen is open
-    /// and shows a card or a speed history that still moves. A stopped queue sends no events.
+    /// Whether the queue is to be asked for once a second. True while a game downloads, or while the Downloads
+    /// screen is open and shows a card or a speed history that still moves. A stopped queue sends no events.
     pub fn needs_poll(&self) -> bool {
         self.is_downloading()
             || self.open
@@ -347,7 +347,7 @@ impl DownloadVm {
     }
 }
 
-/// The queue entry on the Downloads screen's card while nothing runs: the front one while the queue is
+/// The queue entry on the Downloads screen's card while nothing runs. It is the front one while the queue is
 /// paused or stopped, and the game about to start between two games.
 pub(super) fn front_entry(state: &DownloadsState) -> Option<&QueueEntry> {
     let front = state.waiting.first()?;

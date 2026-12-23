@@ -27,10 +27,6 @@ def _window(qtbot, **overrides):
     return w
 
 
-# ---------------------------------------------------------------------------
-# Banner visibility
-# ---------------------------------------------------------------------------
-
 def test_banner_shown_when_update_available(qtbot):
     w = _window(qtbot, update_check_fn=lambda: _FAKE_INFO)
     w.check_for_updates()
@@ -53,10 +49,6 @@ def test_later_hides_banner(qtbot):
     assert not w.update_banner.isVisibleTo(w)
 
 
-# ---------------------------------------------------------------------------
-# Controls hidden when auto-update unsupported
-# ---------------------------------------------------------------------------
-
 def test_controls_hidden_when_unsupported(qtbot):
     w = _window(qtbot, update_check_fn=None)
     assert not w.settings_view.update_check_btn.isVisibleTo(w.settings_view)
@@ -69,10 +61,6 @@ def test_check_btn_visible_when_supported(qtbot):
     w = _window(qtbot, update_check_fn=lambda: None)
     assert w.settings_view.update_check_btn.isVisibleTo(w.settings_view)
 
-
-# ---------------------------------------------------------------------------
-# Apply + progress
-# ---------------------------------------------------------------------------
 
 def test_update_clicked_invokes_apply(qtbot):
     applied: list[object] = []
@@ -96,10 +84,6 @@ def test_update_progress_shown(qtbot):
     assert w.progress_bar.isVisibleTo(w)
     assert w.progress_bar.value() == w._PROGRESS_SCALE // 2
 
-
-# ---------------------------------------------------------------------------
-# Restart / relaunch
-# ---------------------------------------------------------------------------
 
 def test_relaunch_fn_called_after_apply(qtbot, monkeypatch):
     relaunched: list[bool] = []
@@ -137,10 +121,6 @@ def test_no_relaunch_when_fn_is_none(qtbot, monkeypatch):
     w._on_update_applied()  # should not raise even without relaunch_fn
 
 
-# ---------------------------------------------------------------------------
-# Error handling
-# ---------------------------------------------------------------------------
-
 def test_update_failed_does_not_crash(qtbot):
     def bad_check():
         raise RuntimeError("network down")
@@ -152,12 +132,7 @@ def test_update_failed_does_not_crash(qtbot):
     assert not w.update_banner.isVisibleTo(w)
 
 
-# ---------------------------------------------------------------------------
-# Thread cleanup
-# ---------------------------------------------------------------------------
-
 def test_check_for_updates_twice_no_dangling_thread(qtbot):
-    """Second call cleans up the first worker; only one result arrives."""
     w = _window(qtbot, update_check_fn=lambda: _FAKE_INFO)
     w.check_for_updates()
     w.check_for_updates()
@@ -168,12 +143,7 @@ def test_check_for_updates_twice_no_dangling_thread(qtbot):
     assert not w._check_worker.isRunning()
 
 
-# ---------------------------------------------------------------------------
-# Progress bar ownership / isolation (TASK-029)
-# ---------------------------------------------------------------------------
-
 def test_update_apply_cancels_active_download_and_claims_bar(qtbot):
-    """Update click cancels in-flight download and takes ownership of the bar."""
     cancelled: list[bool] = []
 
     class _FakeWorker:
@@ -197,7 +167,7 @@ def test_update_apply_cancels_active_download_and_claims_bar(qtbot):
 
 
 def test_late_download_teardown_does_not_hide_update_bar(qtbot):
-    """_on_batch_finished fired after update claimed bar must not hide the bar."""
+    """A late _on_batch_finished MUST NOT hide the bar once update claimed it."""
     w = _window(qtbot)
     w._claim_progress("update")
     w.progress_bar.setFormat("Updating…")
@@ -211,7 +181,6 @@ def test_late_download_teardown_does_not_hide_update_bar(qtbot):
 
 
 def test_download_start_refused_during_update(qtbot):
-    """_start_download is a no-op when update owns the bar."""
     from romhop.romm_client import Rom
 
     roms = [Rom(id=1, name="Sonic", platform_slug="genesis",
@@ -233,7 +202,6 @@ def test_download_start_refused_during_update(qtbot):
 
 
 def test_update_failure_releases_bar_and_reenables_download(qtbot):
-    """_on_update_failed must release the bar and re-enable the download button."""
     w = _window(qtbot)
     w._claim_progress("update")
     w.download_btn.setEnabled(False)

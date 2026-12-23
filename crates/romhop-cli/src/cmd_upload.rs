@@ -1,4 +1,4 @@
-//! `romhop upload` (port of cli.py `upload`), plus the upload step shared with `scan --upload-unmatched`.
+//! `romhop upload`, and the upload step that `scan --upload-unmatched` shares.
 use std::cell::RefCell;
 use std::io::{IsTerminal, Write};
 
@@ -71,8 +71,7 @@ pub fn run(args: UploadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write
     upload_with_client(args, &settings, &client, ctx, out, err)
 }
 
-/// Body of `upload` once the settings and client are known. Split from `run` so tests can pass a client pointed at a
-/// local fake server.
+/// Split from `run` so tests can inject a client.
 pub fn upload_with_client(
     args: UploadArgs,
     settings: &Settings,
@@ -110,7 +109,6 @@ pub fn upload_with_prompts(
         Err(e) => return report_error(e, err),
     };
 
-    // Name filter: case-insensitive substring of game_name, any term matches.
     if !args.name.is_empty() {
         let terms: Vec<String> = args.name.iter().map(|t| t.to_lowercase()).collect();
         unmatched.retain(|g| {
@@ -118,7 +116,6 @@ pub fn upload_with_prompts(
             terms.iter().any(|t| name.contains(t))
         });
     }
-    // Platform filter: exact case-insensitive match on the ES-DE system dir.
     if !args.platform.is_empty() {
         let systems: Vec<String> = args.platform.iter().map(|p| p.to_lowercase()).collect();
         unmatched.retain(|g| systems.contains(&g.system.to_lowercase()));
@@ -131,9 +128,9 @@ pub fn upload_with_prompts(
     upload_unmatched_with(&unmatched, settings, client, ctx, args.yes, 1, true, prompts, out, err)
 }
 
-/// Upload step shared by `upload` and `scan --upload-unmatched`: discover RomM platforms, offer to create missing ones,
-/// pick games, confirm, then run the batch. `platform_error_code` is the exit code when RomM's platform list cannot be
-/// read (`upload` exits 1, `scan` only reports it and exits 0, as Python does).
+/// Upload step shared by `upload` and `scan --upload-unmatched`.
+/// `platform_error_code` is the exit code when RomM's platform list cannot be read.
+/// `upload` exits 1 on that error. `scan` only reports it and exits 0, as Python does.
 /// Flat (ungrouped) picker on the terminal, as `scan` does.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn upload_unmatched(

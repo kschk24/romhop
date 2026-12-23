@@ -1,4 +1,4 @@
-//! Port of `sync.py` (matching + push of one file). Watching lives in `sync_watch.rs`.
+//! Matching and push of one save or state file. Watching lives in `sync_watch.rs`.
 use std::collections::HashMap;
 use std::path::Path;
 

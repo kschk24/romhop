@@ -13,7 +13,7 @@ fn roundtrip_and_flags() {
     s.saves_dir = t.join("saves");
     s.states_dir = t.join("states");
     s.platform_overrides.insert("gba".into(), "Game Boy Advance".into());
-    s.core_overrides.insert("MyCore".into(), "n64".into()); // case must survive
+    s.core_overrides.insert("MyCore".into(), "n64".into()); // case MUST survive
     s.sync_delay_seconds = 12.5;
     s.sync_enabled = true;
     s.start_on_login = true;
@@ -62,7 +62,7 @@ fn ini_text_matches_python_format() {
         "[connection]\n# Base URL of your RomM server\nromm_url = http://romm.example\n",
         "[paths]",
         "[behavior]",
-        "roms_root = .\n", // python str(Path(""))
+        "roms_root = .\n", // MUST match Python str(Path(""))
         "sync_delay_seconds = 8.0\n",
         "sync_enabled = false\n",
         "[platform_overrides]\n\n[core_overrides]\n",

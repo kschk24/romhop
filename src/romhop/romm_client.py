@@ -223,10 +223,6 @@ class RommClient:
         resp.raise_for_status()
         return resp.content
 
-    # ------------------------------------------------------------------
-    # Platform management
-    # ------------------------------------------------------------------
-
     def _check_scope(self, resp: httpx.Response, scope: str) -> None:
         """Raise InsufficientScopeError on 403; raise_for_status on other errors."""
         if resp.status_code == 403:
@@ -253,10 +249,6 @@ class RommClient:
         resp = self._http.post("/api/platforms", json={"fs_slug": fs_slug})
         self._check_scope(resp, "platforms.write")
         return resp.json()
-
-    # ------------------------------------------------------------------
-    # Rom upload (chunked, store-only — does NOT create a rom)
-    # ------------------------------------------------------------------
 
     def upload_rom(
         self,
@@ -338,10 +330,6 @@ class RommClient:
         except Exception:
             pass
 
-    # ------------------------------------------------------------------
-    # Socket.IO scan trigger (materialises uploaded files as roms)
-    # ------------------------------------------------------------------
-
     def trigger_scan(
         self,
         platform_id: int,
@@ -409,10 +397,6 @@ class RommClient:
         if not result.get("ok"):
             raise ScanError(f"scan:done_ko: {result.get('data')}")
         return result["data"]
-
-    # ------------------------------------------------------------------
-    # Post-scan rom discovery
-    # ------------------------------------------------------------------
 
     def find_roms_by_fs_names(
         self,

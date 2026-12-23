@@ -1,6 +1,7 @@
 //! End-to-end for sync/pull/upload against one in-process fake RomM:
 //! a save pushed by `sync` comes back through `pull` on a fresh machine, a savestate is routed by extension,
-//! and `upload_game` uploads in chunks, survives an unreachable Socket.IO scan and leaves the cache for `romhop scan`.
+//! and `upload_game` uploads in chunks. It survives an unreachable Socket.IO scan and leaves the cache for
+//! `romhop scan`.
 //! No network beyond loopback, no keyring: the token goes straight into the core client.
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -71,7 +72,7 @@ fn fake_romm() -> (String, Arc<Mutex<Store>>) {
                 }
                 ("GET", u) if u.starts_with("/api/saves") || u.starts_with("/api/states") => {
                     let kind = if u.starts_with("/api/saves") { "saves" } else { "states" };
-                    // RomM lists states under /api/saves too for legacy uploads; keep it simple: one row per stored file.
+                    // One row per stored file: RomM lists states under /api/saves too for legacy uploads.
                     let rows: Vec<String> = st.files.get(kind).into_iter().flatten().enumerate()
                         .map(|(i, (n, _))| format!(r#"{{"id":{},"file_name":"{n}","emulator":"mgba","updated_at":"2026-01-01T00:00:00Z"}}"#, i + 1))
                         .collect();
@@ -161,7 +162,6 @@ fn sync_push_then_pull_on_fresh_machine_routes_save_and_state() {
         b"STATE"
     );
 
-    // Pulling again changes nothing.
     let again = pull_games(&client, &cache.entries(), &settings, &mut PullOptions::default()).unwrap();
     assert_eq!((again.written, again.skipped), (0, 2));
 }
@@ -196,6 +196,6 @@ fn upload_game_chunks_and_falls_back_when_scan_socket_is_down() {
         assert_eq!(st.chunks["u1"], 3, "2500 bytes at 1000/chunk = 3 chunks");
         assert_eq!(st.completed, vec!["u1".to_string()]);
     }
-    // RomM has not given the rom an id yet, so nothing may be cached.
+    // RomM has not given the rom an id yet, so the cache stays empty.
     assert!(cache.entries().is_empty());
 }

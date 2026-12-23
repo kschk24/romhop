@@ -1,7 +1,6 @@
-; packaging/windows/romhop.iss
 ; Build: iscc packaging\windows\romhop.iss  (version via env ROMHOP_VERSION)
 ; Per-user install to %LOCALAPPDATA%\Programs\romhop (no admin -> writable, so
-; sub-project 2's self-update needs no elevation).
+; self-update needs no elevation).
 #define MyVersion GetEnv("ROMHOP_VERSION")
 
 [Setup]
@@ -26,7 +25,7 @@ UninstallDisplayIcon={app}\romhop.exe
 Compression=lzma2
 SolidCompression=yes
 ; The single romhop.exe also serves the CLI (any args -> Typer). Add {app} to the
-; per-user PATH so `romhop <command>` works from a shell (TASK-002).
+; per-user PATH so `romhop <command>` works from a shell.
 ChangesEnvironment=yes
 
 [Files]

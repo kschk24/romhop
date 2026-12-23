@@ -1,4 +1,4 @@
-//! Connection lamp logic (TASK-072.16). Reuses `vm::sync::StatusClass` for the colors.
+//! Connection lamp logic. Reuses `vm::sync::StatusClass` for the colors.
 use std::time::Duration;
 
 use super::activity::url_host;
@@ -8,7 +8,6 @@ use crate::events::ConnectionState;
 /// Poll period while the window is visible.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(60);
 
-/// Unknown -> Off, Checking -> Busy, Ok -> Ok, Error -> Error.
 pub fn lamp_class(state: &ConnectionState) -> StatusClass {
     match state {
         ConnectionState::Unknown => StatusClass::Off,
@@ -44,8 +43,8 @@ pub fn should_poll(window_visible: bool, state: &ConnectionState) -> bool {
     window_visible && *state != ConnectionState::Checking
 }
 
-/// Window visibility as the shell reports it (`AppEvent::WindowVisible`): polling pauses while the window is
-/// hidden in the tray and one check runs when it comes back.
+/// Window visibility as the shell reports it (`AppEvent::WindowVisible`). Polling pauses while the window is
+/// hidden in the tray. One check runs when it comes back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PollGate {
     visible: bool,

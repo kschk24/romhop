@@ -28,8 +28,7 @@ def complete_game_name(incomplete: str):
     
     Queries RomM for games matching the incomplete string and returns their names for shell completion.
     """
-    # Try to construct a client; on any error, return no completions so we
-    # dont break users shell
+    # Any error yields no completions, so the user's shell does not break.
     try:
         client=_client()
     except typer.Exit:
@@ -38,12 +37,11 @@ def complete_game_name(incomplete: str):
         return []
     
     try:
-        # Use server-side search to keep it fast
+        # Server-side search keeps completion fast.
         roms = client.list_roms(search_term=incomplete)
     except Exception:
         return []
 
-    # Collect unique namees, limited to a small number.
     seen = set()
     suggestions: list[str] = []
     for rom in roms:
@@ -189,7 +187,6 @@ def _format_help_with_frog(*, obj, ctx, markup_mode) -> None:
                                          markup_mode=markup_mode, console=cap,
                                          cmd_len=max_cmd_len)
 
-    # Usage line, full width.
     console.print(Padding(ru.highlighter(obj.get_usage(ctx)), 1),
                   style=ru.STYLE_USAGE_COMMAND)
 
@@ -234,7 +231,6 @@ def _main(
     )
 
 
-# Settings the user can change via `romhop config set`.
 _PATH_KEYS = ("roms_root", "saves_dir", "states_dir")
 _STR_KEYS = ("romm_url",)
 _FLOAT_KEYS = ("sync_delay_seconds",)
@@ -442,8 +438,6 @@ def setup():
         "Local ROMs folder (your ES-DE library root)",
         default=str(current.roms_root) if config.roms_root_configured(current) else None,
     )
-    # Detect the saves/states folders from retroarch.cfg. When both are found we
-    # show them and let the user override; if either is unknown we re-prompt.
     det_saves, det_states, sort_saves, sort_states = _retroarch_cfg_values(current)
     if det_saves is not None and det_states is not None:
         typer.echo(f"RetroArch saves:  {det_saves}")
@@ -512,7 +506,6 @@ def download(
         raise typer.Exit(code=1)
     client = _client()
 
-    # Resolve each name term to Roms, building a deduped batch.
     batch: list[Rom] = []
     seen_ids: set[int] = set()
     for term in name:
@@ -694,7 +687,6 @@ def _run_upload_unmatched(settings, unmatched, *, assume_yes: bool) -> None:
     client = _client()
     cache = MappingCache(_cache_path())
 
-    # Fetch platform list once.
     try:
         romm_platforms = client.list_platforms()
     except Exception as exc:
@@ -708,7 +700,6 @@ def _run_upload_unmatched(settings, unmatched, *, assume_yes: bool) -> None:
         for g in cats.unresolvable:
             typer.echo(f"  {g.system}/{g.game_name}")
 
-    # Select games to upload (interactive or flag).
     all_candidates = [(g, p["id"], p.get("slug") or p.get("fs_slug", g.system))
                       for g, p in cats.resolvable]
 
@@ -731,13 +722,11 @@ def _run_upload_unmatched(settings, unmatched, *, assume_yes: bool) -> None:
         typer.echo("No games to upload.")
         return
 
-    # Interactive selection via InquirerPy (falls back to --yes / prompt if not available).
     selected = _select_games_for_upload(all_candidates, assume_yes=assume_yes)
     if not selected:
         typer.echo("No games selected.")
         return
 
-    # Summary + confirm.
     typer.echo(f"Will upload {len(selected)} game(s):")
     for game, pid, pslug in selected:
         typer.echo(f"  {game.system}/{game.game_name}  ({len(game.file_names)} file(s))")
@@ -787,7 +776,6 @@ def _select_games_for_upload(candidates: list, *, assume_yes: bool) -> list:
     except ImportError:
         pass
 
-    # Fallback: confirm all.
     if typer.confirm(f"Upload all {len(candidates)} resolvable games?", default=False):
         return candidates
     return []
@@ -874,12 +862,10 @@ def upload(
     result = match_to_roms(locals_, roms, settings.platform_overrides)
     unmatched = result.unmatched
 
-    # Variadic name filter: substring match against game_name (case-insensitive).
     if name:
         terms = [t.lower() for t in name]
         unmatched = [g for g in unmatched if any(t in g.game_name.lower() for t in terms)]
 
-    # --platform filter: exact case-insensitive match on ES-DE system dir.
     if platform:
         plat_lower = {p.lower() for p in platform}
         unmatched = [g for g in unmatched if g.system.lower() in plat_lower]
@@ -972,11 +958,10 @@ def scan(
     if result is None or not result.unmatched:
         return
     if upload_unmatched:
-        # Explicit flag: upload non-interactively.
         _run_upload_unmatched(settings, result.unmatched, assume_yes=yes)
     elif _stdin_isatty() and not yes:
-        # No flag: offer it. --yes is the non-interactive override; without the
-        # flag we never upload silently.
+        # --yes is the non-interactive override. Without the flag, MUST NOT
+        # upload silently.
         n = len(result.unmatched)
         if typer.confirm(f"Upload {n} unmatched game(s) to RomM now?", default=False):
             _run_upload_unmatched(settings, result.unmatched, assume_yes=False)

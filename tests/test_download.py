@@ -9,7 +9,6 @@ from romhop.mapping_cache import MappingCache
 
 
 class StreamClient:
-    """Fake RommClient exposing stream_rom_content over a fixed payload."""
     def __init__(self, payload: bytes, chunk: int = 7):
         self._payload = payload
         self._chunk = chunk
@@ -101,14 +100,12 @@ def test_single_file_rom_written_flat_and_cached(tmp_path):
     assert written.read_bytes() == b"MDDATA"
     assert not (tmp_path / "genesis" / "Sonic (USA)").exists()
     assert not (tmp_path / "genesis" / "Sonic (USA).m3u").exists()
-    # cache entry persisted and reloads
     reloaded = MappingCache(tmp_path / "cache.json")
     assert reloaded.find_by_basename("Sonic (USA)").rom_id == 7
 
 
 def test_single_file_zip_rom_stays_flat(tmp_path):
-    # The rom is itself a .zip (cartridge rom). Even though the payload is a zip,
-    # it must be written as-is, not extracted.
+    # A cartridge rom that is itself a .zip MUST be written as-is, not extracted.
     payload = _zip_bytes({"Sonic Advance (USA).gba": "ROM"})
     rom = Rom(id=8, name="Sonic Advance", platform_slug="gba",
               fs_name="Sonic Advance (USA).zip", fs_name_no_ext="Sonic Advance (USA)",
@@ -137,15 +134,14 @@ def test_multi_disc_zip_extracted_to_subfolder(tmp_path):
     folder = tmp_path / "psx" / "FF7"
     assert (folder / "FF7 (Disc 1).cue").read_text() == "CUE1"
     assert (folder / "noload.txt").exists()
-    # our .m3u lists only the cue descriptors, in natural order
     assert m3u == tmp_path / "psx" / "FF7.m3u"
     assert m3u.read_text() == "FF7/FF7 (Disc 1).cue\nFF7/FF7 (Disc 2).cue\n"
     assert cache.find_by_basename("FF7").rom_id == 9
 
 
 def test_multi_disc_drops_romm_bundled_m3u_and_noload(tmp_path):
-    # RomM's bundle includes its own .m3u + noload.txt; we must not write them into
-    # the subfolder (write_game rebuilds them).
+    # write_game rebuilds .m3u and noload.txt, so the bundle's own copies MUST NOT
+    # land in the subfolder.
     payload = _zip_bytes({
         "Game.m3u": "Game/Game (Disc 1).cue\n",
         "Game/noload.txt": "",
@@ -158,7 +154,6 @@ def test_multi_disc_drops_romm_bundled_m3u_and_noload(tmp_path):
 
     m3u = download_rom(rom, StreamClient(payload), roms_root=tmp_path, cache=cache, overrides={})
     folder = tmp_path / "psx" / "Game"
-    # RomM's own m3u is not deposited as a file inside the subfolder
     assert not (folder / "Game.m3u").exists()
     assert (folder / "Game (Disc 1).cue").read_text() == "C1"
     assert m3u.read_text() == "Game/Game (Disc 1).cue\n"
@@ -218,7 +213,7 @@ def test_rate_limiter_no_sleep_when_under_cap():
     from romhop.download import RateLimiter
     t = [0.0]
     slept = []
-    rl = RateLimiter(100, now=lambda: t[0], sleep=slept.append)  # start anchored at 0
+    rl = RateLimiter(100, now=lambda: t[0], sleep=slept.append)
     t[0] = 10.0          # 10s elapse before the chunk lands
     rl.tick(100 * 1024)  # 100 KiB after 10s = 10 KiB/s, under 100 => no sleep
     assert slept == []

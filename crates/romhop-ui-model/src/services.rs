@@ -50,7 +50,7 @@ pub use romhop_core::remove_local::RemoveSummary;
 
 pub trait LibraryService: Send + Sync {
     /// Delete local files + mapping-cache entry of each rom; saves/states only if `delete_saves`.
-    /// Emits nothing; the caller emits `AppEvent::LocalRemoved`.
+    /// Emits nothing; the caller MUST emit `AppEvent::LocalRemoved`.
     fn remove_local(&self, roms: &[Rom], delete_saves: bool) -> ServiceResult<RemoveSummary>;
     /// All roms of the server (paginated by the impl).
     fn list_roms(&self) -> ServiceResult<Vec<Rom>>;
@@ -103,7 +103,7 @@ pub struct RetroarchDetect {
 
 pub trait SettingsService: Send + Sync {
     fn load(&self) -> Settings;
-    /// Write `settings.ini` (never contains the token).
+    /// Write `settings.ini` (MUST NOT contain the token).
     fn save(&self, settings: &Settings) -> ServiceResult<()>;
     /// A token is stored in the keyring.
     fn has_token(&self) -> bool;
@@ -226,7 +226,7 @@ pub trait UpdateService: Send + Sync {
     fn apply_on_quit(&self);
 }
 
-/// Every service, injected at app start (folds in TASK-062). Cheap to clone.
+/// Every service, injected at app start. Cheap to clone.
 #[derive(Clone)]
 pub struct AppServices {
     pub library: Arc<dyn LibraryService>,

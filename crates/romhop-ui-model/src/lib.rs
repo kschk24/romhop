@@ -2,8 +2,8 @@
 //! view-models. No gpui here (spec §11): everything in this crate is testable without a window.
 //!
 //! Rules every screen follows:
-//! - Service calls are blocking. The GUI runs them on GPUI's background executor
-//!   (`romhop_gui::run_bg`), never on the UI thread.
+//! - Service calls are blocking. The GUI MUST run them on GPUI's background executor
+//!   (`romhop_gui::run_bg`) and MUST NOT run them on the UI thread.
 //! - Progress and state changes arrive as [`AppEvent`]s through an [`EventSink`]; the shell drains
 //!   the matching [`EventReceiver`] and hands each event to every screen's `on_event`.
 //! - View-models (`vm::*`) hold the screen's state and rules; GPUI views only render them.
@@ -74,7 +74,7 @@ fn in_unit(num_bytes: u64, unit: usize) -> String {
     format!("{value:.decimals$}")
 }
 
-/// Compact human-readable size, as Python `main_window._human_size`: `"512 B"`, `"1.5 KB"`, `"3.2 GB"`.
+/// Compact human-readable size: `"512 B"`, `"1.5 KB"`, `"3.2 GB"`. MUST match Python `main_window._human_size`.
 /// Shared by the download bar, upload dialog and detail panel.
 pub fn human_size(num_bytes: u64) -> String {
     let unit = unit(num_bytes);

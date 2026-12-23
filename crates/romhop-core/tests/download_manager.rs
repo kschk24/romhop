@@ -1097,7 +1097,6 @@ fn a_game_queued_without_an_address_takes_the_one_it_runs_with() {
     assert_eq!(env.until_done().run.downloaded, 2);
 }
 
-/// Phase and total of the current game.
 type Seen = (Phase, Option<u64>);
 
 #[test]
@@ -1862,7 +1861,6 @@ fn a_switch_keeps_reporting_what_the_interrupted_game_has() {
     assert!(done >= STALL as u64 && done < BODY as u64, "{done}");
     assert_eq!(total, Some(BODY as u64));
     assert_eq!(state.remaining.bytes, 3 * BODY as u64 - done);
-    // And it starts from there.
     env.server.set(|b| b.stall.insert(1));
     env.server.release(3);
     let state = env.until_state("resumed", |s| current(s) == Some(1));

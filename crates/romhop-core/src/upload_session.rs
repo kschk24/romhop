@@ -1,4 +1,4 @@
-//! Port of `upload_session.py`: crash-safe bookkeeping so a killed upload leaves reapable orphans.
+//! Crash-safe bookkeeping, so a killed upload leaves reapable orphans.
 //! File `upload_session.json`, same schema as Python: `{"in_progress": bool, "active_uploads": [{"upload_id","platform_id","file_name"}]}`.
 //! Writes are atomic (`fsutil::write_atomic`); read errors/missing file = empty.
 use std::path::{Path, PathBuf};
@@ -72,7 +72,7 @@ impl UploadSession {
         let mut reaped = 0;
         for entry in data["active_uploads"].as_array().into_iter().flatten() {
             if let Some(id) = entry["upload_id"].as_str().filter(|i| !i.is_empty()) {
-                // A failed cancel (404, expired session, unreachable) must not stop recovery.
+                // A failed cancel (404, expired session, unreachable) MUST NOT stop recovery.
                 if client.cancel_upload(id).is_ok() {
                     reaped += 1;
                 }

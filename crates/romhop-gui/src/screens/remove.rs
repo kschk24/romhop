@@ -1,4 +1,4 @@
-//! Remove-from-local-library dialog (TASK-074). Logic: `romhop_ui_model::vm::remove`.
+//! Remove-from-local-library dialog. Logic: `romhop_ui_model::vm::remove`.
 use gpui::{ClickEvent, Context, FocusHandle, IntoElement, Render, SharedString, Window, div, prelude::*, px};
 use romhop_ui_model::vm::remove::{ConfirmTier, RemoveOutcome, RemoveVm, outcome};
 use romhop_ui_model::{ActivityKind, AppEvent, Rom};
@@ -11,11 +11,13 @@ use crate::{Ui, run_bg};
 
 const ROW_H: f32 = 24.;
 
-/// Title, then either the plain explanation or the alert with the local-only games and the "I understand
-/// this cannot be undone" checkbox, the "Also delete save files and savestates" checkbox (default off),
-/// Cancel (focused at start) / the red remove button. Remove runs `LibraryService::remove_local` on the
-/// background executor, then emits `LocalRemoved(ids)` and an activity line. The dialog closes when
-/// everything went and otherwise stays open with the reason.
+/// Top to bottom: title; the plain explanation, or the alert with the local-only games and the
+/// "I understand this cannot be undone" checkbox; the "Also delete save files and savestates"
+/// checkbox (default off); Cancel (focused at start) and the red remove button.
+///
+/// Remove runs `LibraryService::remove_local` on the background executor, then emits
+/// `LocalRemoved(ids)` and an activity line. The dialog closes when everything went and otherwise
+/// stays open with the reason.
 pub struct RemoveDialog {
     pub ui: Ui,
     vm: RemoveVm,

@@ -100,9 +100,6 @@ def _run_quiet(cmd: list[str]) -> None:
         pass
 
 
-# --- Linux (XDG) ---------------------------------------------------------
-
-
 def _linux_paths(home: Path) -> dict[str, Path]:
     share = home / ".local" / "share"
     return {
@@ -153,9 +150,6 @@ def uninstall_linux(home: Path | None = None) -> list[Path]:
     return removed
 
 
-# --- Windows -------------------------------------------------------------
-
-
 def _windows_lnk() -> Path:
     appdata = os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
     return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / f"{APP_NAME}.lnk"
@@ -179,9 +173,6 @@ def uninstall_windows(lnk: Path | None = None) -> list[Path]:
         lnk.unlink()
         return [lnk]
     return []
-
-
-# --- dispatch ------------------------------------------------------------
 
 
 def install() -> list[Path]:

@@ -1,4 +1,4 @@
-//! Gallery busy-state selection (TASK-072.20).
+//! Gallery busy-state selection.
 use romhop_ui_model::vm::busy::{BusyState, label, select};
 
 #[test]

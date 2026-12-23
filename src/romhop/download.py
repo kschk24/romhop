@@ -69,7 +69,7 @@ def friendly_download_error(rom_name: str, rom_id: int, exc: Exception) -> str:
     metadata but no actual file to serve (unscanned / missing on the server) —
     the common cause behind a raw "No files found for ROM <id>". Map that, and
     auth failures, to actionable text; fall back to ``str(exc)`` otherwise.
-    Mirrors the CLI's ``_exit_http`` wording so both frontends agree.
+    Same cases as the CLI's ``_exit_http``, in shorter wording.
     """
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code

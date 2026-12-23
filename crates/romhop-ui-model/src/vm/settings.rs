@@ -1,11 +1,11 @@
-//! Settings view-model (spec §9). Checklist: Python tests/test_gui_settings_view.py. Values are
+//! Settings view-model (spec §9). Values are
 //! edited as strings and validated with `config::set_value`.
 //!
 //! Rules:
 //! - [`DISPLAY`] gives every `schema()` key its GUI group, label, help and unit, in form order.
 //!   `FieldSpec.category` and the core labels stay as they are: the category is the ini section.
-//! - The token is not a schema field ([`TOKEN`]): masked, always blank, blank save = keep the
-//!   stored token, a filled field is trimmed and returned as `SettingsApply::token` (keyring only).
+//! - The token is not a schema field ([`TOKEN`]): masked, always blank. A blank save keeps the
+//!   stored token. A filled field is trimmed and returned as `SettingsApply::token` (keyring only).
 //! - Save keeps fields the form does not show (platform/core overrides).
 //! - Only "Discard changes" drops edits; `saved` makes new settings the baseline.
 //! - Search matches label, help and group title, case-insensitive; empty query shows all.
@@ -355,8 +355,8 @@ impl Default for SettingsVm {
     }
 }
 
-/// Non-blocking save warning when `roms_root` is set but unusable (Python "ROMs folder unusable").
-/// Touches the filesystem: call it off the UI thread.
+/// Non-blocking save warning when `roms_root` is set but unusable.
+/// Touches the filesystem: MUST be called off the UI thread.
 pub fn roms_root_warning(settings: &Settings) -> Option<String> {
     if !config::roms_root_configured(settings) {
         return None;

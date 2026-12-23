@@ -1,5 +1,6 @@
-//! Diagnostic log (port of `logging_setup.py`): always on at INFO into a rotating file, DEBUG with the
-//! `debug_logging` setting or `-v`, stderr only with `-v`. Every line is redacted before it is written.
+//! Diagnostic log: always on at INFO, in a rotating file.
+//! DEBUG needs the `debug_logging` setting or `-v`, and stderr output needs `-v`.
+//! Every line is redacted before it is written.
 //! Other crates log through the `log` macros; their messages below WARN are dropped.
 use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
@@ -17,7 +18,7 @@ const FILE_NAME: &str = "romhop.log";
 const MAX_BYTES: u64 = 1024 * 1024;
 const BACKUPS: u32 = 5;
 
-/// Values that must never reach a log line. Old ones stay, so a changed token is still redacted.
+/// Values that MUST NOT reach a log line. Old ones stay, so a changed token is still redacted.
 #[derive(Debug, Default)]
 struct Secrets {
     tokens: Vec<String>,
@@ -148,7 +149,7 @@ impl Log for Logger {
             record.args()
         );
         let line = redact(&line, &self.home);
-        // A log that cannot be written must not stop the app.
+        // A log that cannot be written MUST NOT stop the app.
         let _ = self.file.lock().unwrap_or_else(|e| e.into_inner()).write(&line);
         if self.verbose.load(Ordering::Relaxed) {
             let _ = std::io::stderr().write_all(line.as_bytes());

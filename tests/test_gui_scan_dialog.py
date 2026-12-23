@@ -40,7 +40,6 @@ def test_scan_dialog_handles_empty_result(qtbot):
 
 
 def test_scan_dialog_shows_checkboxes_when_upload_action(qtbot):
-    """With upload_action, unmatched games get checkboxes instead of plain text."""
     from romhop.gui.scan_result_dialog import ScanResultDialog
 
     result = MatchResult(
@@ -56,7 +55,6 @@ def test_scan_dialog_shows_checkboxes_when_upload_action(qtbot):
     dlg = ScanResultDialog(result, upload_action=fake_upload)
     qtbot.addWidget(dlg)
 
-    # Checkboxes for each unmatched game.
     assert len(dlg._checkboxes) == 2
     assert "nes/Unknown.nes" in dlg._checkboxes
     assert "snes/Missing.sfc" in dlg._checkboxes
@@ -108,7 +106,6 @@ def test_scan_dialog_progress_indeterminate_when_total_unknown(qtbot):
 
 
 def test_scan_dialog_upload_resolves_platform(qtbot, monkeypatch):
-    """_resolve_platforms returns correct job tuples for a resolvable game."""
     from romhop.gui.scan_result_dialog import ScanResultDialog
 
     result = MatchResult(unmatched=[_local("snes", "Mario.sfc")])
@@ -171,7 +168,6 @@ def _make_batch_fn(per_game_fn):
 
 
 def test_upload_worker_runs_action(qtbot):
-    """UploadWorker calls batch_fn for each job and emits item_started/finished."""
     from romhop.gui.workers import UploadWorker
     from romhop.local_index import LocalGame
 
@@ -195,7 +191,6 @@ def test_upload_worker_runs_action(qtbot):
 
 
 def test_upload_worker_continues_after_error(qtbot):
-    """UploadWorker emits item_error and continues with the next game."""
     from romhop.gui.workers import UploadWorker
     from romhop.local_index import LocalGame
 
@@ -235,7 +230,6 @@ def test_scan_dialog_finished_shows_cancelled_not_complete(qtbot):
         def deleteLater(self):
             pass
 
-    # show buttons/progress so _on_upload_finished can hide them
     dlg._upload_btn.show()
     dlg._progress_bar.show()
     dlg._upload_worker = FakeWorker()

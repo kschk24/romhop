@@ -318,10 +318,6 @@ def test_romm_game_url_strips_trailing_slash():
     assert romm_game_url("https://romm.example.com/", 7) == "https://romm.example.com/rom/7"
 
 
-# ---------------------------------------------------------------------------
-# list_platforms
-# ---------------------------------------------------------------------------
-
 def test_list_platforms_returns_list():
     def handler(request):
         assert request.url.path == "/api/platforms"
@@ -337,10 +333,6 @@ def test_list_platforms_raises_scope_error_on_403():
         _client(handler).list_platforms()
     assert exc_info.value.scope == "platforms.read"
 
-
-# ---------------------------------------------------------------------------
-# create_platform
-# ---------------------------------------------------------------------------
 
 def test_create_platform_reuses_existing_by_fs_slug():
     calls = []
@@ -361,7 +353,6 @@ def test_create_platform_creates_when_absent():
         seen.append((request.method, request.url.path))
         if request.method == "GET":
             return httpx.Response(200, json=[{"id": 3, "fs_slug": "snes"}])
-        # POST
         assert request.method == "POST"
         return httpx.Response(201, json={"id": 99, "fs_slug": "genesis"})
     result = _client(handler).create_platform("genesis")
@@ -379,10 +370,6 @@ def test_create_platform_scope_error_on_post_403():
         _client(handler).create_platform("genesis")
     assert exc_info.value.scope == "platforms.write"
 
-
-# ---------------------------------------------------------------------------
-# upload_rom
-# ---------------------------------------------------------------------------
 
 def test_upload_rom_success(tmp_path):
     data = b"X" * 10
@@ -513,10 +500,6 @@ def test_upload_rom_progress_fn(tmp_path):
     assert sum(reported) == len(data)
 
 
-# ---------------------------------------------------------------------------
-# trigger_scan  (uses fake Socket.IO factory)
-# ---------------------------------------------------------------------------
-
 class _FakeSio:
     """Synchronous fake that fires scan:done immediately on emit."""
 
@@ -586,10 +569,6 @@ def test_trigger_scan_timeout():
     with pytest.raises(ScanError, match="timed out"):
         _scan_client().trigger_scan(7, timeout=0.05, _sio_factory=lambda: fake)
 
-
-# ---------------------------------------------------------------------------
-# find_roms_by_fs_names
-# ---------------------------------------------------------------------------
 
 def test_find_roms_by_fs_names_filters_platform_and_name():
     def handler(request):

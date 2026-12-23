@@ -45,7 +45,7 @@ pub trait Tray: Send + Sync {
 }
 
 pub trait Platform: Send + Sync {
-    /// `Ok(true)` = we are the primary instance (a later instance makes us emit `ShowWindow`);
+    /// `Ok(true)` = we are the primary instance (a later instance makes us emit `ShowWindow`).
     /// `Ok(false)` = another instance runs and was asked to show itself: exit.
     fn single_instance(&self, events: EventSink) -> PlatformResult<bool>;
     /// Start the tray icon. `Err` = no tray available: the shell warns and close quits instead of hiding.

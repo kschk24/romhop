@@ -48,7 +48,7 @@ enum BetaItem {
 }
 
 impl QueueFile {
-    /// Never fails: a missing or unreadable file is an empty queue, an unreadable item is dropped.
+    /// MUST NOT fail: a missing or unreadable file is an empty queue, an unreadable item is dropped.
     /// `current_server` and `library` (the last rom list) fill in what the beta format did not store.
     pub fn load(path: &Path, current_server: &str, library: Option<&[Rom]>) -> QueueFile {
         let json = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok());
@@ -65,7 +65,7 @@ impl QueueFile {
         }
     }
 
-    /// Written atomically: a kill mid-write must not lose the queue. Not synced: commands save on the UI thread,
+    /// Written atomically: a kill mid-write MUST NOT lose the queue. Not synced: commands save on the UI thread,
     /// and a queue lost to a power loss is just empty.
     pub fn save(&self, path: &Path) -> Result<()> {
         let items = self.entries.iter().map(|entry| match entry {

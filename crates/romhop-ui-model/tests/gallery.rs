@@ -1,4 +1,3 @@
-//! Gallery VM, ported from Python tests/test_gui_views.py + test_gui_filter_bar.py.
 use romhop_ui_model::Rom;
 use romhop_ui_model::vm::busy::BusyState;
 use romhop_ui_model::vm::gallery::{
@@ -141,7 +140,7 @@ fn set_roms_drops_vanished_selection_and_stale_downloaded() {
 fn ribbon_only_on_downloaded_and_mark_downloaded_adds_it() {
     let mut vm = GalleryVm::new();
     vm.set_roms(vec![rom(1, "Sonic", "genesis"), rom(2, "Mario", "nes")], [1]);
-    vm.set_sort(SortOrder::NameDesc); // Sonic first
+    vm.set_sort(SortOrder::NameDesc);
     let ribbons: Vec<bool> = vm.visible().iter().map(|t| t.downloaded).collect();
     assert_eq!(ribbons, [true, false]);
     assert_eq!(vm.visible()[1].platform_slug, "nes", "pill carries the slug");
@@ -161,19 +160,16 @@ fn mark_removed_drops_ribbon_and_downloaded_only_entry() {
 
 #[test]
 fn shift_click_ranges() {
-    // Forward and reversed range.
     for (anchor, target) in [(1, 5), (5, 1)] {
         let mut vm = letters('E');
         vm.click(anchor, false);
         vm.click(target, true);
         assert_eq!(selected(&vm), ["A", "B", "C", "D", "E"]);
     }
-    // No shift = single toggle.
     let mut vm = letters('C');
     vm.click(1, false);
     vm.click(3, false);
     assert_eq!(selected(&vm), ["A", "C"]);
-    // Shift-uncheck clears the range.
     let mut vm = letters('C');
     for id in 1..=3 {
         vm.click(id, false);
@@ -267,7 +263,7 @@ fn select_visible_and_clear_selection_span_platforms() {
     vm.clear_selection();
     assert_eq!(vm.selection_count(), 0);
     assert!(!vm.all_visible_selected());
-    // A fresh shift-click range must not reuse a stale anchor.
+    // A fresh shift-click range MUST NOT reuse a stale anchor.
     vm.click(1, false);
     assert_eq!(selected(&vm), ["A"]);
 }

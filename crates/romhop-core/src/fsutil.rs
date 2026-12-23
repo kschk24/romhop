@@ -13,7 +13,7 @@ pub(crate) fn base_name(s: &str) -> &str {
 }
 
 /// True if `name` is usable as exactly one path component, so joining it cannot leave the parent folder.
-/// Names from the RomM server must pass this before they become part of a local path.
+/// Names from the RomM server MUST pass this before they become part of a local path.
 pub(crate) fn safe_component(name: &str) -> bool {
     // `:` names a drive or data stream on Windows, but is a legal file name character on Linux.
     let colon = cfg!(windows) && name.contains(':');
@@ -71,9 +71,9 @@ fn replace_file(path: &Path, bytes: &[u8], sync: bool) -> Result<()> {
     written
 }
 
-/// Pretty-printer that escapes every non-ASCII char as `\uXXXX` (surrogate pairs above the BMP),
-/// matching Python `json.dumps(..., indent=2)` (`ensure_ascii=True`), so files stay readable by Python
-/// whatever its default text encoding is (cp1252 on Windows).
+/// Pretty-printer that escapes every non-ASCII char as `\uXXXX`, surrogate pairs above the BMP included.
+/// Its output MUST match Python `json.dumps(..., indent=2)` (`ensure_ascii=True`).
+/// Files stay readable by Python whatever its default text encoding is (cp1252 on Windows).
 struct AsciiFormatter<F>(F);
 
 impl<F: Formatter> Formatter for AsciiFormatter<F> {

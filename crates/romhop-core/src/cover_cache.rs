@@ -23,7 +23,7 @@ pub fn cover_bytes<E: From<Error>>(
     }
     let bytes = connect()?.download_cover(url)?;
     if let Some(dir) = dest.parent() {
-        // Caching is best effort: a read-only cache dir must not hide the cover.
+        // Caching is best effort: a read-only cache dir MUST NOT hide the cover.
         let _ = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&dest, &bytes));
     }
     Ok(Some(bytes))

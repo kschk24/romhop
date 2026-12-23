@@ -138,7 +138,6 @@ fn pull_games_writes_routes_and_counts_orphans() {
     assert_eq!(std::fs::read(s.states_dir.join("Sonic.state1")).unwrap(), b"LEGACY");
     assert_eq!(std::fs::read(s.states_dir.join("Sonic.state2")).unwrap(), b"STATE");
     assert_eq!(written.borrow().len(), 3);
-    // second run: identical -> skipped
     let sum = pull_games(&client, &[entry()], &s, &mut PullOptions::default()).unwrap();
     assert_eq!((sum.written, sum.skipped, sum.missing), (0, 3, 1));
 }
@@ -155,7 +154,6 @@ fn pull_games_conflicts_and_write_errors() {
     let sum = pull_games(&client, &[entry()], &s, &mut PullOptions::default()).unwrap();
     assert_eq!(sum.kept, 1);
     assert_eq!(std::fs::read(&local).unwrap(), b"LOCAL");
-    // callback says keep, and sees the item
     let seen = RefCell::new(Vec::new());
     let mut opts = PullOptions {
         on_conflict: Some(Box::new(|i, p, _| {
@@ -166,14 +164,12 @@ fn pull_games_conflicts_and_write_errors() {
     };
     assert_eq!(pull_games(&client, &[entry()], &s, &mut opts).unwrap().kept, 1);
     assert_eq!(seen.borrow()[0].0, "Sonic.srm");
-    // callback true -> remote taken
     let mut opts = PullOptions {
         on_conflict: Some(Box::new(|_, _, _| true)),
         ..Default::default()
     };
     assert_eq!(pull_games(&client, &[entry()], &s, &mut opts).unwrap().written, 1);
     assert_eq!(std::fs::read(&local).unwrap(), b"REMOTE");
-    // take_remote overrides without callback
     std::fs::write(&local, b"LOCAL").unwrap();
     let mut opts = PullOptions {
         take_remote: true,

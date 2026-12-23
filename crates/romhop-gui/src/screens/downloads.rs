@@ -2,8 +2,8 @@
 //! Look: docs/design/screens/downloads.svg. The title and the top card stay; "Up next" and "Finished" are
 //! one virtualized list of equally high rows below them.
 //!
-//! Each section of the list is one tab stop. Rows of "Up next" are reordered by dragging or with keys;
-//! everything that is remembered about a row (focus, drag, hover, slide) goes by its key, never its place.
+//! Each section of the list is one tab stop. Rows of "Up next" are reordered by dragging or with keys.
+//! Everything that is remembered about a row (focus, drag, hover, slide) goes by its key, never its place.
 //! A row dropped on the card starts that game at once; two games changing places there is [`swap`].
 mod swap;
 
@@ -53,7 +53,6 @@ const RING: f32 = 4.;
 /// The drop line, in the gap between two rows.
 const LINE_H: f32 = 2.;
 
-/// What a click on this screen does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Card(CardAction),
@@ -70,10 +69,8 @@ fn card_key(action: CardAction, game: Option<i64>) -> SharedString {
     format!("card-{action:?}-{game:?}").into()
 }
 
-/// What a dragged row carries.
 struct Dragged(EntryId);
 
-/// The running drag of a row.
 struct Drag {
     entry: EntryId,
     /// Where on the row it was taken.
@@ -858,7 +855,7 @@ impl DownloadsView {
     }
 
     /// Keeps each section's cursor on its row. A focused row that is gone hands the focus to the next one,
-    /// else the one before, else the card; without a ring on it the section just loses its cursor.
+    /// else the one before, else the card. Without a ring on it the section just loses its cursor.
     fn follow_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let up = self.up_focus.is_focused(window);
         let done = self.done_focus.is_focused(window);
@@ -880,7 +877,7 @@ impl DownloadsView {
             window.focus(&self.card_focus, cx);
         }
         self.reveal |= entered.0 || entered.1 || moved_up || moved_done;
-        // For the keyboard only: the list never jumps under the pointer.
+        // For the keyboard only: the list MUST NOT jump under the pointer.
         if std::mem::take(&mut self.reveal) && keyboard {
             self.reveal_cursor(up, done);
         }
@@ -1341,7 +1338,7 @@ impl DownloadsView {
     ) -> Stateful<Div> {
         let t = theme(cx);
         let entry = row.id;
-        // Named after the entry, not the place: a press must not end on whatever moved there.
+        // Named after the entry, not the place: a press MUST NOT end on whatever moved there.
         let key = |part: &str| SharedString::from(format!("{part}-{entry:?}"));
         let dim = || {
             div()

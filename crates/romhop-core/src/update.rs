@@ -1,4 +1,4 @@
-//! Self-updater for installed copies: GitHub Releases feed, verified download, apply. Port of `update.py`.
+//! Self-updater for installed copies: GitHub Releases feed, verified download, apply.
 //! Linux only so far: the Windows apply step belongs to the Windows installer work.
 use std::fs;
 use std::io::{Read, Write};

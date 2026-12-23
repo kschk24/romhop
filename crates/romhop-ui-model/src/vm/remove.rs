@@ -1,4 +1,4 @@
-//! Remove-from-local-library dialog logic (TASK-074).
+//! Remove-from-local-library dialog logic.
 use romhop_core::Rom;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

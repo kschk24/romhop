@@ -1,4 +1,3 @@
-//! Update banner rules (TASK-072.12), ported from Python tests/test_gui_update_flow.py.
 use std::sync::Arc;
 
 use romhop_ui_model::events::UpdateEvent;

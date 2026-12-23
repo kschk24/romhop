@@ -69,7 +69,6 @@ fn linux_detect_reads_xdg_config_home() {
     };
     let got = detect_for(Os::Linux, &env, None);
     assert_eq!(got.saves_dir, Some("/s".into()));
-    // No cfg anywhere -> nothing detected.
     let env = Env {
         home: d.path().join("empty"),
         ..Env::default()

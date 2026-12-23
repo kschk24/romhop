@@ -1,4 +1,4 @@
-//! ES-DE settings detection (TASK-072.18).
+//! ES-DE settings detection.
 use crate::config::expanduser_with;
 use std::path::{Path, PathBuf};
 

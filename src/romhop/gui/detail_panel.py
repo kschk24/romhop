@@ -112,7 +112,6 @@ class DetailPanel(QWidget):
         top.addStretch(1)
         top.addWidget(close_btn, 0)
 
-        # --- image header ---
         self._image_label = QLabel()
         self._image_label.setFixedHeight(_IMAGE_HEIGHT)
         self._image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -122,7 +121,6 @@ class DetailPanel(QWidget):
         )
         self._reset_image_placeholder()
 
-        # --- title + platform ---
         self._name_label = QLabel("")
         self._name_label.setObjectName("DetailName")
         self._name_label.setWordWrap(True)
@@ -132,11 +130,9 @@ class DetailPanel(QWidget):
         self._platform_display = QLabel("")
         self._platform_display.setWordWrap(False)
 
-        # --- chip area ---
         self._chips_widget = QWidget()
         self._chips_layout = FlowLayout(self._chips_widget, h_spacing=4, v_spacing=4)
 
-        # --- metadata labels ---
         self._meta_label = QLabel("")
         self._meta_label.setWordWrap(True)
         self._summary_label = QLabel("")
@@ -209,16 +205,13 @@ class DetailPanel(QWidget):
         self._rom = rom
         downloaded = rom.id in self._downloaded_ids
 
-        # title
         self._name_label.setText(_strip_tags(rom.name))
 
-        # platform
         if self._platform_label_fn is not None:
             self._platform_display.setText(self._platform_label_fn(rom))
         else:
             self._platform_display.setText(rom.platform_name or rom.platform_slug)
 
-        # chips
         self._rebuild_chips(rom)
 
         self._download_btn.setText("Re-download" if downloaded else "Download")
@@ -227,10 +220,8 @@ class DetailPanel(QWidget):
         self._summary_label.setText("Loading details…")
         self.show()
 
-        # cover image
         self._start_cover_load(rom, same_rom)
 
-        # detail fetch
         cached = self._cache.get(rom.id)
         if cached is not None:
             self._apply_detail(cached)

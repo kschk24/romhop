@@ -15,8 +15,6 @@ def test_platforms_from_roms_sorted_unique():
     assert library_view.platforms_from_roms(roms) == ["nes", "snes"]
 
 
-# --- filter_games tests (Step 1 replacements) ---
-
 def test_filter_games_all_platforms_sorted_asc():
     roms = [_rom("Sonic", "genesis"), _rom("Mario", "nes"), _rom("Zelda", "nes")]
     out = library_view.filter_games(roms, platform=None, query="")
@@ -51,8 +49,6 @@ def test_filter_games_downloaded_modes():
                                              downloaded_ids=ids, downloaded_mode="missing")
     assert [r.name for r in only_missing] == ["Mario"]
 
-
-# --- LibraryView widget tests (Step 3 replacements) ---
 
 def test_library_view_populates_all_platforms(qtbot):
     from romhop.gui.library_view import LibraryView
@@ -192,9 +188,9 @@ def test_unchecking_removes_from_global_selection(qtbot):
 
 
 def test_switching_platform_does_not_drop_running_cover_loader(qtbot):
-    # Regression: set_roms overwrote the single _cover_loader slot, dropping the
-    # previous loader's last reference while its QThread was still running -> GC
-    # destroyed it -> "QThread: Destroyed while thread is still running" abort.
+    # Regression: set_roms overwrote the single _cover_loader slot and dropped the
+    # last reference to a running QThread. GC destroyed it, aborting with
+    # "QThread: Destroyed while thread is still running".
     import threading
     from romhop.gui.library_view import LibraryView
 
@@ -216,8 +212,7 @@ def test_switching_platform_does_not_drop_running_cover_loader(qtbot):
     # Switch platform while the first loader is mid-run.
     view.set_roms([_rom("Mario", "nes")])
 
-    # The old loader must be asked to stop AND kept referenced until it finishes,
-    # never silently dropped while running.
+    # The old loader MUST be asked to stop and stay referenced until it finishes.
     assert first.isInterruptionRequested()
     assert first in view._cover_loaders
 
@@ -225,8 +220,6 @@ def test_switching_platform_does_not_drop_running_cover_loader(qtbot):
     qtbot.waitUntil(lambda: first not in view._cover_loaders, timeout=2000)
     assert not first.isRunning()
 
-
-# --- Indicator tests (Step 6) ---
 
 def test_tile_shows_platform_pill(qtbot):
     from romhop.gui.library_view import LibraryView
@@ -275,7 +268,6 @@ def test_set_roms_clears_stale_downloaded_ids(qtbot):
 
 
 def test_cover_pixmap_cache_reused_across_platform_switch(qtbot, tmp_path):
-    """Cache hit on platform switch: provider not called again, pixmap instant."""
     from PySide6.QtGui import QPixmap
     from romhop.gui.library_view import LibraryView
 
@@ -304,14 +296,12 @@ def test_cover_pixmap_cache_reused_across_platform_switch(qtbot, tmp_path):
     qtbot.addWidget(view)
     view.set_roms([rom_a, rom_b])
 
-    # Filter to platform A and wait until rom_a is in the pixmap cache.
     view.set_platform_filter("genesis")
     qtbot.waitUntil(lambda: rom_a.id in view._pixmap_cache, timeout=3000)
 
     count_a_after_first = call_counts.get(rom_a.id, 0)
     assert count_a_after_first >= 1  # provider was called at least once
 
-    # Switch to platform B then back to A.
     view.set_platform_filter("nes")
     view.set_platform_filter("genesis")
 
@@ -338,8 +328,6 @@ def test_settings_form_has_download_rate_limit_field(qtbot, monkeypatch):
     assert view.current_settings().download_rate_limit_kbps == 256
 
 
-# --- logging GUI controls (TASK-032) ---
-
 def test_settings_debug_logging_checkbox_auto_rendered(qtbot, monkeypatch):
     from romhop.gui.settings_view import SettingsView
     from romhop import config
@@ -365,7 +353,6 @@ def test_settings_debug_logging_toggle_persists(qtbot, monkeypatch):
 
 
 def test_settings_debug_logging_live_apply_calls_configure_logging(qtbot, monkeypatch):
-    """Saving debug_logging=True must reconfigure the root logger to DEBUG."""
     from romhop.gui.settings_view import SettingsView
     from romhop import config
     import romhop.logging_setup as ls
@@ -377,7 +364,6 @@ def test_settings_debug_logging_live_apply_calls_configure_logging(qtbot, monkey
     apply_calls = []
 
     def fake_apply(new_settings):
-        # Simulate what app.py does: call configure_logging when debug changes.
         import romhop.logging_setup as _ls
         _ls.configure_logging(
             debug=new_settings.debug_logging,
@@ -473,8 +459,6 @@ def test_settings_export_logs_no_op_when_cancelled(qtbot, monkeypatch):
     view.export_logs_btn.click()
     assert received == []
 
-
-# --- bulk Pull button (TASK-008) ---
 
 class _FakePullWorker(QObject):
     """Runs the pull_fn synchronously on start() so the bulk-pull dispatch can

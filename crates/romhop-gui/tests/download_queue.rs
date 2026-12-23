@@ -156,7 +156,7 @@ fn the_shell_runs_the_queue_once_and_reports_to_it(cx: &mut TestAppContext) {
         ..fakes.services().settings.load()
     })));
     settle(cx);
-    // Saving the settings makes the lamp check again, so a second "restored" may follow.
+    // Saving the settings makes the lamp check again, so a second "restored" can follow.
     let calls = fakes.downloads.calls.lock().unwrap().clone();
     assert_eq!(calls[..2], ["connection_restored", "settings_changed"]);
     assert_eq!(fakes.downloads.runs.load(Ordering::SeqCst), 1);

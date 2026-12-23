@@ -1,6 +1,3 @@
-//! Activity log view-model (unit activity, TASK-072.11). Checklist: Python
-//! tests/test_gui_activity_log.py.
-
 use chrono::{DateTime, Local};
 
 use crate::events::ActivityEvent;
@@ -50,8 +47,8 @@ pub fn time_text(event: &ActivityEvent) -> String {
     local.format("%H:%M:%S").to_string()
 }
 
-/// Host (and port) of a RomM URL for log lines: scheme, userinfo, path, query and fragment are
-/// dropped, so a token embedded in the URL can never reach the log. `None` when nothing is left.
+/// Host (and port) of a RomM URL for log lines. Scheme, userinfo, path, query and fragment are
+/// dropped: a token embedded in the URL MUST NOT reach the log. `None` when nothing is left.
 pub fn url_host(url: &str) -> Option<String> {
     let rest = url.trim();
     let rest = rest.split_once("://").map_or(rest, |(_, r)| r);

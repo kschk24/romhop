@@ -98,9 +98,10 @@ impl DownloadManager {
         });
     }
 
-    /// The game `entry` takes the card: it runs at once. The running game stops like with a pause and goes on
-    /// right after it; while it is being unpacked or cancelled it is left to finish. A paused or stopped queue
-    /// stays so, with `entry` in front. The update row has no such command.
+    /// The game `entry` takes the card and runs at once.
+    /// The running game stops as with a pause and goes on right after it. While it is being unpacked or cancelled, it
+    /// is left to finish.
+    /// A paused or stopped queue stays so, with `entry` in front. The update row has no such command.
     pub fn move_to_top(&self, entry: EntryId) {
         let server = (self.deps.settings)().romm_url;
         self.command(|inner| {

@@ -57,14 +57,12 @@ class ScanResultDialog(QDialog):
         layout.addWidget(QLabel(self.summary_text()))
 
         if upload_action is None:
-            # Original behavior: one plain-text widget for everything.
             detail_body = self.detail_text()
             if detail_body:
                 detail = QPlainTextEdit(detail_body)
                 detail.setReadOnly(True)
                 layout.addWidget(detail)
         else:
-            # Upload mode: picker for unmatched, plain text for collisions.
             if result.unmatched:
                 layout.addWidget(self._build_picker())
             if result.collisions:
@@ -75,7 +73,6 @@ class ScanResultDialog(QDialog):
                 col_widget.setReadOnly(True)
                 layout.addWidget(col_widget)
 
-        # Progress + log area (shown during upload).
         self._progress_bar = QProgressBar()
         self._progress_bar.setTextVisible(True)
         self._progress_bar.hide()
@@ -86,7 +83,6 @@ class ScanResultDialog(QDialog):
         layout.addWidget(self._progress_bar)
         layout.addWidget(self._log)
 
-        # Button row.
         btn_row = QHBoxLayout()
         if upload_action is not None and result.unmatched:
             self._upload_btn = QPushButton("Upload selected")
@@ -137,7 +133,6 @@ class ScanResultDialog(QDialog):
         if not jobs:
             return
 
-        # Disable controls during upload.
         self._upload_btn.setEnabled(False)
         self._upload_btn.setText("Uploading…")
         self._ok_btn.setEnabled(False)
@@ -178,7 +173,6 @@ class ScanResultDialog(QDialog):
                                      f"Could not fetch RomM platforms: {exc}")
                 return []
 
-        # Collect unique systems we need to resolve.
         systems_needed = {g.system for g in games}
         resolved: dict[str, tuple[int, str] | None] = {}  # system → (id, slug) or None
 
@@ -188,7 +182,6 @@ class ScanResultDialog(QDialog):
                 resolved[system] = (platform["id"], platform.get("slug") or platform.get("fs_slug", system))
                 continue
 
-            # Platform missing — offer to create it.
             candidate_slugs = invert_to_slugs(system, self._overrides)
             slug = candidate_slugs[0] if candidate_slugs else system
 
@@ -267,7 +260,6 @@ class ScanResultDialog(QDialog):
 
     def _on_activity(self, event) -> None:
         self._log_line(event.message)
-        # Remove uploaded game from picker.
         for key, game in list(self._game_by_key.items()):
             if game.game_name in event.message and not event.is_error:
                 if key in self._checkboxes:

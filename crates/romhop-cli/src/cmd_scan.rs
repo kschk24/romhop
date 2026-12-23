@@ -25,8 +25,6 @@ pub struct ScanArgs {
     pub upload_unmatched: bool,
 }
 
-/// Port of cli.scan / `_run_scan` plus the upload step: recover the upload session, scan, then upload unmatched games
-/// (flag, or a prompt on a terminal without `--yes`).
 pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     let Some(client) = client_for(&settings) else {
@@ -36,8 +34,7 @@ pub fn run(args: ScanArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
     scan_with_client(args, &settings, &client, ctx, out, err)
 }
 
-/// Body of `scan` once the settings and client are known. Split from `run` so tests can pass a client pointed at a
-/// local fake server.
+/// Split from `run` so tests can inject a client.
 pub fn scan_with_client(
     args: ScanArgs,
     settings: &Settings,
@@ -64,7 +61,7 @@ pub fn scan_with_client(
     if args.upload_unmatched {
         return upload_unmatched(&result.unmatched, settings, client, ctx, args.yes, 0, out, err);
     }
-    // Without the flag, only offer the upload on a terminal; `--yes` never uploads silently.
+    // Without the flag, only offer the upload on a terminal; `--yes` MUST NOT upload silently.
     if !args.yes && std::io::stdin().is_terminal() {
         let question = format!("Upload {} unmatched game(s) to RomM now?", result.unmatched.len());
         if confirm(&question, false, out)? {

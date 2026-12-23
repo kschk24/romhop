@@ -66,7 +66,7 @@ pub fn run(services: AppServices) {
 }
 
 /// [`run`], optionally starting hidden behind the tray (`romhop gui --tray`, what autostart launches).
-/// Without a working tray the window is shown anyway, so the app is never invisible and unreachable.
+/// Without a working tray the window is shown anyway: a hidden app would be unreachable.
 pub fn run_with(services: AppServices, start_hidden: bool) {
     let (events, rx) = romhop_ui_model::channel();
     let platform: Arc<dyn Platform> = Arc::new(LinuxPlatform);
@@ -171,7 +171,7 @@ pub fn show_window(cx: &mut App) {
                 ..Default::default()
             }),
             |window, cx| {
-                // First frame must already use the window's real appearance (the app-level
+                // First frame MUST already use the window's real appearance (the app-level
                 // value is "light" before any window exists), and follow later OS changes.
                 apply_theme(window.appearance(), cx);
                 window

@@ -42,7 +42,7 @@ fn multiple_slugs_map_same_dir() {
 
 #[test]
 fn invert_has_no_duplicates() {
-    // user override equal to the identity slug must not repeat it
+    // user override equal to the identity slug MUST NOT repeat it
     let slugs = invert_to_slugs("snes", &ov(&[("snes", "snes")]));
     assert_eq!(slugs.iter().filter(|s| *s == "snes").count(), 1);
 }

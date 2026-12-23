@@ -13,7 +13,6 @@ ROOT = HERE.parents[2]
 FAMILIES = ["moss", "charcoal", "espresso"]
 
 
-# ---------------------------------------------------------------- tokens
 def _rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
@@ -86,7 +85,6 @@ def check():
     return "\n".join([head] + rows), bad
 
 
-# ---------------------------------------------------------------- canvas
 CH = .6  # JetBrains Mono advance per em
 
 
@@ -205,8 +203,8 @@ class Doc:
                f'<title>{escape(self.title)}</title>\n' + "\n".join(self.o) + "\n</svg>\n")
         (HERE / f"{self.name}.svg").write_text(svg)
 
-    # ------------------------------------------------------------ icons (16 px box, centre cx/cy)
     def icon(self, name, cx, cy, fg="text", bg="panel", sw=1.5):
+        # 16 px box, centre cx/cy.
         if name == "grip":
             sw = 2.8  # six dots, each a zero-length stroke
         p = {
@@ -234,7 +232,6 @@ class Doc:
         else:
             self.icon("alert", cx, cy - .5, "error", bg)
 
-    # ------------------------------------------------------------ widgets
     def ring(self, x, y, w, h, r=3):
         """Focus ring: 2 px `focus`, 2 px gap."""
         self.rect(x - 4, y - 4, w + 8, h + 8, r=r + 4, stroke="focus", sw=2)
@@ -359,7 +356,6 @@ class Doc:
         self.text(x + 8, y + 12, s, "text", "raised", 12)
 
 
-# ---------------------------------------------------------------- shell
 def _template():
     s = (HERE.parent / "ui-template-v2.svg").read_text()
     return {i: re.search(r'\sd="([^"]*)"', s[s.index(f'id="{i}"'):]).group(1) for i in ("path285", "wordmark")}
@@ -486,7 +482,6 @@ class Shell(Doc):
         st = state or {}
         x, cy = 68, y + 20
         compact = x1 - x < 720
-        # right group
         cls = {"off": "off", "starting": "busy", "watching": "ok", "pushing": "busy", "error": "error"}[sync]
         label = "Sync" if compact else f"Sync {sync}"
         w = round(tw(label, 12) + 40)
@@ -506,7 +501,6 @@ class Shell(Doc):
         if not compact:
             self.text(r + 26, cy, ltxt, "text_dim", "panel", 12)
         r -= 16
-        # left group
         if downloads:
             self.download_group(dl, x, r, y, downloads, selected, reason, st.get("downloads", ""))
         elif dl == "none":
@@ -624,7 +618,7 @@ class Shell(Doc):
         self.rect(0, 0, self.w, self.h, "#000000", 6, op=.6)
 
     def dialog(self, w, h):
-        """Backdrop, then the centred box position. Fits inside the frame: width W-160, height H-120 at most, so it stays clear of the stripes."""
+        """Backdrop, then the centred box position. At most W-160 wide and H-120 high, so it stays clear of the stripes."""
         self.backdrop()
         self.layer("dialog")
         w, h = min(w, self.w - 160), min(h, self.h - 120)

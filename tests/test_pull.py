@@ -263,8 +263,8 @@ def test_pull_content_non404_http_error_propagates(tmp_path):
 
 
 def test_one_rom_shim_works_with_pull_games(tmp_path):
-    # Verify the one-rom shim used by pull_action exposes .rom_id so pull_games
-    # can iterate it without touching mapping_cache.
+    # The one-rom shim used by pull_action MUST expose .rom_id so pull_games can
+    # iterate it without touching mapping_cache.
     class _Shim:
         def __init__(self, rom_id):
             self.rom_id = rom_id

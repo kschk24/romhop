@@ -230,7 +230,7 @@ impl WizardDialog {
         let services = self.ui.services.clone();
         let events = self.ui.events.clone();
         // Everything after the save runs in the background closure: CloseDialog drops this view,
-        // so the scan result must not depend on a UI-thread callback.
+        // so the scan result MUST NOT depend on a UI-thread callback.
         run_bg(
             cx,
             move || -> ServiceResult<()> {

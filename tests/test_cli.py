@@ -158,7 +158,6 @@ def test_download_exact_name_wins_over_substring(monkeypatch, tmp_path):
 
 
 def test_complete_game_name_queries_romm(monkeypatch):
-    # Prepare some Rom objects for the fake client.
     roms = [
         Rom(id=1, name="Sonic Adventure 2", platform_slug="dc",
             fs_name="", fs_name_no_ext="", file_names=[]),
@@ -170,30 +169,24 @@ def test_complete_game_name_queries_romm(monkeypatch):
             self.calls = []
 
         def list_roms(self, search_term=None):
-            # Record what search term was used.
             self.calls.append(search_term)
-            # Emulate your real behavior: filter by substring, case-insensitive.
+            # MUST match the real search: substring, case-insensitive.
             return [r for r in roms if search_term.lower() in r.name.lower()]
 
     fake = FakeClient()
 
-    # Make cli._client() return our fake client instead of constructing a real one.
     monkeypatch.setattr(cli, "_client", lambda: fake)
 
-    # Act: ask for completions for "So".
     suggestions = cli.complete_game_name("So")
 
-    # Assert: it used the prefix as search term and returned matching titles.
     assert fake.calls == ["So"]
     assert "Sonic Adventure 2" in suggestions
     assert "Super Mario World" not in suggestions  # doesn't contain "So"
-    # Ensure uniqueness and not empty.
     assert len(set(suggestions)) == len(suggestions)
     assert suggestions
     
 
 def test_complete_game_name_handles_client_error(monkeypatch):
-    # Simulate _client() failing (e.g., not logged in or bad config).
     def broken_client():
         raise RuntimeError("boom")
 
@@ -201,7 +194,7 @@ def test_complete_game_name_handles_client_error(monkeypatch):
 
     suggestions = cli.complete_game_name("So")
 
-    # The callback must fail silently and return no suggestions.
+    # The callback MUST fail silently with no suggestions.
     assert suggestions == []
 
 
@@ -292,7 +285,7 @@ def test_setup_writes_settings_and_token(monkeypatch):
     monkeypatch.setattr(cli, "_retroarch_cfg_values",
                         lambda current: (current.saves_dir, current.states_dir, False, False))
 
-    # url, token, roms, then "N" to keep the saves/states defaults, "N" to skip scan
+    # Answers: url, token, roms, "N" keep saves/states defaults, "N" skip scan.
     result = runner.invoke(
         cli.app, ["setup"],
         input="http://romm.test\nrmm_secret\n/tmp/MyROMs\nN\nN\n",
@@ -301,7 +294,6 @@ def test_setup_writes_settings_and_token(monkeypatch):
     assert stored["t"] == "rmm_secret"
     assert saved["s"].romm_url == "http://romm.test"
     assert saved["s"].roms_root == Path("/tmp/MyROMs")
-    # saves/states kept the OS RetroArch defaults (not prompted)
     assert "retroarch" in str(saved["s"].saves_dir).lower()
 
 
@@ -316,7 +308,7 @@ def test_setup_changes_saves_states_when_confirmed(monkeypatch):
     monkeypatch.setattr(cli, "_retroarch_cfg_values",
                         lambda current: (current.saves_dir, current.states_dir, False, False))
 
-    # url, token, roms, "y" to change, then custom saves + states, "N" to skip scan
+    # Answers: url, token, roms, "y" to change, custom saves + states, "N" skip scan.
     result = runner.invoke(
         cli.app, ["setup"],
         input="http://romm.test\nrmm_x\n/tmp/MyROMs\ny\n/tmp/sv\n/tmp/st\nN\n",
@@ -339,7 +331,7 @@ def test_setup_keeps_existing_token_when_blank(monkeypatch):
     monkeypatch.setattr(cli, "_retroarch_cfg_values",
                         lambda current: (current.saves_dir, current.states_dir, False, False))
 
-    # accept url default, blank token (keep existing), new roms, "N" keep saves/states, "N" skip scan
+    # Answers: accept url default, blank token (keep existing), new roms, "N" keep saves/states, "N" skip scan.
     result = runner.invoke(cli.app, ["setup"], input="\n\n/tmp/new\nN\nN\n")
     assert result.exit_code == 0, result.output
     assert set_calls == []   # token untouched because blank + existing present
@@ -393,7 +385,6 @@ def test_scan_list_roms_403_friendly(monkeypatch, tmp_path):
 
 def test_scan_matches_and_writes_with_yes(monkeypatch, tmp_path):
     _login(monkeypatch, tmp_path)
-    # one local flat game on disk
     (tmp_path / "genesis").mkdir()
     (tmp_path / "genesis" / "Sonic (USA).md").write_bytes(b"x")
     rom = Rom(id=7, name="Sonic", platform_slug="genesis",
@@ -515,13 +506,13 @@ def test_setup_offers_scan_at_end(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_retroarch_cfg_values",
                         lambda current: (current.saves_dir, current.states_dir, False, False))
 
-    # url, token, roms, "N" keep saves/states, then "y" to scan now
+    # Answers: url, token, roms, "N" keep saves/states, "y" scan now.
     result = runner.invoke(
         cli.app, ["setup"],
         input="http://romm.test\nrmm_x\n/tmp/MyROMs\nN\ny\n",
     )
     assert result.exit_code == 0, result.output
-    assert ran["scan"] is True          # scan ran with assume_yes=True
+    assert ran["scan"] is True
 
 
 def test_setup_skips_scan_when_declined(monkeypatch, tmp_path):
@@ -545,7 +536,6 @@ def test_setup_skips_scan_when_declined(monkeypatch, tmp_path):
 
 def test_download_skips_when_already_local(monkeypatch, tmp_path):
     _login(monkeypatch, tmp_path)
-    # game already present on disk
     (tmp_path / "genesis").mkdir()
     (tmp_path / "genesis" / "Sonic (USA).md").write_bytes(b"x")
     rom = Rom(id=7, name="Sonic", platform_slug="genesis",
@@ -559,7 +549,7 @@ def test_download_skips_when_already_local(monkeypatch, tmp_path):
 
     result = runner.invoke(cli.app, ["download", "Sonic"])
     assert result.exit_code == 0, result.output
-    assert called["n"] == 0                       # never downloaded
+    assert called["n"] == 0
     assert "Already local" in result.output
     from romhop.mapping_cache import MappingCache
     assert MappingCache(tmp_path / "cache.json").find_by_basename("Sonic (USA)").rom_id == 7
@@ -576,7 +566,7 @@ def test_setup_uses_detected_cfg_dirs(monkeypatch):
     monkeypatch.setattr(cli, "_retroarch_cfg_values",
                         lambda current: (Path("/tmp/sv"), Path("/tmp/st"), False, False))
 
-    # url, token, roms, "N" keep detected saves/states, "N" skip scan
+    # Answers: url, token, roms, "N" keep detected saves/states, "N" skip scan.
     result = runner.invoke(cli.app, ["setup"],
                            input="http://romm.test\nrmm_x\n/tmp/MyROMs\nN\nN\n")
     assert result.exit_code == 0, result.output
@@ -594,7 +584,7 @@ def test_setup_reprompts_when_cfg_unset(monkeypatch):
     monkeypatch.setattr(cli, "_run_scan", lambda *a, **k: None)
     monkeypatch.setattr(cli, "_retroarch_cfg_values", lambda current: (None, None, False, False))
 
-    # url, token, roms, saves (re-prompt), states (re-prompt), "N" skip scan
+    # Answers: url, token, roms, saves (re-prompt), states (re-prompt), "N" skip scan.
     result = runner.invoke(
         cli.app, ["setup"],
         input="http://romm.test\nrmm_x\n/tmp/MyROMs\n/tmp/sv\n/tmp/st\nN\n")
@@ -617,7 +607,7 @@ def test_setup_windows_prompts_install_folder(monkeypatch):
     monkeypatch.setattr(cli.retroarch_cfg, "save_dirs_from_install",
                         lambda folder: (Path("D:/RA/saves"), Path("D:/RA/states")))
 
-    # url, token, roms, install-folder, "N" keep detected, "N" skip scan
+    # Answers: url, token, roms, install folder, "N" keep detected, "N" skip scan.
     result = runner.invoke(
         cli.app, ["setup"],
         input="http://romm.test\nrmm_x\n/tmp/MyROMs\nD:/Programme/RetroArch\nN\nN\n")
@@ -747,7 +737,6 @@ def test_download_ambiguous_lists_platform(monkeypatch, tmp_path):
 
 
 def test_download_multi_name_batch(monkeypatch, tmp_path):
-    """Multiple name args resolve and download as one batch."""
     _login(monkeypatch, tmp_path)
     sonic = Rom(id=1, name="Sonic", platform_slug="genesis", fs_name="s.md",
                 fs_name_no_ext="s", file_names=["s.md"])
@@ -802,7 +791,6 @@ def test_download_batch_continues_past_failure(monkeypatch, tmp_path):
 
 
 def test_download_batch_exit_0_all_success(monkeypatch, tmp_path):
-    """All games in batch succeed → exit 0."""
     _login(monkeypatch, tmp_path)
     roms = [
         Rom(id=1, name="Sonic", platform_slug="genesis", fs_name="s.md",
@@ -825,7 +813,6 @@ def test_download_batch_exit_0_all_success(monkeypatch, tmp_path):
 
 
 def test_download_ambiguous_tty_picker(monkeypatch, tmp_path):
-    """Ambiguous match on tty → InquirerPy checkbox; selected games download."""
     _login(monkeypatch, tmp_path)
     sonic1 = Rom(id=1, name="Sonic", platform_slug="genesis", fs_name="s1.md",
                  fs_name_no_ext="s1", file_names=["s1.md"])
@@ -854,7 +841,6 @@ def test_download_ambiguous_tty_picker(monkeypatch, tmp_path):
 
 
 def test_pull_ambiguous_tty_picker(monkeypatch, tmp_path):
-    """Ambiguous pull name on tty → InquirerPy checkbox; selected entries pulled."""
     _login(monkeypatch, tmp_path)
     _fake_client(monkeypatch, [])
     monkeypatch.setattr(cli, "_cache_path", lambda: tmp_path / "cache.json")
@@ -889,7 +875,7 @@ def test_pull_ambiguous_tty_picker(monkeypatch, tmp_path):
 
 
 def test_pull_ambiguous_nontty_exits_2(monkeypatch, tmp_path):
-    """Ambiguous pull on non-tty still exits 2 (scriptable contract unchanged)."""
+    """Ambiguous pull off a TTY exits 2: the scriptable contract."""
     _login(monkeypatch, tmp_path)
     _fake_client(monkeypatch, [])
     monkeypatch.setattr(cli, "_cache_path", lambda: tmp_path / "cache.json")

@@ -1,14 +1,14 @@
-//! Cover thumbnails (unit covers, TASK-072.02). Never keep full-res decoded images (spike: 210 covers
-//! ≈ 1.1 GB). Decode + downscale to the thumbnail size (`model::vm::gallery::{THUMB_W, THUMB_H}`) off-thread,
-//! convert RGBA -> BGRA for `RenderImage`, keep a byte-budgeted LRU. Bytes come from
-//! `LibraryService::cover_bytes` (core keeps the on-disk cache of the full-size source). On top of that
-//! the downscaled thumbnail is persisted as a small lossless WebP (`ThumbDisk`), so revisiting a platform
-//! after a memory eviction skips the source read, the full decode and the resize. Fixed pool of ~8
+//! Cover thumbnails, decoded off-thread. Full-res decoded images MUST NOT be kept (210 covers ≈ 1.1 GB).
+//! Decode + downscale to the thumbnail size (`model::vm::gallery::{THUMB_W, THUMB_H}`), convert RGBA -> BGRA for
+//! `RenderImage`, keep a byte-budgeted LRU. Bytes come from `LibraryService::cover_bytes` (core keeps the on-disk
+//! cache of the full-size source). On top of that the downscaled thumbnail is persisted as a small lossless WebP
+//! (`ThumbDisk`). Revisiting a platform after a memory eviction then skips the source read, the full decode and the
+//! resize. Fixed pool of ~8
 //! threads, bounded queue, pending requests for tiles that left the view can be cancelled.
 //!
 //! Memory budget: one thumbnail is `THUMB_W x THUMB_H` BGRA (~480 KB). The budget is in bytes
-//! (`DEFAULT_MEM_BUDGET`, 384 MiB ~ 800 thumbnails), so one platform's visible + scrolled covers stay
-//! resident while large libraries cannot grow without bound; misses fall back to the cheap disk thumb.
+//! (`DEFAULT_MEM_BUDGET`, 384 MiB ~ 800 thumbnails). One platform's visible + scrolled covers stay
+//! resident, and large libraries cannot grow without bound. Misses fall back to the cheap disk thumb.
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::Cursor;
@@ -116,7 +116,7 @@ impl ThumbDisk {
 }
 
 /// LRU keyed by rom id, bounded by total weight in bytes. Inserting past `budget` evicts the least recently
-/// used entries; the newest entry always stays, even if it alone exceeds the budget.
+/// used entries; the newest entry MUST stay, even if it alone exceeds the budget.
 pub struct CoverCache<T> {
     budget: usize,
     used: usize,
@@ -199,8 +199,8 @@ fn lock(shared: &Shared) -> MutexGuard<'_, State> {
     shared.state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Worker pool + cache. The gallery calls `request` for visible tiles each frame and `get` to render;
-/// finished loads are reported through `poll_ready` (rom ids whose state changed since last poll).
+/// Worker pool + cache. The gallery calls `request` for visible tiles each frame and `get` to render.
+/// `poll_ready` reports finished loads (rom ids whose state changed since last poll).
 pub struct CoverLoader {
     shared: Arc<Shared>,
 }

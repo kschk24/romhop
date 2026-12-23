@@ -1,4 +1,4 @@
-//! Port of `upload.discover_uploadable` and the file helpers of `upload.py`.
+//! Discovery of uploadable local games, and the file helpers for them.
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;

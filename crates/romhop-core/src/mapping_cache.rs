@@ -8,7 +8,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::{to_json_ascii_pretty, write_atomic};
 use crate::library::{candidate_basenames, norm};
 
-/// JSON schema identical to Python: list of `{rom_id, system, game_name, candidate_basenames: [sorted...]}`, indent 2.
+/// JSON schema MUST match Python: a list of `{rom_id, system, game_name, candidate_basenames: [sorted...]}`, indent 2.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RomEntry {
     pub rom_id: i64,
@@ -17,7 +17,7 @@ pub struct RomEntry {
     pub candidate_basenames: BTreeSet<String>,
 }
 
-/// On-disk shape. Mirrors the Python dict keys exactly.
+/// On-disk shape. Its keys MUST match the Python dict keys exactly.
 #[derive(Serialize, Deserialize)]
 struct DiskEntry {
     rom_id: i64,
@@ -89,7 +89,7 @@ impl MappingCache {
         }
     }
 
-    /// Atomic: write tmp file in the same dir, then rename (TASK-059). Creates parent dirs.
+    /// Atomic: write tmp file in the same dir, then rename. Creates parent dirs.
     /// One writer at a time, as they share the temp file.
     pub fn save(&self) -> Result<()> {
         let _writing = writing();
@@ -112,16 +112,17 @@ impl MappingCache {
 }
 
 /// Held while the file is written. [`update`] and [`update_entry`] hold it from their read on, so they do not
-/// lose each other's entries within this process. [`MappingCache::save`] holds it for the write only: a copy
-/// loaded long before, as the upload batch keeps, can still undo what others saved meanwhile.
+/// lose each other's entries within this process.
+/// [`MappingCache::save`] holds it for the write only. A copy loaded long before, as the upload batch keeps, can still
+/// undo what others saved meanwhile.
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn writing() -> MutexGuard<'static, ()> {
     WRITING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Load the cache at `path`, `change` it and save it, one writer at a time. Returns what was saved. Call it when
-/// the change is known: what was read long before the write would undo what others saved meanwhile.
+/// Load the cache at `path`, `change` it and save it, one writer at a time. Returns what was saved.
+/// Call it when the change is known. What was read long before the write would undo what others saved meanwhile.
 pub fn update(path: &Path, change: impl FnOnce(&mut MappingCache)) -> Result<MappingCache> {
     let _writing = writing();
     let mut cache = MappingCache::load(path)?;

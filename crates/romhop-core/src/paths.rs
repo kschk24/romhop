@@ -37,7 +37,6 @@ pub struct Env {
     pub xdg_cache_home: Option<OsString>,
     /// `%LOCALAPPDATA%`, raw value.
     pub local_app_data: Option<OsString>,
-    /// User home directory.
     pub home: PathBuf,
 }
 

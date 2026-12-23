@@ -28,14 +28,14 @@ pub enum ConfigCmd {
     },
 }
 
-/// Keys `config set` accepts: Python's `_PATH_KEYS`/`_STR_KEYS`/`_FLOAT_KEYS`, plus the color theme
-/// that only the Rust app has.
+/// Keys `config set` accepts: every Python key, plus the color theme (Rust app only).
 const PATH_KEYS: &[&str] = &["roms_root", "saves_dir", "states_dir"];
 const STR_KEYS: &[&str] = &["romm_url"];
 const FLOAT_KEYS: &[&str] = &["sync_delay_seconds"];
 const CHOICE_KEYS: &[&str] = &["theme"];
 
-/// Output text and exit codes identical to Python (`Set k = v`, unknown key / bad float -> stderr + exit 2).
+/// Output and exit codes MUST match the Python CLI: `Set k = v`; an unknown key or bad float prints to stderr and
+/// exits 2.
 pub fn run(cmd: ConfigCmd, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     match cmd {
         ConfigCmd::Path => {
@@ -85,7 +85,7 @@ fn set(key: &str, value: &str, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
     Ok(0)
 }
 
-/// Empty `system` removes the override, as in Python (`if system:` / `pop`).
+/// Empty `system` removes the override.
 fn edit_override(map: &mut Overrides, key: String, system: String) {
     if system.is_empty() {
         map.remove(&key);
@@ -94,7 +94,7 @@ fn edit_override(map: &mut Overrides, key: String, system: String) {
     }
 }
 
-/// The value as Python's `str()`/`print` shows it for a settable key.
+/// Value text MUST match Python's `str()` for a settable key.
 fn display_value(settings: &Settings, key: &str) -> String {
     match key {
         "roms_root" => settings.roms_root.display().to_string(),

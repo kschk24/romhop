@@ -81,7 +81,6 @@ impl SettingsView {
         &self.vm
     }
 
-    /// Scroll position of the form.
     pub fn scroll(&self) -> &ScrollHandle {
         &self.scroll
     }
@@ -197,7 +196,7 @@ impl SettingsView {
                 svc.save_connection(&apply.settings, apply.token.as_deref())
                     .map_err(|e| e.0)?;
                 let warning = roms_root_warning(&apply.settings);
-                // Best effort, like Python: a failing OS entry never breaks saving.
+                // Best effort (MUST match Python): a failing OS entry MUST NOT break saving.
                 let autostart_error = sync_autostart(platform.as_ref(), apply.settings.start_on_login);
                 Ok((apply.settings, svc.has_token(), warning, autostart_error))
             },
@@ -291,7 +290,6 @@ impl SettingsView {
                         let text = format!("Choosing a file failed: {e}");
                         return this.ui.events.activity(ActivityKind::Error, text);
                     }
-                    // Cancelled.
                     _ => return,
                 };
                 let ui = this.ui.clone();
@@ -340,7 +338,6 @@ impl SettingsView {
                     .ui
                     .events
                     .activity(ActivityKind::Error, format!("Choosing a folder failed: {e}")),
-                // Cancelled.
                 _ => {}
             })
             .ok();

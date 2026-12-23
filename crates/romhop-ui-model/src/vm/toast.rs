@@ -1,4 +1,4 @@
-//! Toast stack view-model (spec §5.5). Checklist: Python tests/test_gui_toast.py.
+//! Toast stack view-model (spec §5.5).
 use std::time::{Duration, Instant};
 
 use crate::events::ActivityEvent;

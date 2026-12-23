@@ -1,4 +1,3 @@
-//! Detail panel view-model rules (TASK-072.04). Checklist: Python tests/test_gui_detail_panel.py.
 use romhop_core::Rom;
 use romhop_ui_model::services::RomDetail;
 use romhop_ui_model::vm::detail::{DetailAction, DetailVm, TextBlock};

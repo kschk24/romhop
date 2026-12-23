@@ -1,4 +1,4 @@
-//! ES-DE on-disk layout (spec §3). Port of `library.py`.
+//! ES-DE on-disk layout (spec §3).
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;

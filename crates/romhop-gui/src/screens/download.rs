@@ -50,7 +50,7 @@ impl DownloadBar {
         cx.notify();
     }
 
-    /// Take the queue as it is now, without waiting for its event: a second click must see the first.
+    /// Take the queue as it is now, without waiting for its event: a second click MUST see the first.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.vm.apply(self.ui.services.downloads.state());
         self.poll(cx);

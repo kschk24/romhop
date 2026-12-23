@@ -80,7 +80,7 @@ def test_txt_sidecars_excluded_from_subfolder_file_names(tmp_path):
 
 def test_system_filter_walks_only_that_system(tmp_path):
     # download's already-local check only cares about one system; the filter
-    # must not pay for sibling system dirs (TASK-009).
+    # must not pay for sibling system dirs.
     _touch(tmp_path / "genesis" / "Sonic (USA).md", b"x")
     _touch(tmp_path / "snes" / "Mario (USA).sfc", b"y")
     games = index_local_library(tmp_path, overrides={}, system="genesis")
@@ -99,10 +99,6 @@ def test_system_filter_none_walks_whole_tree(tmp_path):
     games = index_local_library(tmp_path, overrides={})
     assert {g.system for g in games} == {"genesis", "snes"}
 
-
-# ---------------------------------------------------------------------------
-# match_to_roms tests (Task 3)
-# ---------------------------------------------------------------------------
 
 def _rom(rid, name, slug, fs_name, fs_no_ext, files=None):
     return Rom(id=rid, name=name, platform_slug=slug, fs_name=fs_name,
@@ -213,10 +209,6 @@ def test_downloaded_rom_ids_matches_multi_disc_subfolder(tmp_path):
     assert downloaded_rom_ids([rom], tmp_path, {}) == {7}
 
 
-# ---------------------------------------------------------------------------
-# Disc-aware: flat .cue+.bin and .m3u coalescing (TASK-045)
-# ---------------------------------------------------------------------------
-
 _CUE_SINGLE = b'FILE "Crash Bandicoot (USA) (Track 1).bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE "Crash Bandicoot (USA) (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n'
 _CUE_DISC1 = b'FILE "Metal Gear Solid (USA) (Disc 1) (Track 1).bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
 _CUE_DISC2 = b'FILE "Metal Gear Solid (USA) (Disc 2) (Track 1).bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
@@ -224,7 +216,6 @@ _M3U_MULTI = b"Metal Gear Solid (USA) (Disc 1).cue\nMetal Gear Solid (USA) (Disc
 
 
 def test_flat_cue_bin_single_disc_coalesces(tmp_path):
-    """AC#1, #3, #4: flat .cue + .bin files collapse into one LocalGame."""
     sys_dir = tmp_path / "psx"
     _touch(sys_dir / "Crash Bandicoot (USA).cue", _CUE_SINGLE)
     _touch(sys_dir / "Crash Bandicoot (USA) (Track 1).bin", b"\x00")
@@ -244,7 +235,6 @@ def test_flat_cue_bin_single_disc_coalesces(tmp_path):
 
 
 def test_flat_m3u_multi_disc_coalesces(tmp_path):
-    """AC#2, #3, #5: flat .m3u referencing two .cue files (each with .bin) → one LocalGame."""
     sys_dir = tmp_path / "psx"
     _touch(sys_dir / "Metal Gear Solid (USA).m3u", _M3U_MULTI)
     _touch(sys_dir / "Metal Gear Solid (USA) (Disc 1).cue", _CUE_DISC1)
@@ -268,7 +258,6 @@ def test_flat_m3u_multi_disc_coalesces(tmp_path):
 
 
 def test_flat_cue_bin_match_key_matches_rom(tmp_path):
-    """AC#4 + match: flat .cue game match_key hits rom via fs_name_no_ext."""
     sys_dir = tmp_path / "psx"
     _touch(sys_dir / "Crash Bandicoot (USA).cue", _CUE_SINGLE)
     _touch(sys_dir / "Crash Bandicoot (USA) (Track 1).bin", b"\x00")
@@ -283,7 +272,6 @@ def test_flat_cue_bin_match_key_matches_rom(tmp_path):
 
 
 def test_flat_cue_missing_track_warns_not_crash(tmp_path, caplog):
-    """AC#6: missing .bin referenced by .cue → warning emitted, game still created."""
     import logging
     sys_dir = tmp_path / "psx"
     _touch(sys_dir / "Crash Bandicoot (USA).cue", _CUE_SINGLE)
@@ -301,7 +289,6 @@ def test_flat_cue_missing_track_warns_not_crash(tmp_path, caplog):
 
 
 def test_flat_m3u_missing_disc_warns_not_crash(tmp_path, caplog):
-    """AC#6: .m3u references a .cue that doesn't exist → warning, game still created."""
     import logging
     sys_dir = tmp_path / "psx"
     _touch(sys_dir / "Metal Gear Solid (USA).m3u", _M3U_MULTI)

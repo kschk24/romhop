@@ -1,16 +1,16 @@
-//! Frog help menu (TASK-070, TASK-072.31): port of Python `_format_help_with_frog`. Art in `assets/frog.txt`
-//! (byte-identical copy of `src/romhop/_frog.py`'s art).
+//! Frog help menu. Art in `assets/frog.txt`.
+//! `src/romhop/_frog.py` MUST contain the same art byte for byte (a test checks it).
 //!
-//! Layout as in Python: a bold usage band across the full width, then the art in a left gutter beside the
-//! help body. The body is rendered by clap at the reduced width (so it re-wraps), split into its sections and
-//! drawn as dim rounded panels (`╭─ Options ─╮`); command names are bold cyan. Option rows keep clap's own
-//! column layout (Python/typer puts short and long switches in separate columns).
+//! Layout: a bold usage band across the full width, then the art in a left gutter beside the body.
+//! clap renders the body at the reduced width, so it re-wraps.
+//! Sections become dim rounded panels (`╭─ Options ─╮`). Command names are bold cyan.
+//! Option rows keep clap's own column layout.
 use std::io::Write;
 
 use clap::Command;
 
 const ART: &str = include_str!("../assets/frog.txt");
-/// Blank columns between art and body, and before the art (Python `gap` / `left_pad`).
+/// Blank columns between the art and the body, and before the art.
 const GAP: usize = 3;
 const LEFT_PAD: usize = 1;
 const MIN_BODY_WIDTH: usize = 24;
@@ -21,12 +21,12 @@ const BOLD_YELLOW: &str = "\x1b[1;33m";
 const BOLD_CYAN: &str = "\x1b[1;36m";
 const RESET: &str = "\x1b[0m";
 
-/// Frog only on an interactive terminal with colors allowed (Python `_show_frog`).
+/// Frog only on an interactive terminal with colors allowed.
 pub fn show_frog(is_tty: bool, no_color: bool) -> bool {
     is_tty && !no_color
 }
 
-/// Terminal width like Python's `shutil.get_terminal_size`: `COLUMNS`, else the tty size, else 80.
+/// Terminal width: `COLUMNS`, else the tty size, else 80.
 pub fn terminal_width() -> usize {
     std::env::var("COLUMNS")
         .ok()
@@ -146,7 +146,7 @@ fn split_help(text: &str) -> (Vec<String>, String, Vec<Panel>) {
             p.lines.pop();
         }
     }
-    // Python order: Arguments, Options, Commands.
+    // Order: Arguments, Options, Commands, as in the Python CLI.
     panels.sort_by_key(|p| match p.title.as_str() {
         "Arguments" => 0,
         "Options" => 1,
@@ -209,7 +209,6 @@ pub fn render(cmd: &Command, width: usize) -> String {
     }
 
     let mut out = String::new();
-    // Usage: a bold band of the full width, "Usage:" in bold yellow, padded by a blank band above and below.
     let band = format!("{BOLD}{}{RESET}\n", " ".repeat(width));
     let used = " Usage: ".chars().count() + usage.chars().count();
     out.push_str(&band);
@@ -242,6 +241,6 @@ pub fn print_help_with_frog(cmd: &Command, is_tty: bool, width: usize, out: &mut
     if !show_frog(is_tty, no_color) {
         return false;
     }
-    // Never let cosmetics break --help: a failed write falls back to plain help.
+    // Cosmetics MUST NOT break --help: a failed write falls back to plain help.
     out.write_all(render(cmd, width).as_bytes()).is_ok()
 }

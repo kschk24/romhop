@@ -18,5 +18,4 @@ packaging/build/
 packaging/dist/
 *.spec.bak
 docs/adr/
-# Rust
 target/

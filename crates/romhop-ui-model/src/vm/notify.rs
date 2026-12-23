@@ -1,4 +1,4 @@
-//! Desktop notification rules (unit notify, TASK-072.11). Checklist: Python tests/test_gui_desktop_notif.py.
+//! Desktop notification rules.
 //! Sending is `romhop_gui::notify` through the `Platform` trait.
 use crate::events::ActivityEvent;
 
@@ -6,12 +6,12 @@ use crate::events::ActivityEvent;
 pub struct Notification {
     pub title: String,
     pub body: String,
-    /// Errors: critical urgency (Python `MessageIcon.Critical`); everything else informational.
+    /// Errors: critical urgency; everything else informational.
     pub critical: bool,
 }
 
 /// Notification for `event`, or `None`: only when `enabled` (`Settings.desktop_notifications`)
-/// and the window is not focused; which kinds notify follows the Python rules.
+/// and the window is not focused. Which kinds notify MUST match Python.
 pub fn notification_for(event: &ActivityEvent, enabled: bool, window_focused: bool) -> Option<Notification> {
     if !enabled || window_focused {
         return None;
@@ -28,8 +28,8 @@ pub fn notification_for(event: &ActivityEvent, enabled: bool, window_focused: bo
     })
 }
 
-/// "Still running" hint when the window is closed to the tray: shown once per session (Python
-/// `_tray_hint_shown`). Informational, not an `ActivityEvent`, so the activity log stays clean.
+/// "Still running" hint when the window is closed to the tray: shown once per session.
+/// Informational, not an `ActivityEvent`, so the activity log stays clean.
 #[derive(Debug, Default)]
 pub struct CloseHint {
     shown: bool,

@@ -1,4 +1,4 @@
-//! Rom download into the ES-DE layout. Port of `download.py`.
+//! Rom download into the ES-DE layout.
 use std::fs;
 use std::io::{BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -200,9 +200,10 @@ fn keeps_partial(e: &Error) -> bool {
     }
 }
 
-/// Stream to `<system>/<name>.part`, then finalize (rename single file / extract multi-disc bundle via
-/// `library::GameWriter`), add a `mapping_cache::seed_entry` and save the cache. Cancel -> Err(Cancelled), `.part` removed.
-/// Pause -> Err(Paused), `.part` kept if resumable (see `keeps_partial`); once all bytes are there it is ignored.
+/// Streams to `<system>/<name>.part`. On success the mapping cache gets the game's entry and is saved.
+/// Cancel returns `Err(Cancelled)` and removes the `.part` file.
+/// Pause returns `Err(Paused)`. The `.part` file stays if it can be resumed (see `keeps_partial`).
+/// Once all bytes are there, a pause is ignored.
 /// Returns the final path (single file) or the .m3u path.
 pub fn download_rom(rom: &Rom, client: &RommClient, opts: DownloadOptions<'_>) -> Result<PathBuf> {
     if let Some(problem) = roms_root_problem(opts.roms_root) {

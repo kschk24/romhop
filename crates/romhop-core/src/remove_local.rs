@@ -1,4 +1,4 @@
-//! Remove a downloaded game from the local library (TASK-074). Core owns the whole operation.
+//! Remove a downloaded game from the local library. Core owns the whole operation.
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
@@ -26,7 +26,7 @@ pub struct RemoveReport {
     pub saves_removed: usize,
     /// Saves/states with a matching name that were left alone because they may belong to another game.
     pub saves_kept: BTreeSet<PathBuf>,
-    /// One user-facing line per failure (permission denied, ...). Never panics, never aborts the rest.
+    /// One user-facing line per failure (permission denied, ...). It MUST NOT panic or abort the rest.
     pub errors: Vec<String>,
 }
 

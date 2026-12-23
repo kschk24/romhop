@@ -4,8 +4,8 @@ from __future__ import annotations
 
 The frozen build ships ONE PyInstaller exe (named ``romhop``) that serves both
 frontends: bare launch -> GUI, any other argument -> the Typer CLI. This lets a
-frozen per-user install expose the ``romhop`` CLI without a second binary (see
-TASK-002). The exe is built ``console=False`` so double-clicking never flashes a
+frozen per-user install expose the ``romhop`` CLI without a second binary.
+The exe is built ``console=False`` so double-clicking never flashes a
 terminal; ``_attach_console_windows`` re-attaches the parent console for CLI
 mode so output is still visible from a shell.
 

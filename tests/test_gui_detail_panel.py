@@ -19,8 +19,6 @@ def _panel(**kw):
     return DetailPanel(**kw)
 
 
-# --- unit: _strip_tags ---
-
 def test_strip_tags_removes_parens():
     assert _strip_tags("Sonic (USA)") == "Sonic"
 
@@ -37,8 +35,6 @@ def test_strip_tags_nested_not_greedy():
     # Only strips outer balanced parens groups
     assert _strip_tags("Game (USA)") == "Game"
 
-
-# --- widget tests ---
 
 def test_set_rom_shows_stripped_title(qtbot):
     panel = _panel(detail_provider=lambda rom: RomDetail())
@@ -166,7 +162,6 @@ def test_no_files_label(qtbot):
 
 
 def test_screenshot_wins_over_late_cover(qtbot):
-    """Cover arriving after screenshot must not downgrade the image."""
     from PySide6.QtGui import QImage
     cover_img = QImage(1, 1, QImage.Format.Format_RGB32)
     cover_img.fill(0xFF0000)
@@ -178,7 +173,6 @@ def test_screenshot_wins_over_late_cover(qtbot):
     rom = _rom(screenshots=["fake.jpg"])
     panel.set_rom(rom)
 
-    # simulate screenshot arriving first
     panel._on_image_ready(rom.id, ss_img, rom, "screenshot")
     assert panel._shown_source == "screenshot"
     pix_after_ss = panel._image_label.pixmap()
@@ -240,7 +234,6 @@ def test_only_screenshot_loaded_when_screenshot_exists(qtbot):
 
 
 def test_cached_image_reapplied_without_reload(qtbot):
-    """Re-clicking a rom whose screenshot is cached must not start a new loader."""
     from PySide6.QtGui import QImage
     ss_img = QImage(1, 1, QImage.Format.Format_RGB32)
     ss_img.fill(0x00FF00)
@@ -249,7 +242,6 @@ def test_cached_image_reapplied_without_reload(qtbot):
     qtbot.addWidget(panel)
     rom = _rom(screenshots=["s.jpg"])
     panel.set_rom(rom)
-    # prime the cache as if the screenshot finished loading
     panel._on_image_ready(rom.id, ss_img, rom, "screenshot")
 
     panel.set_rom(rom)

@@ -34,7 +34,6 @@ def _make_settings(tmp_path):
 
 
 def _patch_common(monkeypatch, tmp_path, *, matched=None, unmatched=None):
-    """Wire up the minimal mocks every upload-command test needs."""
     matched = matched or []
     unmatched = unmatched or []
 
@@ -58,12 +57,7 @@ def _patch_common(monkeypatch, tmp_path, *, matched=None, unmatched=None):
     return settings
 
 
-# ---------------------------------------------------------------------------
-# AC#2: variadic name filter
-# ---------------------------------------------------------------------------
-
 def test_upload_name_filter_matches_substring(monkeypatch, tmp_path):
-    """Only games whose game_name contains the given substring are offered."""
     unmatched = [
         _make_local("snes", "Zelda - A Link to the Past"),
         _make_local("snes", "Super Mario World"),
@@ -133,10 +127,6 @@ def test_upload_name_filter_multi_term_deduped(monkeypatch, tmp_path):
     names = {g.game_name for g in batch_seen}
     assert names == {"Zelda", "Mario"}
 
-
-# ---------------------------------------------------------------------------
-# AC#3: --platform filter
-# ---------------------------------------------------------------------------
 
 def test_upload_platform_filter_restricts_systems(monkeypatch, tmp_path):
     unmatched = [
@@ -222,12 +212,7 @@ def test_upload_platform_filter_repeatable(monkeypatch, tmp_path):
     assert systems == {"snes", "gba"}
 
 
-# ---------------------------------------------------------------------------
-# AC#4 / AC#5: --yes non-interactive + discovery-only (no stray cache writes)
-# ---------------------------------------------------------------------------
-
 def test_upload_yes_skips_picker_and_confirm(monkeypatch, tmp_path):
-    """--yes uploads without any interactive prompts."""
     unmatched = [_make_local("snes", "Mario")]
     settings = _patch_common(monkeypatch, tmp_path, unmatched=unmatched)
 
@@ -255,7 +240,6 @@ def test_upload_yes_skips_picker_and_confirm(monkeypatch, tmp_path):
 
 
 def test_upload_discovery_does_not_seed_cache_for_matched(monkeypatch, tmp_path):
-    """Matched games are discovered but cache.add is never called for them."""
     matched_local = _make_local("snes", "Matched Game")
 
     class FakeRom:
@@ -295,17 +279,12 @@ def test_upload_discovery_does_not_seed_cache_for_matched(monkeypatch, tmp_path)
     result = runner.invoke(cli.app, ["upload", "--yes"])
 
     assert result.exit_code == 0, result.output
-    # Cache must not be seeded for matched-only games — upload command is discovery-only.
+    # Upload is discovery-only: matched games MUST NOT seed the cache.
     assert cache_adds == [], f"Unexpected cache.add calls: {cache_adds}"
-    # Only the unmatched game reaches run_upload_batch.
     assert "selected" in upload_batch_called
     assert len(upload_batch_called["selected"]) == 1
     assert upload_batch_called["selected"][0][0].game_name == "Unmatched Game"
 
-
-# ---------------------------------------------------------------------------
-# Edge cases
-# ---------------------------------------------------------------------------
 
 def test_upload_no_roms_root_exits_1(monkeypatch):
     settings = cli.config.default_settings()  # roms_root == None
@@ -319,7 +298,6 @@ def test_upload_no_roms_root_exits_1(monkeypatch):
 
 
 def test_upload_no_unmatched_after_match(monkeypatch, tmp_path):
-    """All local games matched → no games to upload."""
     _patch_common(monkeypatch, tmp_path, unmatched=[])
 
     result = runner.invoke(cli.app, ["upload"])

@@ -184,7 +184,6 @@ fn match_rules() {
     assert!(m.matched.is_empty());
     assert_eq!(m.unmatched, vec![local]);
 
-    // wrong system
     let local = lg("snes", "Sonic (USA).md", &["Sonic (USA).md"], "sonic (usa).md");
     let r = rom(7, "genesis", "Sonic (USA).md", "Sonic (USA)");
     assert!(match_to_roms(&[local], &[r], &none()).matched.is_empty());

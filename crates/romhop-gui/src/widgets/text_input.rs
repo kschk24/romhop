@@ -1,6 +1,6 @@
-//! Single-line text input (unit textinput, TASK-072.13). Hand-built: gpui-component targets crates.io
-//! gpui 0.2, not gpui-pre. Start from gpui-pre's `examples/input.rs` (EntityInputHandler, IME,
-//! selection, clipboard). Keep edit logic in the pure [`TextBuffer`] so it is testable without a window.
+//! Single-line text input. Hand-built, because gpui-component targets crates.io gpui 0.2, not
+//! gpui-pre. It follows gpui-pre's `examples/input.rs` (EntityInputHandler, IME, selection,
+//! clipboard). Keep edit logic in the pure [`TextBuffer`] so it is testable without a window.
 use std::ops::Range;
 
 use gpui::{
@@ -429,7 +429,7 @@ impl TextInput {
         }
     }
 
-    /// Masked inputs never put the secret on the clipboard.
+    /// Masked inputs MUST NOT put the secret on the clipboard.
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
         let sel = self.buffer.selected_text();
         if !self.masked && !sel.is_empty() {
@@ -689,7 +689,7 @@ impl Render for TextInput {
             .flex()
             .items_center()
             .gap_1()
-            // The wider edge must not move the text.
+            // The wider edge MUST NOT move the text.
             .px(px(10. - width))
             .rounded(px(t.radius_sm))
             .border(px(width))
@@ -872,7 +872,7 @@ impl Element for TextElement {
         {
             window.paint_quad(caret);
         }
-        // Placeholder layout must not be used for hit-testing real text.
+        // Placeholder layout MUST NOT be used for hit-testing real text.
         let has_text = !self.input.read(cx).buffer.text.is_empty();
         self.input.update(cx, |input, _| {
             input.last_layout = has_text.then_some(line);

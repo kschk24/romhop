@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgrade test (TASK-084.09): install the released v0.1.4, then run the new AppImage the way v0.1.4's
+# Upgrade test: install the released v0.1.4, then run the new AppImage the way v0.1.4's
 # updater does. Everything happens in a throwaway HOME.
 # Usage: xvfb-run -a upgrade_test.sh OLD.AppImage NEW.AppImage NEW_VERSION
 set -euo pipefail

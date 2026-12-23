@@ -1,6 +1,6 @@
 //! Upload dialog view-model (spec §12.1, §12.2), and what it shares with the scan result dialog:
 //! the running [`Batch`], the list cursor and the dialog sizes.
-//! The platform filter filters the list fully (TASK-063); "Select all" and "Clear" act on visible rows only.
+//! The platform filter filters the list fully; "Select all" and "Clear" act on visible rows only.
 use crate::events::UploadEvent;
 use crate::human_size;
 use crate::services::UploadCandidate;

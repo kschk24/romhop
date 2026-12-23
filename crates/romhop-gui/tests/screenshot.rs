@@ -489,7 +489,6 @@ fn screenshots() {
                 // "Detect from RetroArch", six stops after the first field.
                 "wizard-missing" => &[5, 6],
                 "wizard-finish" => &[5, 9],
-                // One more "Enter" on "Finish".
                 _ => &[5, 9, 0],
             };
             for (page, &tabs) in pages.iter().enumerate() {
@@ -813,7 +812,6 @@ fn downloads_screenshots() {
             show(&mut cx, state, Route::Downloads, false);
             capture(&mut cx, name);
         }
-        // Footer: games selected, and the Library's "Show downloads".
         show(&mut cx, mockup_queue(), Route::Downloads, true);
         capture(&mut cx, "footer-selected");
         show(&mut cx, halted(Halt::Paused), Route::Library, true);
@@ -973,7 +971,6 @@ fn swap_screenshots() {
             })
             .unwrap();
         };
-        // Row 4 of the queue.
         let chosen = EntryId::Game(104);
         let percents: &[u64] = if suffix.is_empty() {
             &[0, 15, 30, 50, 70, 85, 100]
@@ -1036,14 +1033,12 @@ fn swap_screenshots() {
         frame(&mut cx, 0, "back-000");
         frame(&mut cx, 300, "back-050");
 
-        // Paused: "Move to top".
         show(&mut cx, halted(Halt::Paused));
         settle(&mut cx);
         act(&mut cx, Action::MoveToTop(EntryId::Game(103)));
         frame(&mut cx, 120, "paused-030");
         frame(&mut cx, 600, "paused-rest");
 
-        // A second swap during the first.
         show(&mut cx, long_queue());
         settle(&mut cx);
         act(&mut cx, Action::MoveToTop(chosen));
@@ -1109,7 +1104,6 @@ fn swap_screenshots() {
             settle(&mut cx);
         }
 
-        // The light theme.
         cx.update(|cx| cx.set_global(Theme::moss_light()));
         show(&mut cx, long_queue());
         settle(&mut cx);
@@ -1189,7 +1183,6 @@ fn slide_screenshots() {
         settle(&mut cx);
         let_toasts_expire(&mut cx);
         settle(&mut cx);
-        // The footer's download part under the pointer.
         cx.update_window(window, |_, window, cx| {
             let position = gpui::point(px(150.), px(height - 32.));
             let event = gpui::MouseMoveEvent {

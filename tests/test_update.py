@@ -13,10 +13,6 @@ from romhop import update
 from romhop.update import AssetInfo, UpdateInfo, download_and_apply, update_check
 
 
-# ---------------------------------------------------------------------------
-# Helpers / fixtures
-# ---------------------------------------------------------------------------
-
 CURRENT = "0.3.0"
 NEWER = "0.4.0"
 OLDER = "0.2.0"
@@ -64,10 +60,6 @@ def _gh_get_list(releases: list[dict]):
     return _get
 
 
-# ---------------------------------------------------------------------------
-# is_update_supported
-# ---------------------------------------------------------------------------
-
 def test_not_supported_in_dev():
     # Running under pytest — sys.frozen not set → must return False.
     assert not update.is_update_supported()
@@ -93,10 +85,6 @@ def test_not_supported_frozen_but_unwritable(tmp_path):
         tmp_path.chmod(0o755)
 
 
-# ---------------------------------------------------------------------------
-# update_check — stable channel
-# ---------------------------------------------------------------------------
-
 def test_update_check_newer_stable():
     info = update_check(CURRENT, _gh_get=_gh_get_latest(_make_release(NEWER)))
     assert info is not None
@@ -116,20 +104,13 @@ def test_update_check_older_version_no_update():
 
 def test_update_check_stable_excludes_prerelease():
     rc = _make_release("0.4.0rc1", prerelease=True)
-    info = update_check(CURRENT, include_prereleases=False, _gh_get=_gh_get_latest(rc))
-    # Stable /latest may still return a prerelease object; we filter it out.
-    # For stable channel: prerelease flag set → treat as no update.
-    # (The /latest endpoint normally won't return a prerelease, but guard anyway.)
-    # Patch it: when prerelease=True and include_prereleases=False, return None.
-    # Re-test with explicit list path:
-    info2 = update_check(CURRENT, include_prereleases=False, _gh_get=_gh_get_latest({
+    info = update_check(CURRENT, include_prereleases=False, _gh_get=_gh_get_latest({
         "tag_name": "v0.4.0rc1",
         "prerelease": True,
         "assets": rc["assets"],
     }))
-    # Stable channel calls /releases/latest directly — prerelease flag on that
-    # response should still be respected.
-    assert info2 is None
+    # /releases/latest normally returns no prerelease; its flag MUST still be honoured.
+    assert info is None
 
 
 def test_update_check_sha256sums_url_captured():
@@ -151,10 +132,6 @@ def test_update_check_network_error_returns_none():
     assert info is None
 
 
-# ---------------------------------------------------------------------------
-# update_check — experimental channel
-# ---------------------------------------------------------------------------
-
 def test_experimental_picks_rc_over_current():
     rc_release = _make_release(RC_VERSION, prerelease=True)
     info = update_check(CURRENT, include_prereleases=True, _gh_get=_gh_get_list([rc_release]))
@@ -163,7 +140,6 @@ def test_experimental_picks_rc_over_current():
 
 
 def test_experimental_rolls_forward_rc_to_stable():
-    """0.4.0rc1 < 0.4.0 → stable pick when both available."""
     rc = _make_release("0.4.0rc1", prerelease=True)
     stable = _make_release("0.4.0", prerelease=False)
     info = update_check(CURRENT, include_prereleases=True, _gh_get=_gh_get_list([stable, rc]))
@@ -181,11 +157,8 @@ def test_experimental_picks_highest():
 
 def test_stable_channel_does_not_pick_prerelease_from_list():
     rc = _make_release("0.4.0rc1", prerelease=True)
-    # Stable channel calls /releases/latest, not list — this test guards the
-    # internal filter: if someone injects a prerelease via the list-endpoint
-    # route with include_prereleases=False, it must be excluded.
-    # Simulate by using list path while disabling prereleases (shouldn't reach
-    # list normally, but tests the filter logic directly):
+    # With include_prereleases=False, a prerelease offered by the list endpoint
+    # MUST NOT be picked: the stable channel reads /releases/latest.
     called_with: list[str] = []
 
     def _gh(url: str):
@@ -195,14 +168,9 @@ def test_stable_channel_does_not_pick_prerelease_from_list():
         return [rc]
 
     info = update_check(CURRENT, include_prereleases=False, _gh_get=_gh)
-    # Stable path hits /latest → gets NEWER stable
     assert info is not None
     assert info.version == NEWER
 
-
-# ---------------------------------------------------------------------------
-# download_and_apply — SHA-256 verify
-# ---------------------------------------------------------------------------
 
 def _make_info(tmp_path: Path) -> tuple[UpdateInfo, bytes, str]:
     data = b"fake installer data"
@@ -298,7 +266,6 @@ def test_download_and_apply_progress_forwarded(tmp_path):
 
 
 def test_download_and_apply_no_sha256sums_raises_before_apply(tmp_path):
-    """When sha256sums_url is empty, raise ValueError before apply_fn is called."""
     data = b"installer"
     info = UpdateInfo(
         version=NEWER,
@@ -356,10 +323,6 @@ def test_download_and_apply_multi_chunk_incremental_hash(tmp_path):
     # Three separate chunk writes, not one big blob
     assert wrote_offsets == [9, 18, 29]
 
-
-# ---------------------------------------------------------------------------
-# config integration
-# ---------------------------------------------------------------------------
 
 def test_config_has_update_include_prereleases_field():
     from romhop.config import SCHEMA, default_settings

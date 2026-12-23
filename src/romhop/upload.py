@@ -130,7 +130,6 @@ def upload_game(
     total_bytes = sum(p.stat().st_size for p in paths.values() if p.exists())
     game_sent = 0  # cumulative across all of this game's files
 
-    # --- 1. Upload files ---
     for fname in real_files:
         if stop_event and stop_event.is_set():
             raise UploadCancelled(game.game_name)
@@ -174,7 +173,6 @@ def upload_game(
               f"Already in RomM: {game.game_name} ({len(result.skipped_files)} file(s))")
         return result
 
-    # --- 2. Trigger scan ---
     scan_ok = False
     if scan_timeout > 0:
         try:
@@ -189,7 +187,6 @@ def upload_game(
     else:
         result.fallback = True
 
-    # --- 3. Find materialized roms ---
     fs_names = set(result.uploaded_files)
     found_roms = []
     if scan_ok:
@@ -198,7 +195,6 @@ def upload_game(
         except Exception as exc:
             _log.warning("upload_game: find_roms_by_fs_names failed: %s", exc)
 
-    # --- 4. Seed mapping cache ---
     if found_roms:
         for rom in found_roms:
             entry = seed_entry(rom.id, game.system, rom.fs_name_no_ext, game.file_names)
@@ -222,7 +218,6 @@ def upload_game(
         cache.save()
         result.seeded = True
 
-    # --- 5. Emit activity ---
     n_up = len(result.uploaded_files)
     n_sk = len(result.skipped_files)
     if result.fallback:
