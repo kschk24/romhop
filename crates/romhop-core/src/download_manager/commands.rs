@@ -125,12 +125,15 @@ impl DownloadManager {
             let mut changed = from > fixed;
             let resumed = std::mem::take(&mut inner.paused);
             if let Some(running) = inner.running.as_mut()
-                && !matches!(running.phase, Phase::Finishing | Phase::Cancelling)
+                && running.phase != Phase::Cancelling
                 && (resumed || running.switch_to != Some(entry))
             {
                 running.switch_to = Some(entry);
-                running.pause.cancel();
-                running.phase = Phase::Switching;
+                // Unpacking finishes first.
+                if running.phase != Phase::Finishing {
+                    running.pause.cancel();
+                    running.phase = Phase::Switching;
+                }
                 changed = true;
             }
             if changed || resumed {

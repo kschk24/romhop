@@ -77,7 +77,7 @@ struct Running {
     pause: CancelToken,
     /// Added again after its cancel: queued once more when that is through.
     again: bool,
-    /// The game of "Download now", which this one stopped for.
+    /// The game of "Download now", which this one stops for, or which follows it when it is being unpacked.
     switch_to: Option<EntryId>,
 }
 
@@ -356,6 +356,20 @@ impl Inner {
         usize::from(self.running.is_some())
     }
 
+    /// The game that takes the card for "Download now": the first one waiting, as long as the asked one is
+    /// still queued. That is the asked one, or what was moved above it since.
+    fn chosen(&self) -> Option<i64> {
+        let running = self.running.as_ref()?;
+        if !matches!(running.phase, Phase::Switching | Phase::Pausing | Phase::Finishing) {
+            return None;
+        }
+        self.position(running.switch_to?)?;
+        match self.entries.get(1)? {
+            QueueEntry::Game(game) => Some(game.rom.id),
+            QueueEntry::Update { .. } => None,
+        }
+    }
+
     fn snapshot(&mut self, now: Duration) -> Arc<DownloadsState> {
         self.speed.advance(now);
         let fixed = self.fixed();
@@ -387,8 +401,10 @@ impl Inner {
                 QueueEntry::Update { .. } => None,
             }),
         );
+        let chosen = self.chosen();
         Arc::new(DownloadsState {
             current,
+            chosen,
             waiting,
             finished,
             halt: self.halt(),

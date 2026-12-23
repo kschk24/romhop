@@ -151,6 +151,7 @@ impl LibraryService for FakeLibrary {
 pub fn downloads_state() -> DownloadsState {
     DownloadsState {
         current: None,
+        chosen: None,
         waiting: Arc::from([]),
         finished: Arc::from([]),
         halt: Halt::None,
@@ -247,6 +248,13 @@ impl FakeDownloads {
         {
             let mut state = lock(&self.state);
             change(&mut state);
+            // As the core does: the game that takes the card is the first one waiting, while the asked one stays.
+            let asked = state.chosen.map(EntryId::Game);
+            let queued = state.current.is_some() && state.waiting.iter().any(|e| Some(e.id()) == asked);
+            state.chosen = match state.waiting.first().map(QueueEntry::id) {
+                Some(EntryId::Game(first)) if queued => Some(first),
+                _ => None,
+            };
             state.remaining.games = usize::from(state.current.is_some())
                 + state.waiting.iter().filter(|e| e.id() != EntryId::Update).count();
         }
@@ -368,7 +376,8 @@ impl DownloadService for FakeDownloads {
     }
     fn download_now(&self, entry: EntryId) {
         self.command("download_now", |s| {
-            if entry == EntryId::Update || matches!(s.halt, Halt::Problem(_) | Halt::InstallingUpdate) {
+            let EntryId::Game(chosen) = entry else { return };
+            if matches!(s.halt, Halt::Problem(_) | Halt::InstallingUpdate) {
                 return;
             }
             let mut waiting = s.waiting.to_vec();
@@ -382,6 +391,9 @@ impl DownloadService for FakeDownloads {
                 && !matches!(current.phase, Phase::Finishing | Phase::Cancelling)
             {
                 current.phase = Phase::Switching;
+                s.chosen = Some(chosen);
+            } else if s.current.is_some() {
+                s.chosen = Some(chosen);
             }
         });
     }

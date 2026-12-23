@@ -1532,6 +1532,7 @@ fn download_now_stops_the_running_game_which_resumes_right_after() {
     let state = env.manager.state();
     assert_eq!(state.current.as_ref().unwrap().phase, Phase::Switching);
     assert_eq!((current(&state), waiting(&state)), (Some(1), vec![game(3), game(2)]));
+    assert_eq!(state.chosen, Some(3));
     assert_eq!(env.saved_ids(), [game(1), game(3), game(2)]);
     assert!(!env.saved().paused);
     env.server.release(1);
@@ -1540,6 +1541,7 @@ fn download_now_stops_the_running_game_which_resumes_right_after() {
     assert_eq!((state.halt.clone(), current(&state)), (Halt::None, Some(3)));
     assert_eq!(waiting(&state), [game(1), game(2)]);
     assert_eq!(env.saved_ids(), [game(3), game(1), game(2)]);
+    assert_eq!(state.chosen, None, "it is on its way");
     assert!(state.finished.is_empty());
     assert_eq!(state.run, Default::default());
     assert!(env.part(1).exists());
@@ -1552,11 +1554,14 @@ fn download_now_stops_the_running_game_which_resumes_right_after() {
 #[test]
 fn download_now_while_unpacking_runs_the_chosen_game_next() {
     let mut env = Env::new();
-    *env.on_event.lock().unwrap() = Some(Box::new(|manager, event| {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let chosen = seen.clone();
+    *env.on_event.lock().unwrap() = Some(Box::new(move |manager, event| {
         if let ManagerEvent::Changed(state) = event
             && state.current.as_ref().is_some_and(|c| c.phase == Phase::Finishing)
             && current(state) == Some(1)
         {
+            chosen.lock().unwrap().push(state.chosen);
             manager.download_now(game(3));
         }
     }));
@@ -1564,6 +1569,21 @@ fn download_now_while_unpacking_runs_the_chosen_game_next() {
     env.start();
     assert_eq!(env.until_done().run.downloaded, 3);
     assert_eq!(env.server.requested(), [1, 3, 2]);
+    // Nothing was asked for at first; then the snapshot names the game while the other is unpacked.
+    assert_eq!(seen.lock().unwrap()[..2], [None, Some(3)]);
+}
+
+#[test]
+fn the_chosen_game_is_the_one_that_will_take_the_card() {
+    let env = three_with_the_first_stalled();
+    env.manager.download_now(game(2));
+    env.manager.move_to_top(game(3));
+    assert_eq!(env.manager.state().chosen, Some(3), "moved above it");
+    env.manager.pause();
+    assert_eq!(env.manager.state().chosen, Some(3), "paused, it still takes the card");
+    env.manager.remove(game(2));
+    assert_eq!(env.manager.state().chosen, None, "the asked game left: no switch");
+    env.server.release(1);
 }
 
 #[test]
