@@ -1,5 +1,6 @@
 //! End-to-end flow over fakes and the real view-models (spec §11): setup wizard -> library ->
 //! selection across platforms -> download events -> sync toggle. No window.
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use romhop_ui_model::fakes::Fakes;
@@ -8,9 +9,7 @@ use romhop_ui_model::vm::download::DownloadVm;
 use romhop_ui_model::vm::gallery::{GalleryFilter, GalleryVm};
 use romhop_ui_model::vm::sync::{StatusClass, SyncVm};
 use romhop_ui_model::vm::wizard::{WizardPage, WizardVm, should_auto_launch};
-use romhop_ui_model::{
-    ActivityKind, AppEvent, CancelToken, DownloadEvent, EventReceiver, SyncEvent, SyncState, channel,
-};
+use romhop_ui_model::{ActivityKind, AppEvent, CancelToken, EventReceiver, SyncEvent, SyncState, channel};
 
 /// Drain until `pred` matches an event (2 s cap); returns everything drained.
 fn drain_until(rx: &EventReceiver, pred: impl Fn(&AppEvent) -> bool) -> Vec<AppEvent> {
@@ -86,21 +85,22 @@ fn wizard_library_selection_download_sync() {
 
     // 3. Download the selection; events drive the bar, the ribbon and the activity log.
     let (sink, rx) = channel();
+    svc.downloads.run(&sink, &CancelToken::new());
     let mut bar = DownloadVm::new();
     bar.set_selected_ids(gallery.selected_roms().iter().map(|r| r.id).collect());
-    assert!(bar.can_start());
-    svc.downloads.enqueue(gallery.selected_roms(), &sink);
-    svc.downloads.run_queue(&sink, &CancelToken::new());
+    assert_eq!(bar.download_ids(), vec![1, 4]);
+    svc.downloads.add(gallery.selected_roms());
     let mut activity = ActivityVm::new();
     let mut saw_running = false;
     for ev in rx.drain() {
         match ev {
-            AppEvent::Download(e) => {
-                if let DownloadEvent::ItemFinished { rom_id, .. } = &e {
-                    gallery.mark_downloaded(*rom_id);
-                }
-                bar.apply(&e);
+            AppEvent::Downloads(state) => {
+                bar.apply(state);
                 saw_running |= bar.is_running();
+            }
+            AppEvent::GameLocal { rom_id } => {
+                gallery.mark_downloaded(rom_id);
+                bar.mark_downloaded(rom_id);
             }
             AppEvent::Activity(a) => activity.push(a),
             _ => {}
@@ -108,8 +108,8 @@ fn wizard_library_selection_download_sync() {
     }
     assert!(saw_running);
     assert!(!bar.is_running());
-    let summary = bar.result().expect("summary after batch").text;
-    assert!(summary.contains('2'), "{summary}");
+    let summary = bar.footer().status.expect("summary after the run").text;
+    assert_eq!(summary, "2 downloaded");
     gallery.set_filter(GalleryFilter::default());
     let mut ribbons: Vec<i64> = gallery
         .visible()
@@ -162,7 +162,7 @@ use romhop_ui_model::vm::gallery::SortOrder;
 use romhop_ui_model::vm::remove::{ConfirmTier, RemoveVm};
 use romhop_ui_model::vm::scan::ScanVm;
 use romhop_ui_model::vm::tray::{TrayAction, action_events};
-use romhop_ui_model::{ConnectionState, QueueEvent, Rom, UnmatchedGame};
+use romhop_ui_model::{ConnectionState, Rom, UnmatchedGame};
 
 fn rom(id: i64, name: &str) -> Rom {
     Rom {
@@ -174,23 +174,19 @@ fn rom(id: i64, name: &str) -> Rom {
 }
 
 #[test]
-fn queue_runs_to_the_update_barrier_and_reports_it() {
+fn queue_runs_to_the_update_row_and_reports_it() {
     let fakes = Fakes::new();
     let svc = fakes.services();
     let (tx, rx) = channel();
-    svc.downloads.enqueue(vec![rom(1, "A"), rom(2, "B")], &tx);
-    svc.downloads.enqueue_update(&tx);
-    let snap = svc.downloads.queue_snapshot();
-    assert_eq!((snap.pending, snap.update_queued), (2, true));
-    let summary = svc.downloads.run_queue(&tx, &CancelToken::new());
-    assert_eq!(summary.completed, 2);
-    let events = rx.drain();
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, AppEvent::Queue(QueueEvent::UpdateBarrierReached)))
-    );
-    assert_eq!(svc.downloads.queue_snapshot().pending, 0);
+    fakes.downloads.hold.store(true, Ordering::SeqCst);
+    svc.downloads.run(&tx, &CancelToken::new());
+    svc.downloads.add(vec![rom(1, "A"), rom(2, "B")]);
+    svc.downloads.add_update(None);
+    assert_eq!(svc.downloads.state().waiting.len(), 3);
+    fakes.downloads.hold.store(false, Ordering::SeqCst);
+    svc.downloads.resume();
+    assert!(rx.drain().iter().any(|e| matches!(e, AppEvent::UpdateReached)));
+    assert_eq!(*fakes.downloads.ran.lock().unwrap(), vec![1, 2]);
 }
 
 #[test]

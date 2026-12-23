@@ -4,6 +4,7 @@ pub mod conflict;
 pub mod connection;
 pub mod detail;
 pub mod download;
+pub mod downloads;
 pub mod gallery;
 pub mod remove;
 pub mod scan;

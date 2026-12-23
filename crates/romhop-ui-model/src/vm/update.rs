@@ -1,5 +1,7 @@
 //! Update banner view-model (unit update, TASK-072.12). Checklist: Python tests/test_gui_update_flow.py.
-use crate::events::{DownloadEvent, QueueEvent, UpdateEvent};
+use romhop_core::download_manager::{DownloadsState, EntryId, Halt};
+
+use crate::events::UpdateEvent;
 use crate::services::UpdateInfo;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,17 +48,25 @@ pub struct UpdateVm {
     dismissed: Option<String>,
     /// Set from the start of an install until a check answers again.
     installing: Option<UpdateInfo>,
-    downloads_running: bool,
-    pending: usize,
+    /// A game is being downloaded or unpacked.
+    downloading: bool,
+    /// Games wait and nothing holds the queue back.
+    games_waiting: bool,
+    /// The queue is paused or stopped by a problem.
+    halted: bool,
     update_queued: bool,
-    /// Update the user queued behind running downloads; installed when the barrier is reached.
+    /// Update the user queued behind running downloads; installed when the queue reaches its row.
     queued_info: Option<UpdateInfo>,
-    /// Barrier reached with no remembered update (app restarted with a persisted barrier): the caller must
+    /// The queue waits for the install it asked for.
+    holds_queue: bool,
+    /// That install did not happen: the caller lets the queue go on.
+    continue_due: bool,
+    /// Row reached with no remembered update (app restarted with a persisted row): the caller must
     /// re-run the check; the next `Available` is then installed straight away.
     recheck_pending: bool,
     install_when_found: bool,
     install_ready: Option<UpdateInfo>,
-    /// The install was started by the queue barrier: restart as soon as it is staged.
+    /// The install was started by the queue: restart as soon as it is staged.
     restart_after_install: bool,
     restart_due: bool,
     /// The running check was started from Settings: its outcome is reported, not just shown as a banner.
@@ -74,11 +84,11 @@ pub struct ManualOutcome {
 /// What the banner offers for an available update.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateAction {
-    /// Idle: "Update" installs now.
+    /// Idle, paused or stopped: "Update" installs now.
     InstallNow,
-    /// Downloads run: "Update" is blocked, "Queue update" adds a barrier behind them.
+    /// Downloads run: "Update" is blocked, "Queue update" adds the update row behind them.
     Blocked,
-    /// Barrier queued: nothing to click, the update starts when the downloads ahead finish.
+    /// Update row queued: nothing to click, the update starts when the downloads ahead finish.
     Queued,
 }
 
@@ -88,10 +98,13 @@ impl Default for UpdateVm {
             state: BannerState::Hidden,
             dismissed: None,
             installing: None,
-            downloads_running: false,
-            pending: 0,
+            downloading: false,
+            games_waiting: false,
+            halted: false,
             update_queued: false,
             queued_info: None,
+            holds_queue: false,
+            continue_due: false,
             recheck_pending: false,
             install_when_found: false,
             install_ready: None,
@@ -126,12 +139,31 @@ impl UpdateVm {
                     is_error: false,
                     message: "romhop is up to date".into(),
                 }),
-                UpdateEvent::Failed(msg) => Some(ManualOutcome {
+                UpdateEvent::CheckFailed(msg) => Some(ManualOutcome {
                     is_error: true,
                     message: format!("Update check failed: {msg}"),
                 }),
                 _ => None,
             };
+        }
+        // Two checks can overlap: the later answer must not undo an install that started on the first.
+        let is_check = matches!(
+            event,
+            UpdateEvent::UpToDate | UpdateEvent::Available(_) | UpdateEvent::CheckFailed(_)
+        );
+        if is_check
+            && matches!(
+                self.state,
+                BannerState::Downloading { .. } | BannerState::ReadyToRestart
+            )
+        {
+            return;
+        }
+        let failed = matches!(event, UpdateEvent::Failed(_) | UpdateEvent::CheckFailed(_));
+        if (failed || *event == UpdateEvent::UpToDate) && self.holds_queue {
+            // A later "Try again" runs beside downloads again, so it waits for "Restart now".
+            self.restart_after_install = false;
+            self.release_queue();
         }
         match event {
             UpdateEvent::Checking => {}
@@ -162,13 +194,21 @@ impl UpdateVm {
                 self.state = BannerState::ReadyToRestart;
                 self.restart_due = std::mem::take(&mut self.restart_after_install);
             }
-            UpdateEvent::Failed(msg) => {
+            UpdateEvent::Failed(msg) | UpdateEvent::CheckFailed(msg) => {
                 self.state = BannerState::Failed(msg.clone());
                 self.install_when_found = false;
             }
         }
     }
-    /// True once after a barrier arrived without a remembered update: re-run the update check. The update it
+    fn release_queue(&mut self) {
+        self.holds_queue = false;
+        self.continue_due = true;
+    }
+    /// True once when the queue's update will not happen: the queue goes on.
+    pub fn take_continue(&mut self) -> bool {
+        std::mem::take(&mut self.continue_due)
+    }
+    /// True once after the queue reached its row without a remembered update: re-run the update check. The update it
     /// finds comes out of [`take_install_ready`](Self::take_install_ready).
     pub fn take_recheck(&mut self) -> bool {
         let r = std::mem::take(&mut self.recheck_pending);
@@ -178,37 +218,40 @@ impl UpdateVm {
         }
         r
     }
-    /// Update found by the barrier-triggered re-check; install it now.
+    /// Update found by the re-check the queue asked for; install it now.
     pub fn take_install_ready(&mut self) -> Option<UpdateInfo> {
         self.install_ready.take()
     }
-    /// True once when a barrier-triggered install is staged: restart now.
+    /// True once when an install the queue asked for is staged: restart now.
     pub fn take_restart(&mut self) -> bool {
         std::mem::take(&mut self.restart_due)
     }
-    /// Track whether a download batch runs (blocks the Update click).
-    pub fn apply_download(&mut self, event: &DownloadEvent) {
-        match event {
-            DownloadEvent::BatchStarted { .. } => self.downloads_running = true,
-            DownloadEvent::BatchFinished { .. } => self.downloads_running = false,
-            _ => {}
+    /// Track the download queue.
+    pub fn apply_downloads(&mut self, state: &DownloadsState) {
+        self.downloading = state.current.is_some();
+        self.games_waiting = state.halt == Halt::None && state.waiting.iter().any(|e| e.id() != EntryId::Update);
+        self.halted = matches!(state.halt, Halt::Paused | Halt::Problem(_));
+        self.update_queued = state.waiting.iter().any(|e| e.id() == EntryId::Update);
+        if !self.update_queued && state.halt != Halt::InstallingUpdate {
+            self.queued_info = None;
         }
     }
-    /// Track the persisted queue. Returns the update to install now when the runner reached the barrier.
-    pub fn apply_queue(&mut self, event: &QueueEvent) -> Option<UpdateInfo> {
-        match event {
-            QueueEvent::Changed { pending, update_queued } => {
-                self.pending = *pending;
-                self.update_queued = *update_queued;
-                if !update_queued {
-                    self.queued_info = None;
-                }
+    /// The queue reached the update row. Returns the update to install now; `None` when one is on its way
+    /// already, or when it has to be looked up first ([`take_recheck`](Self::take_recheck)).
+    pub fn update_reached(&mut self) -> Option<UpdateInfo> {
+        self.update_queued = false;
+        self.holds_queue = true;
+        match self.state {
+            // Started by hand while the queue was paused.
+            BannerState::Downloading { .. } => {
+                self.restart_after_install = true;
                 None
             }
-            QueueEvent::Restored { .. } => None,
-            QueueEvent::UpdateBarrierReached => {
-                self.update_queued = false;
-                self.downloads_running = false;
+            BannerState::ReadyToRestart => {
+                self.restart_due = true;
+                None
+            }
+            _ => {
                 let info = self.queued_info.take();
                 self.recheck_pending = info.is_none();
                 self.restart_after_install = info.is_some();
@@ -216,18 +259,17 @@ impl UpdateVm {
             }
         }
     }
-    /// True while a batch runs or items are queued.
-    pub fn downloads_busy(&self) -> bool {
-        self.downloads_running || self.pending > 0
-    }
     /// Offer for the current Available update; `None` for other banner states.
     pub fn action(&self) -> Option<UpdateAction> {
         if !matches!(self.state, BannerState::Available(_)) {
             return None;
         }
-        Some(if self.update_queued {
+        // A paused or stopped queue must not block updates, even one that holds the update row.
+        Some(if !self.downloading && self.halted {
+            UpdateAction::InstallNow
+        } else if self.update_queued {
             UpdateAction::Queued
-        } else if self.downloads_busy() {
+        } else if self.downloading || self.games_waiting {
             UpdateAction::Blocked
         } else {
             UpdateAction::InstallNow
@@ -265,15 +307,17 @@ impl UpdateVm {
         }
         Some(self.installing.clone().map_or(Retry::Check, Retry::Install))
     }
-    /// "Queue update" click: remember the update for the barrier. False when queueing is not offered.
-    pub fn request_queue(&mut self) -> bool {
+    /// "Queue update" click: remember the update for its row and return its version. `None` when queueing is
+    /// not offered.
+    pub fn request_queue(&mut self) -> Option<String> {
         if self.action() != Some(UpdateAction::Blocked) {
-            return false;
+            return None;
         }
-        if let BannerState::Available(info) = &self.state {
-            self.queued_info = Some(info.clone());
-        }
-        true
+        let BannerState::Available(info) = &self.state else {
+            return None;
+        };
+        self.queued_info = Some(info.clone());
+        Some(info.version.clone())
     }
     pub fn state(&self) -> &BannerState {
         &self.state
@@ -285,6 +329,10 @@ impl UpdateVm {
         }
         self.state = BannerState::Hidden;
         self.restart_after_install = false;
+        self.install_when_found = false;
+        if self.holds_queue {
+            self.release_queue();
+        }
     }
     pub fn message(&self) -> String {
         match &self.state {

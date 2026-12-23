@@ -177,6 +177,8 @@ struct State {
     queue: VecDeque<Rom>,
     /// Queued or being loaded.
     pending: HashSet<i64>,
+    /// Ids only `request_passing` asked for.
+    passing: HashSet<i64>,
     cache: CoverCache<CoverState>,
     /// Finished since the last `poll_ready`.
     ready: Vec<i64>,
@@ -203,7 +205,16 @@ pub struct CoverLoader {
     shared: Arc<Shared>,
 }
 
+/// Cover worker threads of the app's loader.
+const THREADS: usize = 8;
+
 impl CoverLoader {
+    /// The app's one loader, shared by the screens that show covers: `DEFAULT_MEM_BUDGET`, thumbnails on disk.
+    pub fn app(library: Arc<dyn LibraryService>) -> Arc<Self> {
+        let disk = ThumbDisk::new(romhop_ui_model::thumbs_dir());
+        Arc::new(Self::with_options(library, THREADS, DEFAULT_MEM_BUDGET, Some(disk)))
+    }
+
     /// `threads` workers; `mem_budget` in bytes (see `DEFAULT_MEM_BUDGET`); `disk` = thumbnail store
     /// (at `romhop_ui_model::thumbs_dir()` in the app), `None` disables it.
     pub fn with_options(
@@ -216,6 +227,7 @@ impl CoverLoader {
             state: Mutex::new(State {
                 queue: VecDeque::new(),
                 pending: HashSet::new(),
+                passing: HashSet::new(),
                 cache: CoverCache::new(mem_budget),
                 ready: Vec::new(),
                 first_error: None,
@@ -234,7 +246,18 @@ impl CoverLoader {
     }
     /// Queue a load if not cached or pending. Cheap to call every frame.
     pub fn request(&self, rom: &Rom) {
+        self.enqueue(rom, false);
+    }
+    /// [`request`](Self::request) for a screen that drops its loads when it is left (`cancel_passing`).
+    /// A load `request` asks for too stays.
+    pub fn request_passing(&self, rom: &Rom) {
+        self.enqueue(rom, true);
+    }
+    fn enqueue(&self, rom: &Rom, passing: bool) {
         let mut st = lock(&self.shared);
+        if !passing {
+            st.passing.remove(&rom.id);
+        }
         if st.pending.contains(&rom.id) || st.cache.get(rom.id).is_some() {
             return;
         }
@@ -242,6 +265,9 @@ impl CoverLoader {
             return;
         }
         st.pending.insert(rom.id);
+        if passing {
+            st.passing.insert(rom.id);
+        }
         st.queue.push_back(rom.clone());
         drop(st);
         self.shared.work.notify_one();
@@ -260,10 +286,37 @@ impl CoverLoader {
     /// Drop queued (not yet started) requests, e.g. on platform switch.
     pub fn cancel_pending(&self) {
         let mut st = lock(&self.shared);
-        let State { queue, pending, .. } = &mut *st;
+        let State {
+            queue,
+            pending,
+            passing,
+            ..
+        } = &mut *st;
         for rom in queue.drain(..) {
             pending.remove(&rom.id);
+            passing.remove(&rom.id);
         }
+    }
+    /// Drop queued requests that only `request_passing` made.
+    pub fn cancel_passing(&self) {
+        let mut st = lock(&self.shared);
+        let State {
+            queue,
+            pending,
+            passing,
+            ..
+        } = &mut *st;
+        queue.retain(|rom| {
+            let drop = passing.remove(&rom.id);
+            if drop {
+                pending.remove(&rom.id);
+            }
+            !drop
+        });
+    }
+    /// Loads are queued or running.
+    pub fn busy(&self) -> bool {
+        !lock(&self.shared).pending.is_empty()
     }
     /// The first cover failure of this session (once), for the Activity log.
     pub fn take_first_error(&self) -> Option<String> {
@@ -307,6 +360,7 @@ fn worker(shared: &Shared, library: &dyn LibraryService) {
             ));
         }
         st.pending.remove(&rom.id);
+        st.passing.remove(&rom.id);
         let weight = match &cover {
             CoverState::Ready(_) => {
                 let (w, h) = thumb_size();

@@ -3,7 +3,9 @@ use std::sync::{Arc, Mutex};
 
 use romhop_core::cancel::CancelToken;
 use romhop_core::config::{Settings, default_settings};
-use romhop_core::download::{BatchEvent, BatchOptions, download_batch, fixed_limit};
+use romhop_core::download::{
+    BatchEvent, BatchOptions, GameOptions, GameOutcome, download_batch, download_game, fixed_limit,
+};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::romm_client::RommClient;
 use romhop_core::{Error, Rom};
@@ -75,7 +77,6 @@ fn opts(cancel: Option<&CancelToken>) -> BatchOptions<'_> {
     BatchOptions {
         rate_limit_kbps: fixed_limit(0),
         cancel,
-        item_cancel: None,
     }
 }
 
@@ -184,25 +185,42 @@ fn cancel_mid_item_reports_cancelled_not_failed() {
 }
 
 #[test]
-fn a_cancelled_game_is_passed_over_and_the_batch_goes_on() {
+fn one_game_is_downloaded_or_found_and_the_caller_saves_the_seed() {
     let mut e = env();
-    let cancelled = CancelToken::new();
-    cancelled.cancel();
-    let token = |id: i64| if id == 1 { cancelled.clone() } else { CancelToken::new() };
-    let roms = [rom(1, "Skipped"), rom(2, "Kept")];
-    let mut passed = Vec::new();
-    let opts = BatchOptions {
-        item_cancel: Some(&token),
-        ..opts(None)
+    std::fs::create_dir_all(e.settings.roms_root.join("gb")).unwrap();
+    std::fs::write(e.settings.roms_root.join("gb/Local.gb"), b"mine").unwrap();
+    let mut seen = Vec::new();
+    let mut on_progress = |done: u64, total: Option<u64>| seen.push((done, total));
+    let mut get = |r: &Rom, cache: &mut MappingCache| {
+        download_game(
+            r,
+            &e.client,
+            &e.settings,
+            cache,
+            GameOptions {
+                rate_limit_kbps: fixed_limit(0),
+                cancel: None,
+                pause: None,
+                on_progress: &mut on_progress,
+                on_received: None,
+            },
+        )
+        .unwrap()
     };
-    let sum = download_batch(&roms, &e.client, &e.settings, &mut e.cache, opts, &mut |ev| {
-        if let BatchEvent::ItemCancelled { rom } = ev {
-            passed.push(rom.id);
-        }
-    })
-    .unwrap();
-    assert_eq!((sum.downloaded, sum.cancelled), (1, false));
-    assert_eq!(passed, [1]);
-    assert!(e.settings.roms_root.join("gb/Kept.gb").exists());
-    assert!(!e.settings.roms_root.join("gb/Skipped.gb").exists());
+
+    let local = get(&rom(1, "Local"), &mut e.cache);
+    assert_eq!(
+        local,
+        GameOutcome::AlreadyLocal(e.settings.roms_root.join("gb").join("Local.gb"))
+    );
+    assert!(e.cache.path.exists(), "saved at once");
+    assert!(e.cache.entries().iter().any(|x| x.rom_id == 1));
+
+    let fresh = get(&rom(2, "Fresh"), &mut e.cache);
+    assert_eq!(
+        fresh,
+        GameOutcome::Downloaded(e.settings.roms_root.join("gb").join("Fresh.gb"))
+    );
+    assert_eq!(seen.last(), Some(&(7, Some(7))));
+    assert_eq!(*e.hits.lock().unwrap(), vec![2]);
 }

@@ -82,7 +82,9 @@ fn download_then_scan_seed_identical_entries() {
             overrides: &overrides,
             is_multi_file: None,
             on_progress: None,
+            on_received: None,
             cancel: None,
+            pause: None,
             rate_limit_kbps: romhop_core::download::fixed_limit(0),
         },
     )

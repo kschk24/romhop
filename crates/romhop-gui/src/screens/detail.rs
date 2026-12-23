@@ -14,7 +14,7 @@ use romhop_ui_model::vm::detail::{
     CLOSE_LABEL, DetailAction, DetailVm, FAILED_TEXT, LOADING_TEXT, PANEL_W, RETRY_LABEL, SUMMARY_MAX_LINES, TextBlock,
 };
 use romhop_ui_model::vm::motion::{self, Shift};
-use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, DownloadEvent, Rom};
+use romhop_ui_model::{ActivityKind, AppEvent, DialogRequest, Rom};
 
 use crate::Ui;
 use crate::platform::{Platform, PlatformError, PlatformResult};
@@ -35,7 +35,7 @@ const LABEL_W: f32 = 84.;
 /// Lines of the title before it is cut.
 const TITLE_LINES: usize = 3;
 
-/// Fixed-width side panel. Handles `RomFocused` (fetches `rom_detail` via `run_bg`), `LibraryLoaded`, `Download(ItemFinished)`. Actions: Download -> `DownloadRequested`, Pull -> `PullRequested`, Open in RomM / Open folder -> `ui.platform`.
+/// Fixed-width side panel. Handles `RomFocused` (fetches `rom_detail` via `run_bg`), `LibraryLoaded`, `GameLocal`. Actions: Download -> `DownloadRequested`, Pull -> `PullRequested`, Open in RomM / Open folder -> `ui.platform`.
 pub struct DetailPanel {
     pub ui: Ui,
     vm: DetailVm,
@@ -88,7 +88,7 @@ impl DetailPanel {
                     cx.notify();
                 }
             }
-            AppEvent::Download(DownloadEvent::ItemFinished { rom_id, .. }) => {
+            AppEvent::GameLocal { rom_id } => {
                 self.downloaded.insert(*rom_id);
                 self.vm.set_downloaded(*rom_id, true);
                 cx.notify();

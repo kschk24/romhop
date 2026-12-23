@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::fsutil::{base_name, safe_component, write_atomic};
+use crate::fsutil::{base_name, safe_component, sync_dir, write_atomic};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::esde_system_for_slug;
 
@@ -187,6 +187,7 @@ impl GameWriter {
             };
             out.write_all(&buf[..n]).map_err(|e| Error::io(&path, e))?;
         }
+        out.sync_all().map_err(|e| Error::io(&path, e))?;
         if !self.names.contains(&name) {
             self.names.push(name);
         }
@@ -212,6 +213,8 @@ impl GameWriter {
         } else {
             fs::rename(&self.staging, &game_dir).map_err(|e| Error::io(&game_dir, e))?;
         }
+        sync_dir(&game_dir);
+        sync_dir(&self.system_dir);
         let m3u_path = self.system_dir.join(format!("{}.m3u", self.game_name));
         write_atomic(&m3u_path, build_m3u(&self.game_name, &self.names).as_bytes())?;
         Ok(m3u_path)

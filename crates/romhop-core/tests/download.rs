@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use romhop_core::cancel::CancelToken;
-use romhop_core::download::{DownloadOptions, RateLimiter, download_rom};
+use romhop_core::config::{Settings, default_settings};
+use romhop_core::download::{DownloadOptions, RateLimiter, discard_partial, download_rom};
 use romhop_core::mapping_cache::MappingCache;
 use romhop_core::romm_client::RommClient;
 use romhop_core::{Error, Overrides, Rom};
@@ -60,7 +61,9 @@ fn run<'a>(
             overrides: ov,
             is_multi_file: None,
             on_progress,
+            on_received: None,
             cancel,
+            pause: None,
             rate_limit_kbps: romhop_core::download::fixed_limit(0),
         },
     )
@@ -242,7 +245,9 @@ fn rate_limit_is_re_read_during_download() {
             overrides: &ov,
             is_multi_file: None,
             on_progress: None,
+            on_received: None,
             cancel: None,
+            pause: None,
             rate_limit_kbps: source,
         },
     )
@@ -313,12 +318,23 @@ fn download_from(
     r: &Rom,
     root: &std::path::Path,
 ) -> (romhop_core::Result<std::path::PathBuf>, Vec<(u64, Option<u64>)>) {
+    let mut seen = Vec::new();
+    let res = download_with(base, r, root, None, None, &mut |d, t| seen.push((d, t)));
+    (res, seen)
+}
+
+fn download_with(
+    base: &str,
+    r: &Rom,
+    root: &std::path::Path,
+    cancel: Option<&CancelToken>,
+    pause: Option<&CancelToken>,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+) -> romhop_core::Result<std::path::PathBuf> {
     let mut cache = MappingCache::load(&root.join("c.json")).unwrap();
     let client = RommClient::new(base, "tok");
     let ov = Overrides::new();
-    let mut seen = Vec::new();
-    let mut cb = |d: u64, t: Option<u64>| seen.push((d, t));
-    let res = download_rom(
+    download_rom(
         r,
         &client,
         DownloadOptions {
@@ -326,12 +342,13 @@ fn download_from(
             cache: &mut cache,
             overrides: &ov,
             is_multi_file: None,
-            on_progress: Some(&mut cb),
-            cancel: None,
+            on_progress: Some(on_progress),
+            on_received: None,
+            cancel,
+            pause,
             rate_limit_kbps: romhop_core::download::fixed_limit(0),
         },
-    );
-    (res, seen)
+    )
 }
 
 #[test]
@@ -496,4 +513,180 @@ fn corrupt_bundle_leaves_no_partial_game() {
 #[test]
 fn http_status_line_has_the_reason_phrase() {
     assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
+}
+
+// ---- pause, keep rule, discard ----
+
+/// Answers a resume request with `status` and expects both partial files untouched.
+fn assert_resume_answer_keeps_the_part(status: u16) {
+    let dir = tempfile::tempdir().unwrap();
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    std::thread::spawn(move || {
+        let _ = server.recv().unwrap().respond(tiny_http::Response::empty(status));
+    });
+    put_part(dir.path(), "gba", "Big.gba", &[1u8; 40], "\"e1\"", 100);
+    let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    assert!(
+        matches!(res, Err(Error::Http { status: s, .. }) if s == status),
+        "got {res:?}"
+    );
+    assert_eq!(std::fs::read(dir.path().join("gba/Big.gba.part")).unwrap(), [1u8; 40]);
+    assert!(dir.path().join("gba/Big.gba.part.json").exists());
+}
+
+#[test]
+fn server_error_on_resume_keeps_the_part() {
+    assert_resume_answer_keeps_the_part(502);
+}
+
+#[test]
+fn rejected_token_on_resume_keeps_the_part() {
+    assert_resume_answer_keeps_the_part(401);
+}
+
+#[test]
+fn pause_keeps_part_and_next_attempt_resumes() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = vec![7u8; 300_000];
+    let (base, rx) = serve_ranged(body.clone(), "\"e1\"", 2);
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let pause = CancelToken::new();
+    let res = download_with(&base, &r, dir.path(), None, Some(&pause), &mut |_, _| pause.cancel());
+    assert!(matches!(res, Err(Error::Paused)), "got {res:?}");
+    let kept = std::fs::metadata(dir.path().join("gba/Big.gba.part")).unwrap().len();
+    assert!(kept > 0 && kept < 300_000, "kept {kept}");
+    assert!(dir.path().join("gba/Big.gba.part.json").exists());
+    assert_eq!(rx.recv().unwrap().0, None);
+
+    let (res, _) = download_from(&base, &r, dir.path());
+    assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
+    assert_eq!(rx.recv().unwrap().0, Some(format!("bytes={kept}-")));
+}
+
+#[test]
+fn pause_after_the_last_byte_finishes_the_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let pause = CancelToken::new();
+    let res = download_with(&base, &r, dir.path(), None, Some(&pause), &mut |done, total| {
+        if Some(done) == total {
+            pause.cancel();
+        }
+    });
+    assert_eq!(std::fs::read(res.unwrap()).unwrap(), body);
+    assert!(pause.is_cancelled());
+}
+
+#[test]
+fn pause_of_a_bundle_leaves_nothing_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let (base, _rx) = serve_ranged(vec![b'P'; 300_000], "\"e1\"", 1);
+    let r = rom(9, "psx", "FF7.cue", "FF7", true);
+    let pause = CancelToken::new();
+    let res = download_with(&base, &r, dir.path(), None, Some(&pause), &mut |_, _| pause.cancel());
+    assert!(matches!(res, Err(Error::Paused)), "got {res:?}");
+    assert_eq!(std::fs::read_dir(dir.path().join("psx")).unwrap().count(), 0);
+}
+
+#[test]
+fn cancel_still_deletes_the_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let (base, _rx) = serve_ranged(vec![7u8; 300_000], "\"e1\"", 1);
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let (cancel, pause) = (CancelToken::new(), CancelToken::new());
+    // Both set: cancel wins.
+    let res = download_with(&base, &r, dir.path(), Some(&cancel), Some(&pause), &mut |_, _| {
+        pause.cancel();
+        cancel.cancel();
+    });
+    assert!(matches!(res, Err(Error::Cancelled)), "got {res:?}");
+    assert_eq!(std::fs::read_dir(dir.path().join("gba")).unwrap().count(), 0);
+}
+
+#[test]
+fn discard_partial_removes_both_files_and_refuses_unsafe_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = Settings {
+        roms_root: dir.path().join("roms"),
+        ..default_settings()
+    };
+    put_part(&settings.roms_root, "gba", "Big.gba", b"abc", "\"e1\"", 100);
+    std::fs::write(settings.roms_root.join("gba/Big.gba.part.json.tmp"), "").unwrap();
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    discard_partial(&r, &settings).unwrap();
+    assert_eq!(std::fs::read_dir(settings.roms_root.join("gba")).unwrap().count(), 0);
+    discard_partial(&r, &settings).unwrap(); // nothing left is fine
+
+    // `..` as platform would reach outside the ROMs folder.
+    std::fs::write(dir.path().join("Big.gba.part"), "mine").unwrap();
+    for (slug, fs_name) in [("..", "Big.gba"), ("gba", "..")] {
+        let err = discard_partial(&rom(5, slug, fs_name, "Big", false), &settings).unwrap_err();
+        assert!(matches!(err, Error::UnsafeName(_)), "{slug:?}/{fs_name:?} -> {err:?}");
+    }
+    assert!(dir.path().join("Big.gba.part").exists());
+}
+
+#[test]
+fn resume_leaves_its_sidecar_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &body[..40], "\"e1\"", 100);
+    let meta = dir.path().join("gba/Big.gba.part.json");
+    // Spaced differently from what a rewrite would produce.
+    let written = r#"{ "size": 100, "validator": "\"e1\"" }"#;
+    std::fs::write(&meta, written).unwrap();
+    let pause = CancelToken::new();
+    pause.cancel();
+    let r = rom(5, "gba", "Big.gba", "Big", false);
+    let res = download_with(&base, &r, dir.path(), None, Some(&pause), &mut |_, _| {});
+    assert!(matches!(res, Err(Error::Paused)), "got {res:?}");
+    assert_eq!(std::fs::read_to_string(&meta).unwrap(), written);
+}
+
+#[test]
+fn a_new_sidecar_replaces_the_old_one_without_truncating_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body, "\"e2\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &[9u8; 40], "\"e1\"", 100);
+    // A second name for the old sidecar: it keeps the old bytes unless the file is rewritten in place.
+    let old = dir.path().join("old.json");
+    std::fs::hard_link(dir.path().join("gba/Big.gba.part.json"), &old).unwrap();
+    let before = std::fs::read(&old).unwrap();
+    let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    res.unwrap();
+    assert_eq!(std::fs::read(&old).unwrap(), before);
+}
+
+#[test]
+fn discard_partial_without_a_roms_folder_touches_nothing() {
+    // With no ROMs folder the path would start at the current directory, so the files have to be there.
+    let here = tempfile::tempdir_in(".").unwrap();
+    let system = here.path().file_name().unwrap().to_str().unwrap();
+    put_part(std::path::Path::new("."), system, "Big.gba", b"abc", "\"e1\"", 100);
+    let settings = Settings {
+        roms_root: std::path::PathBuf::new(),
+        ..default_settings()
+    };
+    discard_partial(&rom(5, system, "Big.gba", "Big", false), &settings).unwrap();
+    assert!(here.path().join("Big.gba.part").exists());
+    assert!(here.path().join("Big.gba.part.json").exists());
+}
+
+#[test]
+fn finished_download_removes_a_leftover_sidecar_temp_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..100).collect();
+    let (base, _rx) = serve_ranged(body.clone(), "\"e1\"", 1);
+    put_part(dir.path(), "gba", "Big.gba", &body[..40], "\"e1\"", 100);
+    // Left by a kill between writing and renaming the sidecar; a resume never writes it again.
+    let tmp = dir.path().join("gba/Big.gba.part.json.tmp");
+    std::fs::write(&tmp, "").unwrap();
+    let (res, _) = download_from(&base, &rom(5, "gba", "Big.gba", "Big", false), dir.path());
+    res.unwrap();
+    assert!(!tmp.exists());
 }

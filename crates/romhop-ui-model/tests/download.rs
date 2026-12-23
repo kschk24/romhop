@@ -1,281 +1,437 @@
-//! Download bar rules, ported from Python test_gui_app.py / test_gui_workers.py download cases.
-use std::path::PathBuf;
+//! The footer (spec §4.4): every row comes from the queue's state and the selection.
 use std::sync::Arc;
 
-use romhop_ui_model::fakes::{FakeDownloads, sample_roms};
-use romhop_ui_model::services::DownloadSummary;
-use romhop_ui_model::vm::download::DownloadVm;
-use romhop_ui_model::{AppEvent, CancelToken, DownloadEvent as E, DownloadService, EventSink, Rom, channel};
+use romhop_ui_model::fakes::{FakeDownloads, downloads_state, queued_game, sample_roms};
+use romhop_ui_model::vm::download::FooterAction::{self, *};
+use romhop_ui_model::vm::download::{DownloadVm, settled_line};
+use romhop_ui_model::vm::layout;
+use romhop_ui_model::{
+    ActivityKind, AppEvent, CancelToken, Current, DownloadService, DownloadsState, Error, Halt, LoginMissing, Outcome,
+    Phase, Problem, QueueEntry, Rom, RomsRootIssue, RunCounts, channel,
+};
 
-fn started(vm: &mut DownloadVm, name: &str, index: usize, total: usize) {
-    vm.apply(&E::ItemStarted {
-        rom_id: index as i64,
-        name: name.into(),
-        index,
-        total,
-    });
+const WIDTHS: [f32; 2] = [1280., 820.];
+
+fn rom(id: i64) -> Rom {
+    Rom {
+        id,
+        name: "Star Ferry".into(),
+        ..Rom::default()
+    }
 }
 
-fn finished(vm: &mut DownloadVm, completed: usize, skipped: usize, failed: usize, cancelled: bool) {
-    vm.apply(&E::BatchFinished {
-        completed,
-        skipped,
-        failed,
-        cancelled,
-    });
-}
-
-fn progress(vm: &mut DownloadVm, done: u64, total: Option<u64>, bytes_per_sec: f64) {
-    vm.apply(&E::Progress {
-        rom_id: 2,
+/// Game 1 at `done` of `total`.
+fn current(done: u64, total: Option<u64>, phase: Phase) -> Current {
+    Current {
+        game: Arc::new(queued_game(rom(1))),
         done,
         total,
-        bytes_per_sec,
-    });
+        phase,
+        resumes: false,
+    }
 }
 
-fn result(vm: &DownloadVm) -> (String, bool) {
-    let r = vm.result().expect("a result");
-    (r.text, r.failed)
+/// A queue with these games waiting; `games` counts the current one too.
+fn state(current: Option<Current>, waiting: &[i64], halt: Halt) -> DownloadsState {
+    let mut state = downloads_state();
+    state.remaining.games = usize::from(current.is_some()) + waiting.len();
+    state.current = current;
+    state.waiting = waiting
+        .iter()
+        .map(|id| QueueEntry::Game(queued_game(rom(*id))))
+        .collect();
+    state.halt = halt;
+    state.speed.now = 4 << 20;
+    state
+}
+
+/// Six left, the first at 62 percent.
+fn running(phase: Phase) -> DownloadsState {
+    state(Some(current(62, Some(100), phase)), &[2, 3, 4, 5, 6], Halt::None)
+}
+
+fn finished(downloaded: usize, already_local: usize, failed: usize, cancelled: usize) -> DownloadsState {
+    let mut state = downloads_state();
+    state.run = RunCounts {
+        downloaded,
+        already_local,
+        failed,
+        cancelled,
+    };
+    state
+}
+
+fn vm(state: DownloadsState) -> DownloadVm {
+    let mut vm = DownloadVm::new();
+    vm.apply(Arc::new(state));
+    vm
+}
+
+/// Games 7 to 9 are selected, 7 and 8 of them downloaded.
+fn selecting(state: DownloadsState) -> DownloadVm {
+    let mut vm = DownloadVm::new();
+    vm.set_downloaded([7, 8]);
+    vm.set_selected_ids(vec![7, 8, 9]);
+    vm.apply(Arc::new(state));
+    vm
+}
+
+type Shown = (
+    Vec<(FooterAction, String, bool)>,
+    Option<(String, bool)>,
+    Vec<(FooterAction, String, bool)>,
+);
+
+fn shown(vm: &DownloadVm) -> Shown {
+    let footer = vm.footer();
+    let buttons = |b: Vec<romhop_ui_model::vm::download::FooterButton>| {
+        b.into_iter().map(|b| (b.action, b.label, b.enabled)).collect()
+    };
+    (
+        buttons(footer.before),
+        footer.status.map(|s| (s.text, s.error)),
+        buttons(footer.after),
+    )
+}
+
+fn on(action: FooterAction, label: &str) -> (FooterAction, String, bool) {
+    (action, label.into(), true)
+}
+
+fn off(action: FooterAction, label: &str) -> (FooterAction, String, bool) {
+    (action, label.into(), false)
+}
+
+fn line(text: &str) -> Option<(String, bool)> {
+    Some((text.into(), false))
+}
+
+fn alert(text: &str) -> Option<(String, bool)> {
+    Some((text.into(), true))
+}
+
+fn selection() -> Vec<(FooterAction, String, bool)> {
+    vec![on(Download, "Download (3)"), on(Remove, "Remove (2)")]
+}
+
+/// The numbers beside the label in a window `width` wide.
+fn numbers(vm: &DownloadVm, width: f32) -> String {
+    let content = layout::footer_right(width) - layout::SIDE;
+    vm.numbers(vm.row_chars(content, layout::footer_compact(width)))
 }
 
 #[test]
-fn buttons_hint_and_cancel_follow_selection_and_batch() {
-    let mut vm = DownloadVm::new();
-    assert!(!vm.can_start());
-    assert_eq!(vm.idle_hint(), Some("Select games to download"));
-
-    vm.set_selected_ids(vec![1, 2, 3]);
-    assert!(vm.can_start());
-    assert_eq!(vm.button_label(), "Download (3)");
-    assert_eq!(vm.idle_hint(), None);
-
-    vm.apply(&E::BatchStarted { total: 3 });
-    assert!(vm.is_running());
-    assert!(!vm.can_start());
-    assert_eq!(vm.running_label(), "Starting download\u{2026}");
-    assert_eq!(vm.cancel_label(), "Cancel");
-    assert!(!vm.cancel_all_visible(), "nothing queued behind the batch");
-
-    assert!(vm.request_cancel());
-    assert!(!vm.request_cancel());
-    assert!(!vm.can_cancel());
-    assert_eq!(vm.cancel_label(), "Cancelling\u{2026}");
-
-    finished(&mut vm, 0, 0, 0, true);
-    assert!(!vm.is_running());
-    assert!(vm.can_start());
-    assert_eq!(result(&vm), ("Download cancelled".into(), false));
+fn running_row() {
+    let vm = vm(running(Phase::Downloading));
+    let progress = vm.footer().progress.unwrap();
+    assert_eq!(progress.label, "6 left \u{b7} Star Ferry");
+    assert_eq!(progress.fraction, Some(0.62));
+    assert_eq!(shown(&vm), (vec![], None, vec![on(Cancel, "Cancel")]));
+    assert_eq!(WIDTHS.map(|w| numbers(&vm, w)), ["62% \u{b7} 4.0 MB/s", "62%"]);
 }
 
 #[test]
-fn running_row_has_position_bytes_and_speed() {
-    let mut vm = DownloadVm::new();
-    vm.apply(&E::BatchStarted { total: 5 });
-    started(&mut vm, "Sonic", 2, 5);
-    assert_eq!(vm.running_label(), "4 left \u{b7} Sonic");
-    assert_eq!(vm.fraction(), Some(0.));
-    assert_eq!(vm.numbers(80), "");
-
-    progress(&mut vm, 50, Some(100), 2048.0);
-    assert_eq!(vm.fraction(), Some(0.5));
-    assert_eq!(vm.numbers(80), "50 / 100 B \u{b7} 2.0 KB/s");
-
-    // Unknown size: bytes so far, and the bar shows a moving segment.
-    progress(&mut vm, 1536, None, 0.0);
-    assert_eq!(vm.fraction(), None);
-    assert_eq!(vm.numbers(80), "1.5 KB \u{b7} 0 B/s");
+fn running_row_with_games_selected_offers_them_instead_of_cancel() {
+    let vm = selecting(running(Phase::Downloading));
+    assert_eq!(shown(&vm), (vec![], None, vec![on(Download, "Download (3)")]));
+    assert_eq!(WIDTHS.map(|w| numbers(&vm, w)), ["62% \u{b7} 4.0 MB/s", "62%"]);
 }
 
 #[test]
-fn numbers_give_way_as_the_row_narrows() {
+fn queued_games_are_not_offered_again() {
+    let mut vm = vm(running(Phase::Downloading));
+    vm.set_selected_ids(vec![1, 2, 7]);
+    assert_eq!(vm.download_ids(), [7]);
+    vm.set_selected_ids(vec![1, 2]);
+    assert_eq!(shown(&vm).2[0], on(Cancel, "Cancel"));
+}
+
+#[test]
+fn running_row_of_unknown_size_shows_bytes_and_a_moving_segment() {
+    let vm = vm(state(
+        Some(current(12 << 20, None, Phase::Downloading)),
+        &[2, 3, 4, 5, 6],
+        Halt::None,
+    ));
+    assert_eq!(vm.footer().progress.unwrap().fraction, None);
+    assert_eq!(WIDTHS.map(|w| numbers(&vm, w)), ["12.0 MB \u{b7} 4.0 MB/s", "12.0 MB"]);
+}
+
+#[test]
+fn running_row_in_the_other_phases() {
+    let cancelling = vm(running(Phase::Cancelling));
+    assert_eq!(shown(&cancelling).2[0], off(Cancel, "Cancelling\u{2026}"));
+
+    let connecting = vm(state(Some(current(0, Some(100), Phase::Connecting)), &[], Halt::None));
+    let progress = connecting.footer().progress.unwrap();
+    assert_eq!((progress.label.as_str(), progress.fraction), ("Star Ferry", Some(0.)));
+    assert_eq!(numbers(&connecting, 1280.), "");
+    assert_eq!(shown(&connecting).2, [on(Cancel, "Cancel")]);
+
+    // Unpacking: nothing to cancel any more, a pause waits for it.
+    let finishing = vm(state(
+        Some(current(100, Some(100), Phase::Finishing)),
+        &[2],
+        Halt::Paused,
+    ));
+    assert_eq!(finishing.footer().progress.unwrap().fraction, Some(1.));
+    assert_eq!(shown(&finishing).2[0], off(Cancel, "Cancel"));
+
+    // Between two games, and right after a start with a restored queue.
+    let between = vm(state(None, &[1, 2], Halt::None));
+    assert_eq!(between.footer().progress.unwrap().label, "Starting download\u{2026}");
+    assert_eq!(shown(&between).2, [off(Cancel, "Cancel")]);
+    assert!(between.is_running() && !between.is_downloading());
+}
+
+#[test]
+fn paused_row() {
+    for current in [None, Some(current(1, Some(2), Phase::Pausing))] {
+        let waiting: &[i64] = if current.is_some() {
+            &[2, 3, 4, 5, 6]
+        } else {
+            &[1, 2, 3, 4, 5, 6]
+        };
+        let vm = vm(state(current, waiting, Halt::Paused));
+        assert!(!vm.is_running());
+        assert_eq!(
+            shown(&vm),
+            (vec![], line("Paused \u{b7} 6 left"), vec![on(Resume, "Resume")])
+        );
+    }
+}
+
+#[test]
+fn paused_row_with_games_selected() {
+    let vm = selecting(state(None, &[1, 2, 3, 4, 5, 6], Halt::Paused));
+    assert_eq!(shown(&vm), (selection(), line("Paused \u{b7} 6 left"), vec![]));
+}
+
+#[test]
+fn a_paused_update_alone_can_be_resumed() {
+    let mut state = state(None, &[], Halt::Paused);
+    state.waiting = [QueueEntry::Update { version: None }].into();
+    assert_eq!(shown(&vm(state)), (vec![], line("Paused"), vec![on(Resume, "Resume")]));
+}
+
+#[test]
+fn stopped_rows() {
+    for (problem, text) in [
+        (Problem::Unreachable, "Could not reach RomM"),
+        (Problem::TokenRejected, "RomM rejected the API token"),
+        (Problem::LoginMissing(LoginMissing::Url), "RomM URL not set"),
+        (Problem::LoginMissing(LoginMissing::Token), "No API token stored"),
+        (Problem::RomsRoot(RomsRootIssue::NotSet), "ROMs folder cannot be used"),
+        (Problem::DiskFull, "The disk is full"),
+    ] {
+        let vm = vm(state(None, &[1, 2], Halt::Problem(problem)));
+        assert_eq!(shown(&vm), (vec![], alert(text), vec![on(TryAgain, "Try again")]));
+    }
+}
+
+#[test]
+fn stopped_by_another_server_has_no_try_again() {
+    let vm = vm(state(None, &[1, 2], Halt::Problem(Problem::OtherServer)));
+    assert_eq!(shown(&vm), (vec![], alert("Queued from another RomM address"), vec![]));
+}
+
+#[test]
+fn stopped_row_with_games_selected() {
+    let vm = selecting(state(None, &[1], Halt::Problem(Problem::Unreachable)));
+    assert_eq!(shown(&vm), (selection(), alert("Could not reach RomM"), vec![]));
+}
+
+#[test]
+fn finished_rows() {
+    // Selected while the run went on: its result still shows.
+    let selected = |state| {
+        let mut vm = selecting(self::state(None, &[1], Halt::None));
+        vm.apply(Arc::new(state));
+        vm
+    };
+    let failed = selected(finished(4, 0, 1, 0));
+    assert_eq!(shown(&failed), (selection(), alert("1 failed, 4 downloaded"), vec![]));
+    for (run, text) in [
+        (finished(4, 2, 0, 0), "4 downloaded, 2 already local"),
+        (finished(0, 2, 0, 0), "0 downloaded, 2 already local"),
+        (finished(2, 0, 0, 1), "2 downloaded"),
+        (finished(0, 0, 0, 1), "Download cancelled"),
+    ] {
+        assert_eq!(shown(&selected(run)), (selection(), line(text), vec![]));
+    }
+}
+
+#[test]
+fn idle_rows() {
+    let hint = line("Select games to download");
+    assert_eq!(shown(&DownloadVm::new()), (vec![], hint.clone(), vec![]));
+    assert_eq!(shown(&vm(downloads_state())), (vec![], hint, vec![]));
+    assert_eq!(shown(&selecting(downloads_state())), (selection(), None, vec![]));
+    let installing = vm(state(None, &[1], Halt::InstallingUpdate));
+    assert_eq!(shown(&installing), (vec![], None, vec![]));
+}
+
+#[test]
+fn the_result_goes_away_when_the_selection_changes_or_something_new_is_queued() {
+    let mut vm = vm(finished(1, 0, 0, 0));
+    vm.set_selected_ids(vec![]);
+    assert_eq!(shown(&vm).1, line("1 downloaded"), "the same selection is no change");
+    vm.set_selected_ids(vec![1]);
+    assert_eq!(shown(&vm).1, None);
+
+    vm.apply(Arc::new(state(None, &[1], Halt::None)));
+    vm.apply(Arc::new(finished(2, 0, 0, 0)));
+    assert_eq!(shown(&vm).1, line("2 downloaded"));
+}
+
+#[test]
+fn downloaded_games_follow_the_library() {
     let mut vm = DownloadVm::new();
-    // Items 2 to 5 of the batch and three games behind it.
-    vm.apply_queue(&romhop_ui_model::QueueEvent::Changed {
-        pending: 7,
-        update_queued: false,
-    });
-    vm.apply(&E::BatchStarted { total: 5 });
-    started(&mut vm, "Frog Quest", 2, 5);
-    progress(&mut vm, 12 << 20, Some(40 << 20), 1_258_291.2);
-    // Four of the batch and the three behind it.
-    assert_eq!(vm.running_label(), "7 left \u{b7} Frog Quest");
-    // The label takes 19 characters, the gap 2.
-    let full = "12.0 / 40.0 MB \u{b7} 1.2 MB/s";
-    assert_eq!(vm.numbers(21 + full.chars().count()), full);
-    assert_eq!(vm.numbers(21 + full.chars().count() - 1), "12.0 / 40.0 MB");
-    assert_eq!(vm.numbers(35), "12.0 / 40.0 MB");
-    assert_eq!(vm.numbers(34), "30%");
-    assert_eq!(vm.numbers(5), "30%", "the name is cut last, by the view");
+    vm.set_downloaded([2]);
+    vm.set_selected_ids(vec![2, 3]);
+    assert_eq!(vm.removable_ids(), [2]);
+    vm.mark_downloaded(3);
+    assert_eq!(vm.removable_ids(), [2, 3]);
+    vm.mark_removed(&[2, 3]);
+    assert!(vm.removable_ids().is_empty());
+}
+
+#[test]
+fn a_restored_queue_is_announced_unless_it_is_paused() {
+    let mut vm = vm(state(None, &[1], Halt::None));
+    assert_eq!(vm.restored_message(1).as_deref(), Some("Resumed 1 queued download"));
+    assert_eq!(vm.restored_message(4).as_deref(), Some("Resumed 4 queued downloads"));
+    vm.apply(Arc::new(state(None, &[1], Halt::Paused)));
+    assert_eq!(vm.restored_message(1), None);
+}
+
+#[test]
+fn settled_games_have_their_activity_lines() {
+    let said = |outcome: &Outcome| settled_line(&rom(1), outcome);
+    assert_eq!(
+        said(&Outcome::Downloaded),
+        (ActivityKind::DownloadDone, "Downloaded Star Ferry".into())
+    );
+    assert_eq!(
+        said(&Outcome::AlreadyLocal),
+        (
+            ActivityKind::DownloadDone,
+            "Already local: Star Ferry \u{2014} mapped for save sync".into()
+        )
+    );
+    assert_eq!(
+        said(&Outcome::Failed(Arc::new(Error::NotOnServer))),
+        (
+            ActivityKind::Error,
+            "Download of Star Ferry failed: Not found on the server any more".into()
+        )
+    );
 }
 
 #[test]
 fn progress_survives_files_over_u32() {
-    let mut vm = DownloadVm::new();
-    vm.apply(&E::BatchStarted { total: 1 });
-    started(&mut vm, "Bravely Default", 1, 1);
     let big: u64 = 4_294_967_295;
-    progress(&mut vm, big / 2, Some(big), 5_000_000.0);
-    let fraction = vm.fraction().unwrap();
+    let half = vm(state(
+        Some(current(big / 2, Some(big), Phase::Downloading)),
+        &[],
+        Halt::None,
+    ));
+    let fraction = half.footer().progress.unwrap().fraction.unwrap();
     assert!((0.49..0.51).contains(&fraction), "{fraction}");
-    let txt = vm.numbers(200);
-    assert!(txt.contains("2.0 / 4.0 GB"), "{txt}");
-    progress(&mut vm, u64::MAX, Some(u64::MAX), 1.0);
-    assert_eq!(vm.fraction(), Some(1.));
+    assert_eq!(half.numbers(200), "49% \u{b7} 4.0 MB/s");
+    let full = vm(state(
+        Some(current(u64::MAX, Some(u64::MAX), Phase::Downloading)),
+        &[],
+        Halt::None,
+    ));
+    assert_eq!(full.footer().progress.unwrap().fraction, Some(1.));
+    assert_eq!(full.numbers(200), "100% \u{b7} 4.0 MB/s");
 }
 
 #[test]
-fn a_later_game_cannot_hide_a_failure() {
-    let mut vm = DownloadVm::new();
-    vm.apply(&E::BatchStarted { total: 5 });
-    started(&mut vm, "Animal Crossing", 1, 5);
-    let line = vm.apply(&E::ItemFailed {
-        rom_id: 1,
-        message: "rescan in RomM".into(),
-    });
-    assert_eq!(
-        line.as_deref(),
-        Some("Download of Animal Crossing failed: rescan in RomM")
-    );
-    started(&mut vm, "Zelda", 2, 5);
-    assert!(vm.is_running());
-    finished(&mut vm, 4, 0, 1, false);
-    assert_eq!(result(&vm), ("1 failed, 4 downloaded".into(), true));
-
-    vm.apply(&E::BatchStarted { total: 1 });
-    assert_eq!(vm.result(), None, "a new batch drops the old result");
-    finished(&mut vm, 4, 2, 0, false);
-    assert_eq!(result(&vm), ("4 downloaded, 2 already local".into(), false));
-}
-
-#[test]
-fn result_goes_away_when_the_selection_changes() {
-    let mut vm = DownloadVm::new();
-    vm.set_selected_ids(vec![1]);
-    vm.apply(&E::BatchStarted { total: 1 });
-    finished(&mut vm, 1, 0, 0, false);
-    vm.set_selected_ids(vec![1]);
-    assert!(vm.result().is_some(), "the same selection again is no change");
-    vm.set_selected_ids(vec![]);
-    assert_eq!(vm.result(), None);
-    assert!(vm.idle_hint().is_some());
-}
-
-#[test]
-fn queue_left_over_cancel_all_and_batch_remove() {
-    use romhop_ui_model::QueueEvent;
-    let mut vm = DownloadVm::new();
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 3,
-        update_queued: true,
-    });
-    assert_eq!(
-        vm.queued_left().as_deref(),
-        Some("3 queued, continue at the next start")
-    );
-    assert!(vm.cancel_all_visible());
-    assert_eq!(vm.idle_hint(), None);
-
-    vm.apply(&E::BatchStarted { total: 2 });
-    assert_eq!(vm.queued_left(), None);
-    assert!(vm.cancel_all_visible());
-    assert!(vm.request_cancel_all()); // running batch is told to stop
-    assert!(!vm.cancel_all_visible());
-
-    // A queued update alone is shown by the banner, not here.
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 0,
-        update_queued: true,
-    });
-    assert!(!vm.cancel_all_visible());
-    assert_eq!(DownloadVm::resumed_message(1), "Resumed 1 queued download");
-    assert_eq!(DownloadVm::resumed_message(4), "Resumed 4 queued downloads");
-
-    // Batch Remove counts only downloaded selected roms.
-    vm.set_downloaded([1, 2]);
-    vm.set_selected_ids(vec![2, 3]);
-    assert_eq!(vm.removable_ids(), vec![2]);
-    assert_eq!(vm.remove_label(), "Remove (1)");
-    vm.apply(&E::ItemFinished {
-        rom_id: 3,
-        path: PathBuf::from("/r/x"),
-    });
-    assert_eq!(vm.removable_ids(), vec![2, 3]);
-    vm.mark_removed(&[2, 3]);
-    assert!(!vm.remove_visible());
-}
-
-#[test]
-fn fake_service_events_drive_vm_and_cancel_stops_batch() {
-    let svc = Arc::new(FakeDownloads::default());
+fn a_failed_game_of_the_fake_queue_is_counted() {
+    let svc = FakeDownloads::default();
     svc.fail_ids.lock().unwrap().insert(2);
     let (sink, rx) = channel();
-    let roms: Vec<_> = sample_roms().into_iter().take(3).collect();
-
-    let summary = fetch(&*svc, roms.clone(), &sink, &CancelToken::new());
-    assert_eq!((summary.completed, summary.failed, summary.cancelled), (2, 1, false));
+    svc.run(&sink, &CancelToken::new());
+    svc.add(sample_roms().into_iter().take(3).collect());
     let mut vm = DownloadVm::new();
-    vm.set_selected_ids(vec![1, 2, 3]);
-    for ev in rx.drain() {
-        if let AppEvent::Download(d) = ev {
-            vm.apply(&d);
+    let mut errors = Vec::new();
+    for event in rx.drain() {
+        match event {
+            AppEvent::Downloads(state) => vm.apply(state),
+            AppEvent::Activity(a) if a.is_error() => errors.push(a.message),
+            _ => {}
         }
     }
-    assert!(!vm.is_running());
-    assert_eq!(result(&vm), ("1 failed, 2 downloaded".into(), true));
-
-    // Pre-cancelled: nothing runs, batch still finishes (cancelled, no error).
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let summary = fetch(&*svc, roms, &sink, &cancel);
-    assert!(summary.cancelled);
-    assert_eq!(summary.completed, 0);
-    let mut saw_item = false;
-    for ev in rx.drain() {
-        if let AppEvent::Download(d) = ev {
-            saw_item |= matches!(d, E::ItemStarted { .. } | E::ItemFailed { .. });
-            vm.apply(&d);
-        }
-    }
-    assert!(!saw_item);
-    assert_eq!(result(&vm), ("Download cancelled".into(), false));
+    assert_eq!(shown(&vm).1, alert("1 failed, 2 downloaded"));
+    assert_eq!(
+        errors,
+        ["Download of Snes Game 2 failed: Could not reach RomM: connection refused"]
+    );
 }
 
 #[test]
-fn the_running_batch_does_not_count_as_queued() {
-    use romhop_ui_model::QueueEvent;
-    let mut vm = DownloadVm::new();
-    // The queue holds the batch itself until each item settles.
-    vm.apply_queue(&QueueEvent::Changed {
-        pending: 2,
-        update_queued: false,
-    });
-    vm.apply(&E::BatchStarted { total: 2 });
-    assert_eq!(vm.numbers(80), "");
-}
-
-/// Queue `roms` and run the queue, as the footer does.
-fn fetch(svc: &dyn DownloadService, roms: Vec<Rom>, sink: &EventSink, cancel: &CancelToken) -> DownloadSummary {
-    svc.enqueue(roms, sink);
-    svc.run_queue(sink, cancel)
+fn a_cancel_click_means_the_game_the_footer_shows() {
+    assert_eq!(vm(running(Phase::Downloading)).card_game(), Some(1));
+    assert_eq!(vm(state(None, &[2, 3], Halt::Paused)).card_game(), Some(2));
+    assert_eq!(vm(state(None, &[2, 3], Halt::None)).card_game(), None);
+    assert_eq!(vm(state(None, &[2], Halt::InstallingUpdate)).card_game(), None);
 }
 
 #[test]
-fn cancel_covers_one_game_and_is_offered_again_for_the_next() {
-    let mut vm = DownloadVm::new();
-    let queued = |pending| romhop_ui_model::QueueEvent::Changed {
-        pending,
-        update_queued: false,
+fn the_downloads_button_names_what_it_does_and_shrinks_to_an_icon() {
+    let at = |vm: &DownloadVm, width: f32| {
+        vm.downloads_icon(
+            layout::footer_right(width) - layout::SIDE,
+            layout::footer_compact(width),
+        )
     };
-    vm.apply_queue(&queued(2));
-    vm.apply(&E::BatchStarted { total: 2 });
-    assert!(vm.cancel_all_visible(), "Cancel only drops one of the two");
-    assert_eq!(vm.current_id(), None);
-    started(&mut vm, "A", 1, 2);
-    assert_eq!(vm.current_id(), Some(1));
-    assert!(vm.request_cancel());
-    vm.apply_queue(&queued(1));
-    started(&mut vm, "B", 2, 2);
-    assert!(vm.can_cancel());
-    assert!(!vm.cancel_all_visible(), "Cancel does the same for the last game");
+    let mut footer = vm(running(Phase::Downloading));
+    assert_eq!(footer.downloads_label(), "Show downloads");
+    footer.set_open(true);
+    assert_eq!(footer.downloads_label(), "Hide downloads");
+    assert_eq!(WIDTHS.map(|w| at(&footer, w)), [false, false]);
+    let paused = selecting(state(None, &[1, 2, 3, 4, 5, 6], Halt::Paused));
+    assert_eq!(WIDTHS.map(|w| at(&paused, w)), [false, true]);
+}
+
+#[test]
+fn the_button_gives_way_before_a_reason_is_cut() {
+    let narrow = layout::footer_right(820.) - layout::SIDE;
+    // At 820 px the longer reasons leave no room for the label beside "Try again".
+    for (problem, icon) in [
+        (Problem::Unreachable, false),
+        (Problem::TokenRejected, true),
+        (Problem::LoginMissing(LoginMissing::Url), false),
+        (Problem::RomsRoot(RomsRootIssue::NotSet), true),
+        (Problem::DiskFull, false),
+    ] {
+        let vm = vm(state(None, &[1, 2], Halt::Problem(problem.clone())));
+        assert_eq!(vm.downloads_icon(narrow, true), icon, "{problem:?}");
+    }
+}
+
+#[test]
+fn an_unpacking_game_is_at_100_percent() {
+    // The library's size is not what was sent.
+    let finishing = vm(state(Some(current(62, Some(100), Phase::Finishing)), &[], Halt::None));
+    assert_eq!(numbers(&finishing, 1280.), "100% \u{b7} 4.0 MB/s");
+}
+
+#[test]
+fn during_a_switch_the_footer_shows_the_chosen_game_and_cancels_nothing() {
+    let mut s = running(Phase::Switching);
+    let mut chosen = queued_game(rom(2));
+    chosen.rom.name = "Frog Quest".into();
+    s.waiting = [QueueEntry::Game(chosen)].into();
+    s.remaining.games = 2;
+    s.chosen = Some(2);
+    let vm = vm(s);
+    let progress = vm.footer().progress.unwrap();
+    assert_eq!(progress.label, "2 left \u{b7} Frog Quest");
+    assert_eq!(progress.fraction, Some(0.));
+    assert_eq!(shown(&vm), (vec![], None, vec![off(Cancel, "Cancel")]));
+    assert_eq!(numbers(&vm, WIDTHS[0]), "");
+    assert_eq!(vm.card_game(), Some(2));
 }

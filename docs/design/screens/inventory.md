@@ -26,6 +26,17 @@ a mockup or a written rule.
 - Connection lamp: not checked, checking, connected, error with text.
 - Sync: off, starting, watching, pushing, error; last message (synced file, failed file, ambiguous file).
 
+## Downloads
+- Top: two `raised` cards side by side, 124 px high, 8 px apart: the download (wider) and the speed graph. Only the download card is a drop target; a row dragged to the height of the cards, over the graph too, aims at it. The dragged copy moves up and down only, in line with the rows.
+- Top card: downloading (size known / unknown), connecting, finishing, pausing, cancelling, starting (chosen with "Move to top" while the other game stops), drop target ("Drop to download now", paused "Drop to download first"), paused, paused with the update at the front, stopped by a problem (RomM not reachable, token rejected, ROMs folder unusable, disk full, other server), installing the update.
+- Top card, problem text: at most 4 lines, then an ellipsis; the full text is in a tooltip. It never reaches the buttons.
+- Header, not drawn: "more than 4.9 GB" without a time (a size is unknown), "less than a minute", "about 1 h 20 min".
+- Without a card: nothing to download but some finished, nothing at all.
+- Up next rows: default, hover, keyboard focus, "Move to top" on every game row, the first one included, not on the update row (tooltip), a partly downloaded game ("24.2/46.0 MB"), the interrupted game without buttons during the switch, "Starts next" while the current game is unpacked, two games changing places with the card, drop line while dragging, tooltips. Update row: games follow, last, version unknown, focus.
+- Finished rows: failed, downloaded, already local, keyboard focus.
+- Footer: running (size known / unknown, games selected, cancelling), paused, stopped, both with games selected, finished with failures, "Show downloads" / "Hide downloads", list icon without room. "Cancel all" and "Details" go away. The download part (name, bar, numbers, state text and the free space between its buttons) opens and closes the screen by click: hover background, pointer cursor, no tab stop.
+- Opening and closing: the panel slides up out of the footer over the screen before it (350 ms) and back down (250 ms), clipped to the main area, with a top edge while it moves. Reversible in the middle. At once with reduced motion.
+
 ## Settings
 - Rows: text, path, number, bool, choice, masked token (stored / not set). Per row: clean, edited.
 - Search with hits. Missing: search without hits (blank page).
@@ -55,7 +66,8 @@ a mockup or a written rule.
 | Shell | shell, shell-light, shell-min, shell-busy, shell-min-busy, shell-dialog, shell-states | Banner hidden, maximized and tiled window, server-side decorations, toast timing and order, dialog queue |
 | Gallery | gallery, gallery-wide, gallery-light, gallery-min, gallery-states | Tooltip with the full name on cut labels |
 | Detail panel | gallery, gallery-min, detail-states | Closed (gallery-wide). No summary: the text block is left out. Revision is one more field row |
-| Footer | shell-states | Update queued shows in the banner |
+| Footer | shell-states, downloads-states | Update queued shows in the banner. downloads-states replaces "Cancel all" and "Details" and adds the Downloads button |
+| Downloads | downloads, downloads-light, downloads-min, downloads-states | "Up next" is left out when empty, "Finished" too |
 | Settings | settings, settings-more, settings-end, settings-min, settings-states | Below 1080 px the Tools panel becomes the last section of the form |
 | Activity | activity, activity-empty | Scrolls as a list, same scrollbar as the gallery |
 | Setup wizard | wizard, wizard-light, wizard-min, wizard-states | Save failed: same place and style as the folder problem |

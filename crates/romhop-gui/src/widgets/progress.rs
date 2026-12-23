@@ -1,4 +1,4 @@
-//! Progress bar (spec §4.6): 4 px, unknown size is a segment that moves. With reduced motion GPUI
+//! Progress bar (spec §4.6): unknown size is a segment that moves. With reduced motion GPUI
 //! renders the animation's first frame, so the segment stands still.
 use std::time::Duration;
 
@@ -6,7 +6,6 @@ use gpui::{Animation, AnimationExt, App, ElementId, IntoElement, Role, SharedStr
 
 use crate::theme::theme;
 
-const HEIGHT: f32 = 4.;
 /// Width of the moving segment, as a part of the track.
 const SEGMENT: f32 = 0.3;
 const LOOP: Duration = Duration::from_millis(1400);
@@ -16,6 +15,7 @@ pub fn progress_bar(
     id: &'static str,
     label: impl Into<SharedString>,
     fraction: Option<f32>,
+    height: f32,
     cx: &App,
 ) -> impl IntoElement {
     let t = theme(cx);
@@ -23,7 +23,7 @@ pub fn progress_bar(
     div()
         .id(id)
         .w_full()
-        .h(px(HEIGHT))
+        .h(px(height))
         .rounded_full()
         .overflow_hidden()
         .bg(t.control)

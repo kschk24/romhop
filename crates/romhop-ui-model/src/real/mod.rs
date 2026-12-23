@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::vm::failure;
 use romhop_core::config::{self, Settings};
-use romhop_core::connect::{self, LoginMissing};
+use romhop_core::connect;
 use romhop_core::error::Error;
 use romhop_core::platform_names::PlatformNames;
 use romhop_core::romm_client::RommClient;
@@ -129,13 +129,8 @@ impl Shared {
     /// Current settings plus a client with the current token.
     pub fn connect(&self) -> ServiceResult<(Settings, RommClient)> {
         let settings = self.settings();
-        let client = connect::connect(&settings, || self.tokens.get()).map_err(|missing| {
-            let what = match missing {
-                LoginMissing::Url => "RomM URL not set",
-                LoginMissing::Token => "No API token stored",
-            };
-            ServiceError(format!("{what}. Open Settings or run the setup wizard."))
-        })?;
+        let client = connect::connect(&settings, || self.tokens.get())
+            .map_err(|missing| ServiceError(failure::login_missing(missing)))?;
         Ok((settings, client))
     }
 

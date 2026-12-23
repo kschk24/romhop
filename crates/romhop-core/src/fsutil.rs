@@ -1,6 +1,6 @@
 //! Small filesystem/JSON helpers shared by the cache writers and the path-safety code.
-use std::io;
-use std::path::Path;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::ser::{Formatter, PrettyFormatter};
@@ -20,17 +20,55 @@ pub(crate) fn safe_component(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0']) && !colon
 }
 
+/// The temp file [`write_atomic`] writes before renaming it to `path`.
+pub(crate) fn tmp_path(path: &Path) -> PathBuf {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    PathBuf::from(tmp)
+}
+
+/// Make a rename in `dir` survive a power loss. Best effort; only Unix can sync a folder.
+pub(crate) fn sync_dir(dir: &Path) {
+    #[cfg(unix)]
+    let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
 /// Write `bytes` to `<path>.tmp` in the same dir, then rename over `path`, so a crash never leaves a torn file.
+/// Both are synced, so a power loss does not either. A failure removes the temp file again (best effort).
 /// Creates missing parent dirs.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace_file(path, bytes, true)?;
+    if let Some(parent) = path.parent() {
+        sync_dir(parent);
+    }
+    Ok(())
+}
+
+/// [`write_atomic`] without any sync, for a file whose loss costs little and which the UI thread writes: a sync
+/// can take long, and it waits for it. After a power loss the file may be empty or cut off.
+pub(crate) fn write_atomic_unsynced(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace_file(path, bytes, false)
+}
+
+fn replace_file(path: &Path, bytes: &[u8], sync: bool) -> Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes).map_err(|e| Error::io(&tmp, e))?;
-    std::fs::rename(&tmp, path).map_err(|e| Error::io(path, e))
+    let tmp = tmp_path(path);
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            // Before the rename: else a power loss can leave the new name with nothing in it.
+            if sync { file.sync_all() } else { Ok(()) }
+        })
+        .map_err(|e| Error::io(&tmp, e))
+        .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| Error::io(path, e)));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// Pretty-printer that escapes every non-ASCII char as `\uXXXX` (surrogate pairs above the BMP),
@@ -133,6 +171,17 @@ mod tests {
             to_json_ascii_pretty(&v).unwrap(),
             "[\n  \"Pok\\u00e9mon \\ud83c\\udfae\",\n  \"plain\"\n]"
         );
+    }
+
+    #[test]
+    fn failed_atomic_write_leaves_no_temp_file() {
+        let dir = tempfile::tempdir().unwrap();
+        // A directory in the way: the temp file is written, the rename over it fails.
+        let target = dir.path().join("taken");
+        std::fs::create_dir(&target).unwrap();
+        let err = write_atomic(&target, b"data").unwrap_err();
+        assert!(matches!(&err, Error::Io { path, .. } if *path == target), "{err:?}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

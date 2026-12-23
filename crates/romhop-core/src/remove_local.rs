@@ -9,7 +9,7 @@ use crate::Result;
 use crate::config::{Settings, roms_root_configured};
 use crate::fsutil::{base_name, safe_component};
 use crate::library::{candidate_basenames, norm};
-use crate::mapping_cache::MappingCache;
+use crate::mapping_cache::{self, MappingCache};
 use crate::model::{Overrides, Rom};
 use crate::platform_map::{esde_system_for_slug, system_for_core};
 use crate::sync::{is_state_file, is_watched_file};
@@ -52,23 +52,23 @@ pub fn remove_games(
     roms: &[Rom],
     opts: &RemoveOptions,
 ) -> Result<RemoveSummary> {
-    let mut cache = MappingCache::load(mapping_cache_path)?;
     let mut summary = RemoveSummary::default();
     let mut kept = BTreeSet::new();
-    for rom in roms {
-        let report = remove_local(settings, &mut cache, rom, opts);
-        summary.files_removed += report.files_removed;
-        summary.saves_removed += report.saves_removed;
-        kept.extend(report.saves_kept);
-        if report.errors.is_empty() {
-            summary.games_removed += 1;
-            summary.removed_ids.push(rom.id);
+    mapping_cache::update(mapping_cache_path, |cache| {
+        for rom in roms {
+            let report = remove_local(settings, cache, rom, opts);
+            summary.files_removed += report.files_removed;
+            summary.saves_removed += report.saves_removed;
+            kept.extend(report.saves_kept);
+            if report.errors.is_empty() {
+                summary.games_removed += 1;
+                summary.removed_ids.push(rom.id);
+            }
+            summary
+                .errors
+                .extend(report.errors.into_iter().map(|e| format!("{}: {e}", rom.name)));
         }
-        summary
-            .errors
-            .extend(report.errors.into_iter().map(|e| format!("{}: {e}", rom.name)));
-    }
-    cache.save()?;
+    })?;
     // A later game of the same batch may have deleted a file an earlier one kept.
     summary.saves_kept = kept.iter().filter(|p| p.exists()).count();
     Ok(summary)

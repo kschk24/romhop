@@ -94,7 +94,13 @@ impl<S: Scrollable> RenderOnce for Scrollbar<S> {
         let measure = handle.clone();
         canvas(
             // Runs after the scroll area's own layout, so the handle is up to date.
-            move |track, window, _| {
+            move |track, window, cx| {
+                // A drag passes through the thumb, so that it can be dropped under it.
+                let behavior = if cx.has_active_drag() {
+                    HitboxBehavior::Normal
+                } else {
+                    HitboxBehavior::BlockMouse
+                };
                 let max = f32::from(measure.max_scroll());
                 let t = thumb(
                     f32::from(measure.viewport_height()),
@@ -106,12 +112,7 @@ impl<S: Scrollable> RenderOnce for Scrollbar<S> {
                     point(track.left(), track.top() + px(t.top)),
                     size(track.size.width, px(t.len)),
                 );
-                Some((
-                    t.len,
-                    max,
-                    bounds,
-                    window.insert_hitbox(bounds, HitboxBehavior::BlockMouse),
-                ))
+                Some((t.len, max, bounds, window.insert_hitbox(bounds, behavior)))
             },
             move |track, thumb_at, window, cx| {
                 let Some((len, max, bounds, hitbox)) = thumb_at else {

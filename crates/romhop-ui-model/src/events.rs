@@ -2,11 +2,12 @@
 //! drains the [`EventReceiver`] on the UI thread and passes `&AppEvent` to every screen.
 //! Screens also emit events (e.g. `SelectionChanged`) to talk to each other without direct references.
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::SystemTime;
 
 use romhop_core::Rom;
 use romhop_core::config::Settings;
+use romhop_core::download_manager::DownloadsState;
 
 use crate::services::{ScanSummary, UpdateInfo};
 use crate::vm::conflict::ConflictRequest;
@@ -16,7 +17,19 @@ use crate::vm::conflict::ConflictRequest;
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum AppEvent {
-    Download(DownloadEvent),
+    /// The download queue as it is now.
+    Downloads(Arc<DownloadsState>),
+    /// This game is on disk now (downloaded, or found there when its turn came).
+    GameLocal {
+        rom_id: i64,
+    },
+    /// The queue reached the update row and removed it: the update banner installs now
+    /// (`UpdateService::install` then `restart`) or lets the queue go on. Games behind it stay queued.
+    UpdateReached,
+    /// The queue of an earlier start holds `count` games.
+    DownloadsRestored {
+        count: usize,
+    },
     Sync(SyncEvent),
     Upload(UploadEvent),
     Update(UpdateEvent),
@@ -43,6 +56,8 @@ pub enum AppEvent {
     CloseDialog,
     /// Navigate the main area.
     Navigate(Route),
+    /// Footer "Show downloads" / "Hide downloads": open the Downloads screen, or go back from it.
+    ToggleDownloads,
     /// Tray "Show window" or a second instance started: raise/reopen the window.
     ShowWindow,
     /// The window was shown (opened or raised) or closed to the tray. The lamp pauses polling while hidden.
@@ -61,8 +76,6 @@ pub enum AppEvent {
         kind: BusyKind,
         active: bool,
     },
-    /// Download queue changed (see [`QueueEvent`]).
-    Queue(QueueEvent),
     /// `list_roms` failed (message already user-facing). The lamp re-checks, the gallery shows it.
     LibraryFailed(String),
     /// Tray or bottom bar asks sync to start (`true`) or stop (`false`); `SyncIndicator` handles it
@@ -88,24 +101,14 @@ pub enum BusyKind {
     Scanning,
 }
 
-/// Persistent download queue (TASK-072.26). The queue lives in core; the real `DownloadService` emits these.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum QueueEvent {
-    /// Queue length changed. `pending` counts roms, `update_queued` = an update barrier is in it.
-    Changed { pending: usize, update_queued: bool },
-    /// Items restored from disk after a restart and auto-resumed (toast "Resumed N queued downloads").
-    Restored { count: usize },
-    /// The runner reached the update barrier and stopped: the update banner starts the install now
-    /// (`UpdateService::install` then `restart`). Items behind the barrier stay persisted and run after restart.
-    UpdateBarrierReached,
-}
-
 /// Main-area screens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
     Library,
     Settings,
     ActivityLog,
+    /// Opened from the footer; no tab is active here.
+    Downloads,
 }
 
 /// Dialogs the shell's dialog host can show.
@@ -120,45 +123,6 @@ pub enum DialogRequest {
     Remove(Vec<Rom>),
     /// The changelog.
     WhatsNew,
-}
-
-/// Download batch progress. One batch at a time, items run sequentially.
-#[derive(Debug, Clone, PartialEq)]
-pub enum DownloadEvent {
-    BatchStarted {
-        total: usize,
-    },
-    /// `index` is 1-based.
-    ItemStarted {
-        rom_id: i64,
-        name: String,
-        index: usize,
-        total: usize,
-    },
-    /// `done`/`total` are bytes of the current item; `bytes_per_sec` is computed by the service.
-    Progress {
-        rom_id: i64,
-        done: u64,
-        total: Option<u64>,
-        bytes_per_sec: f64,
-    },
-    ItemFinished {
-        rom_id: i64,
-        path: PathBuf,
-    },
-    /// Friendly message (core `friendly_download_error`); the batch goes on.
-    ItemFailed {
-        rom_id: i64,
-        message: String,
-    },
-    /// Batch over. `cancelled` = user pressed Cancel (whole batch stops).
-    /// `completed` = downloaded; `skipped` = already local (mapped for save sync, not downloaded).
-    BatchFinished {
-        completed: usize,
-        skipped: usize,
-        failed: usize,
-        cancelled: bool,
-    },
 }
 
 /// Coarse sync state, drives the indicator color and the tray icon.
@@ -234,7 +198,10 @@ pub enum UpdateEvent {
     },
     /// Installer staged; banner offers "Restart now".
     ReadyToRestart,
+    /// The install or the restart failed.
     Failed(String),
+    /// The check for an update failed.
+    CheckFailed(String),
 }
 
 /// Python `ActivityKind`.

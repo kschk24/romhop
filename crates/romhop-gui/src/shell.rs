@@ -3,8 +3,9 @@
 //! the dialog host. Drains the event channel every 50 ms on the UI thread and
 //! hands each event to every screen's `on_event`; handles `OpenDialog`, `CloseDialog`, `Navigate`,
 //! `PullRequested` (`screens::conflict::start_pull`), `SettingsSaved` (re-resolves the theme),
-//! `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the window quits.
-use std::time::Duration;
+//! `ToggleDownloads`, `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the
+//! window quits.
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyView, App, Context, Entity, FocusHandle, FontWeight, IntoElement, KeyBinding, Render, Role, Window, actions,
@@ -14,12 +15,13 @@ use romhop_ui_model::vm::layout;
 use romhop_ui_model::vm::sync::status_class;
 use romhop_ui_model::vm::tray::TrayVm;
 use romhop_ui_model::vm::wizard::should_auto_launch;
-use romhop_ui_model::{AppEvent, DialogRequest, EventReceiver, Route};
+use romhop_ui_model::{AppEvent, CancelToken, ConnectionState, DialogRequest, EventReceiver, Route};
 
 use crate::Ui;
+use crate::covers::CoverLoader;
 use crate::frame;
 use crate::platform::Tray;
-use romhop_ui_model::vm::motion::Shift;
+use romhop_ui_model::vm::motion::{PanelSlide, Shift};
 
 use crate::screens::{
     activity::ActivityLogView,
@@ -27,6 +29,7 @@ use crate::screens::{
     connection::ConnectionLamp,
     detail::DetailPanel,
     download::DownloadBar,
+    downloads::DownloadsView,
     gallery::GalleryView,
     remove::RemoveDialog,
     scan::ScanDialog,
@@ -39,6 +42,7 @@ use crate::screens::{
     wizard::WizardDialog,
 };
 use crate::theme::{Theme, text_root, theme};
+use crate::widgets::inert::inert_if;
 use crate::widgets::{Button, focus};
 use crate::window_chrome;
 
@@ -53,6 +57,11 @@ pub enum ActiveDialog {
 }
 
 actions!(dialog, [DialogCancel]);
+actions!(downloads, [CloseDownloads]);
+
+/// Key contexts of the two layers of the main area, which tell where the focus is.
+const SCREEN: &str = "Screen";
+const DOWNLOADS: &str = "DownloadsPanel";
 
 impl ActiveDialog {
     /// An upload batch runs in this dialog.
@@ -90,7 +99,17 @@ impl ActiveDialog {
 
 pub struct Shell {
     pub ui: Ui,
+    /// Changed through [`Shell::navigate`].
     pub route: Route,
+    /// Where "Hide downloads" goes back to.
+    before_downloads: Route,
+    /// The Downloads panel on its way, and when it set out.
+    slide: Option<(PanelSlide, Instant)>,
+    /// The route of the last frame.
+    drawn_route: Route,
+    /// The focus the Downloads panel took from the screen under it, which gets it back.
+    under: Option<(Route, FocusHandle)>,
+    pub downloads: Entity<DownloadsView>,
     pub gallery: Entity<GalleryView>,
     pub detail: Entity<DetailPanel>,
     pub download: Entity<DownloadBar>,
@@ -118,14 +137,23 @@ pub struct Shell {
     pub tray: Option<Box<dyn Tray>>,
     /// Tray menu/tooltip state, fed by every event.
     pub tray_vm: TrayVm,
+    /// Set on quit: the download queue stops.
+    downloads_quit: CancelToken,
+    downloads_thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Shell {
     /// Builds every screen, opens the wizard when `vm::wizard::should_auto_launch`, starts draining `events`.
     pub fn new(ui: Ui, events: EventReceiver, tray: Option<Box<dyn Tray>>, cx: &mut Context<Self>) -> Self {
+        let covers = CoverLoader::app(ui.services.library.clone());
         let mut shell = Self {
             route: Route::Library,
-            gallery: cx.new(|cx| GalleryView::new(ui.clone(), cx)),
+            before_downloads: Route::Library,
+            slide: None,
+            drawn_route: Route::Library,
+            under: None,
+            downloads: cx.new(|cx| DownloadsView::new(ui.clone(), covers.clone(), cx)),
+            gallery: cx.new(|cx| GalleryView::new(ui.clone(), covers, cx)),
             detail: cx.new(|cx| DetailPanel::new(ui.clone(), cx)),
             download: cx.new(|cx| DownloadBar::new(ui.clone(), cx)),
             sync: cx.new(|cx| SyncIndicator::new(ui.clone(), cx)),
@@ -144,8 +172,11 @@ impl Shell {
             whats_new_due: ui.services.settings.whats_new_due(),
             tray,
             tray_vm: TrayVm::new(),
+            downloads_quit: CancelToken::new(),
+            downloads_thread: None,
             ui,
         };
+        shell.run_downloads(cx);
         // Later pushes only happen on change, and sync may stay off for the whole run.
         if let Some(tray) = &shell.tray {
             tray.set_tooltip(&shell.tray_vm.tooltip());
@@ -155,6 +186,34 @@ impl Shell {
         shell.gallery.update(cx, |g, cx| g.watch_detail(&detail, cx));
         let grid = shell.gallery.read(cx).grid_focus();
         shell.detail.update(cx, |d, _| d.return_focus = Some(grid));
+        let gallery = shell.gallery.clone();
+        shell.downloads.update(cx, |d, cx| d.watch_covers(&gallery, cx));
+        // Escape leaves the Downloads screen wherever the focus is. A binding without a context wins over
+        // the others, so everywhere else, and while a dialog is open, it passes the key on.
+        cx.bind_keys([KeyBinding::new("escape", CloseDownloads, None)]);
+        let this = cx.weak_entity();
+        App::on_action(cx, move |_: &CloseDownloads, cx: &mut App| {
+            // During a drag Escape ends the drag only.
+            if cx.has_active_drag()
+                && let Some(window) = cx.active_window()
+            {
+                // Deferred: the window is already borrowed.
+                cx.defer(move |cx| {
+                    window.update(cx, |_, window, cx| cx.stop_active_drag(window)).ok();
+                });
+                return;
+            }
+            let left = this.update(cx, |shell, cx| {
+                let leave = shell.route == Route::Downloads && shell.dialog.is_none();
+                if leave {
+                    shell.navigate(shell.before_downloads, cx);
+                }
+                leave
+            });
+            if !left.unwrap_or(false) {
+                cx.propagate();
+            }
+        });
         // Panel shows/hides: the main row re-lays out.
         cx.observe(&detail, |_, _, cx| cx.notify()).detach();
         cx.bind_keys([KeyBinding::new("escape", DialogCancel, Some("Dialog"))]);
@@ -179,9 +238,42 @@ impl Shell {
         shell
     }
 
+    /// Start the download queue, once for the life of the app.
+    fn run_downloads(&mut self, cx: &mut Context<Self>) {
+        let downloads = self.ui.services.downloads.clone();
+        self.tray_vm.on_event(&AppEvent::Downloads(downloads.state()));
+        let (events, quit) = (self.ui.events.clone(), self.downloads_quit.clone());
+        // Its own thread: `run` lasts as long as the app and would keep one of GPUI's few workers busy.
+        let spawned = std::thread::Builder::new()
+            .name("downloads".into())
+            .spawn(move || downloads.run(&events, &quit));
+        match spawned {
+            Ok(thread) => self.downloads_thread = Some(thread),
+            Err(e) => log::error!("cannot start the download thread: {e}"),
+        }
+        // Not waited for: a stalled download must not hold up the exit.
+        cx.on_app_quit(|shell, _| {
+            shell.downloads_quit.cancel();
+            std::future::ready(())
+        })
+        .detach();
+    }
+
+    /// Wait for `run` to return (public for tests: the fake's returns at once).
+    pub fn join_downloads(&mut self) {
+        if let Some(thread) = self.downloads_thread.take() {
+            let _ = thread.join();
+        }
+    }
+
     /// Dispatch one event (shell's own handling first, then every screen).
     pub fn handle(&mut self, event: AppEvent, window: Option<&mut Window>, cx: &mut Context<Self>) {
         let _ = window;
+        // Events queue up: one sent before a click must not replace what the click did.
+        let event = match event {
+            AppEvent::Downloads(_) => AppEvent::Downloads(self.ui.services.downloads.state()),
+            other => other,
+        };
         match event {
             AppEvent::OpenDialog(req) => return self.open_dialog(req, cx),
             AppEvent::CloseDialog => {
@@ -193,9 +285,14 @@ impl Shell {
                 self.open_next(cx);
                 return cx.notify();
             }
-            AppEvent::Navigate(route) => {
-                self.route = route;
-                return cx.notify();
+            AppEvent::Navigate(route) => return self.navigate(route, cx),
+            AppEvent::ToggleDownloads => {
+                let route = if self.route == Route::Downloads {
+                    self.before_downloads
+                } else {
+                    Route::Downloads
+                };
+                return self.navigate(route, cx);
             }
             AppEvent::PullRequested(ids) => return start_pull(&self.ui, ids, cx),
             // Re-entrancy: Shell is mid-update here and `show_window` updates/opens the window whose root
@@ -209,8 +306,10 @@ impl Shell {
                 self.open_dialog(DialogRequest::WhatsNew, cx)
             }
             // Screens see Quit first (sync cancels its watcher), then the app exits below.
-            AppEvent::Quit => {}
+            AppEvent::Quit => self.downloads_quit.cancel(),
+            AppEvent::Connection(ConnectionState::Ok) => self.ui.services.downloads.connection_restored(),
             AppEvent::SettingsSaved(ref s) => {
+                self.ui.services.downloads.settings_changed();
                 cx.set_global(Theme::resolve(&s.theme, &s.theme_mode, cx.window_appearance()));
                 cx.notify();
             }
@@ -220,6 +319,7 @@ impl Shell {
         self.gallery.update(cx, |v, cx| v.on_event(ev, cx));
         self.detail.update(cx, |v, cx| v.on_event(ev, cx));
         self.download.update(cx, |v, cx| v.on_event(ev, cx));
+        self.downloads.update(cx, |v, cx| v.on_event(ev, cx));
         self.sync.update(cx, |v, cx| v.on_event(ev, cx));
         self.lamp.update(cx, |v, cx| v.on_event(ev, cx));
         self.settings.update(cx, |v, cx| v.on_event(ev, cx));
@@ -269,6 +369,37 @@ impl Shell {
         }
     }
 
+    /// Show another screen in the main area. The Downloads panel slides over it, and back.
+    pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
+        let (was, is) = (self.route == Route::Downloads, route == Route::Downloads);
+        if is && !was {
+            self.before_downloads = self.route;
+            self.downloads.update(cx, |d, cx| d.open(cx));
+            // Its menu is painted above everything, also above the panel which covers the Library.
+            self.gallery.update(cx, |g, cx| g.hide_filters(cx));
+        }
+        if was && !is {
+            self.downloads.update(cx, |d, _| d.leave());
+        }
+        if was != is {
+            let now = cx.background_executor().now();
+            let slide = match self.slide {
+                Some((slide, start)) if !slide.done(now.duration_since(start)) => {
+                    slide.reverse(now.duration_since(start))
+                }
+                _ => PanelSlide::new(is),
+            };
+            self.slide = (!cx.reduce_motion()).then_some((slide, now));
+            if !is && self.slide.is_none() {
+                self.downloads.update(cx, |d, _| d.cancel_covers());
+            }
+        }
+        self.route = route;
+        let open = route == Route::Downloads;
+        self.download.update(cx, |d, cx| d.set_open(open, cx));
+        cx.notify();
+    }
+
     /// One dialog at a time; a request arriving while one is open waits in `queued`.
     pub fn open_dialog(&mut self, request: DialogRequest, cx: &mut Context<Self>) {
         if self.dialog.is_some() {
@@ -310,6 +441,31 @@ impl Shell {
         {
             let next = self.queued.remove(i);
             self.open_dialog(next, cx);
+        }
+    }
+
+    /// Keys follow the eye: what the Downloads panel covers, or a panel on its way out, gets none.
+    fn manage_layers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focused_in = |name, window: &Window| window.context_stack().iter().any(|c| c.contains(name));
+        let (route, was) = (self.route, std::mem::replace(&mut self.drawn_route, self.route));
+        if route == Route::Downloads {
+            // Also during the slide: Tab reaches what is still drawn.
+            if (was != route || self.slide.is_some()) && focused_in(SCREEN, window) {
+                if was != route {
+                    self.under = window.focused(cx).map(|focus| (was, focus));
+                }
+                window.blur(cx);
+            }
+            return;
+        }
+        if (was == Route::Downloads || self.slide.is_some()) && focused_in(DOWNLOADS, window) {
+            window.blur(cx);
+        }
+        if was == Route::Downloads
+            && let Some((_, focus)) = self.under.take().filter(|(under, _)| *under == route)
+            && window.focused(cx).is_none()
+        {
+            window.focus(&focus, cx);
         }
     }
 
@@ -386,10 +542,7 @@ impl Shell {
             .role(Role::Tab)
             .aria_label(label)
             .aria_selected(active)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.route = route;
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.navigate(route, cx)))
             .child(
                 div()
                     .h(px(layout::TAB_H))
@@ -403,7 +556,12 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.manage_layers(window, cx);
         self.manage_focus(window, cx);
+        // Another screen or a dialog over the list: a row can no longer be dropped there.
+        if self.route != Route::Downloads || self.dialog.is_some() {
+            self.downloads.update(cx, |d, cx| d.end_drag(window, cx));
+        }
         let t = theme(cx);
         let w = f32::from(window.viewport_size().width);
         // A bar or panel of the frame.
@@ -441,6 +599,76 @@ impl Render for Shell {
         );
         // `occlude`: the active tab behind the panel must not get its clicks.
         let main_panel = |view: AnyView| panel().flex_1().min_w_0().overflow_hidden().occlude().child(view);
+        // How much of the main area the Downloads panel covers from below.
+        let elapsed = self
+            .slide
+            .map(|(_, start)| cx.background_executor().now().duration_since(start));
+        if self.slide.zip(elapsed).is_some_and(|((slide, _), e)| slide.done(e)) {
+            self.slide = None;
+            if self.route != Route::Downloads {
+                self.downloads.update(cx, |d, _| d.cancel_covers());
+            }
+        }
+        let open = self.route == Route::Downloads;
+        let openness = match self.slide.zip(elapsed) {
+            Some(((slide, _), elapsed)) => {
+                window.request_animation_frame();
+                slide.openness(elapsed)
+            }
+            None => f32::from(u8::from(open)),
+        };
+        // The screen under the panel, or in its place.
+        let under = if open { self.before_downloads } else { self.route };
+        let enter = self.detail.read(cx).enter_shift(cx);
+        if under == Route::Library && enter != Shift::NONE {
+            window.request_animation_frame();
+        }
+        let layer = || div().absolute().left_0().w_full().flex().gap(px(layout::PANEL_GAP));
+        let screen = (!open || self.slide.is_some()).then(|| {
+            let screen = layer().top_0().h_full().key_context(SCREEN);
+            let screen =
+                match under {
+                    Route::Library => screen.child(main_panel(self.gallery.clone().into())).children(
+                        self.detail.read(cx).is_open().then(|| {
+                            panel()
+                                .flex_none()
+                                .w(px(layout::PANEL_W))
+                                .overflow_hidden()
+                                .occlude()
+                                .relative()
+                                .left(px(enter.dx))
+                                .opacity(enter.opacity)
+                                .child(self.detail.clone())
+                        }),
+                    ),
+                    Route::Settings => screen.child(main_panel(self.settings.clone().into())),
+                    Route::ActivityLog => screen.child(main_panel(self.activity_log.clone().into())),
+                    Route::Downloads => {
+                        debug_assert!(under != Route::Downloads, "the panel is never its own background");
+                        screen
+                    }
+                };
+            inert_if(open, screen)
+        });
+        let height = f32::from(window.viewport_size().height) - layout::CONTENT_TOP - layout::CONTENT_BOTTOM;
+        let downloads = (open || self.slide.is_some()).then(|| {
+            let sliding = layer()
+                .debug_selector(|| "downloads-panel".into())
+                .top(px((height * (1. - openness)).round()))
+                .h(px(height))
+                .key_context(DOWNLOADS)
+                .child(main_panel(self.downloads.clone().into()))
+                // Panel on panel has no edge of its own: on the way it gets one.
+                .children(self.slide.is_some().then(|| {
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(t.radius))
+                        .border_t_2()
+                        .border_color(t.border_strong)
+                }));
+            inert_if(!open, sliding)
+        });
         let content = div()
             .tab_group()
             .tab_index(3)
@@ -449,52 +677,47 @@ impl Render for Shell {
             .right(px(layout::SIDE))
             .top(px(layout::CONTENT_TOP))
             .bottom(px(layout::CONTENT_BOTTOM))
-            .flex()
-            .gap(px(layout::PANEL_GAP));
-        let enter = self.detail.read(cx).enter_shift(cx);
-        if self.route == Route::Library && enter != Shift::NONE {
-            window.request_animation_frame();
-        }
-        let content =
-            match self.route {
-                Route::Library => content.child(main_panel(self.gallery.clone().into())).children(
-                    self.detail.read(cx).is_open().then(|| {
-                        panel()
-                            .flex_none()
-                            .w(px(layout::PANEL_W))
-                            .overflow_hidden()
-                            .occlude()
-                            .relative()
-                            .left(px(enter.dx))
-                            .opacity(enter.opacity)
-                            .child(self.detail.clone())
-                    }),
-                ),
-                Route::Settings => content.child(main_panel(self.settings.clone().into())),
-                Route::ActivityLog => content.child(main_panel(self.activity_log.clone().into())),
-            };
+            // The panel comes out of the footer: nothing of it shows below the main area.
+            .when(self.slide.is_some(), |s| s.overflow_hidden())
+            .children(screen)
+            .children(downloads);
         let footer = group(4).child(
             div()
                 .absolute()
-                .left(px(layout::SIDE))
+                // Room for the hover background of the download part, which reaches past its content.
+                .left(px(layout::SIDE - 8.))
+                .pl(px(8.))
                 .bottom(px(12.))
-                .w(px(layout::footer_right(w) - layout::SIDE))
+                .w(px(layout::footer_right(w) - layout::SIDE + 8.))
                 .h(px(40.))
                 .flex()
                 .items_center()
                 .gap_3()
                 .overflow_hidden()
-                .child(div().flex_1().min_w_0().overflow_hidden().child(self.download.clone()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .ml(px(-8.))
+                        .pl(px(8.))
+                        .child(self.download.clone()),
+                )
                 .child(self.lamp.clone())
                 .child(self.sync.clone()),
         );
-        let side_panel = self.route == Route::Library && self.detail.read(cx).is_open();
+        // The toasts move with the panel, so their place does not jump.
+        let side_panel = under == Route::Library && self.detail.read(cx).is_open();
+        let between = |a: f32, b: f32| (a + (b - a) * openness).round();
         let toasts = div()
             .tab_group()
             .tab_index(5)
             .absolute()
-            .top(px(layout::toast_top(self.route == Route::Library)))
-            .right(px(layout::toast_right(side_panel)))
+            .top(px(between(
+                layout::toast_top(under == Route::Library),
+                layout::toast_top(false),
+            )))
+            .right(px(between(layout::toast_right(side_panel), layout::toast_right(false))))
             .child(self.toasts.clone());
         let drag = window_chrome::drag_area(window, cx);
         let chrome = window_chrome::controls(window, cx);

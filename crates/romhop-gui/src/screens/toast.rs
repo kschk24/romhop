@@ -1,5 +1,5 @@
 //! Screen `toast`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::toast`.
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use gpui::{Context, IntoElement, Render, Role, Task, Window, div, prelude::*, px};
 use romhop_ui_model::AppEvent;
@@ -44,7 +44,7 @@ impl ToastHost {
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) {
-        if self.vm.expire(SystemTime::now()) {
+        if self.vm.expire(cx.background_executor().now()) {
             cx.notify();
         }
     }
@@ -52,7 +52,7 @@ impl ToastHost {
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
         match event {
             AppEvent::Activity(ev) => {
-                self.vm.push(ev.clone());
+                self.vm.push(ev.clone(), cx.background_executor().now());
                 // Read focus now: a window closed to the tray no longer renders, so a cached value goes stale.
                 let focused = cx.active_window().is_some();
                 if let Some(n) = notification_for(ev, self.notify_enabled, focused) {
@@ -71,7 +71,7 @@ impl ToastHost {
 
 impl Render for ToastHost {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = SystemTime::now();
+        let now = cx.background_executor().now();
         // Keep stored toasts equal to the live ones so dismiss indexes match.
         self.vm.expire(now);
         let t = theme(cx);

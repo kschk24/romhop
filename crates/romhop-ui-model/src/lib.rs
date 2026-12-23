@@ -19,6 +19,7 @@ pub mod vm {
     pub mod connection;
     pub mod detail;
     pub mod download;
+    pub mod downloads;
     pub mod failure;
     pub mod gallery;
     pub mod layout;
@@ -43,27 +44,54 @@ pub mod vm {
 pub use events::*;
 pub use services::*;
 
-pub use romhop_core::config::{CATEGORY_ORDER, FieldSpec, Settings};
+pub use romhop_core::config::{CATEGORY_ORDER, FieldSpec, RomsRootIssue, Settings};
+pub use romhop_core::connect::LoginMissing;
+pub use romhop_core::download_manager::{
+    Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame, Remaining,
+    RunCounts, SpeedView,
+};
+pub use romhop_core::error::Error;
 pub use romhop_core::paths::thumbs_dir;
 pub use romhop_core::{CancelToken, Rom};
 
-/// Compact human-readable size, as Python `main_window._human_size`: `"512 B"`, `"1.5 KB"`, `"3.2 GB"`
-/// (bytes with no decimals, larger units with one; base 1024; TB is the largest unit).
+const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+
+/// The unit a size reads in: base 1024, TB is the largest.
+fn unit(num_bytes: u64) -> usize {
+    let mut value = num_bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    unit
+}
+
+/// `num_bytes` in `unit`, without its name: bytes have no decimals, larger units one.
+fn in_unit(num_bytes: u64, unit: usize) -> String {
+    let value = num_bytes as f64 / 1024_f64.powi(unit as i32);
+    let decimals = usize::from(unit > 0);
+    format!("{value:.decimals$}")
+}
+
+/// Compact human-readable size, as Python `main_window._human_size`: `"512 B"`, `"1.5 KB"`, `"3.2 GB"`.
 /// Shared by the download bar, upload dialog and detail panel.
 pub fn human_size(num_bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut value = num_bytes as f64;
-    for (i, unit) in UNITS.iter().enumerate() {
-        if value < 1024.0 || i == UNITS.len() - 1 {
-            return if i == 0 {
-                format!("{value:.0} {unit}")
-            } else {
-                format!("{value:.1} {unit}")
-            };
-        }
-        value /= 1024.0;
+    let unit = unit(num_bytes);
+    format!("{} {}", in_unit(num_bytes, unit), UNITS[unit])
+}
+
+/// How much of a file is there: `"24.2/46.0 MB"`, both in the unit of the total and never more than it.
+/// What is there is rounded down, so an unfinished file does not read as a whole one.
+pub fn human_progress(done: u64, total: u64) -> String {
+    let unit = unit(total);
+    let mut done = done.min(total);
+    if unit > 0 && done < total {
+        // Down to the last tenth of the unit which the one decimal can show.
+        let tenth = 1024_f64.powi(unit as i32) / 10.;
+        done = ((done as f64 / tenth).floor() * tenth).ceil() as u64;
     }
-    unreachable!()
+    format!("{}/{} {}", in_unit(done, unit), in_unit(total, unit), UNITS[unit])
 }
 
 /// Transfer speed: `human_size(bytes_per_sec) + "/s"`, e.g. `"1.2 MB/s"`. Negative/NaN -> `"0 B/s"`.

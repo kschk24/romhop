@@ -484,6 +484,304 @@ def activity(done, name="activity", nothing=False):
     done(s)
 
 
+# ---------------------------------------------------------------- downloads
+QUEUE = [("Frog Quest (USA)", "Game Boy Advance", "8.2 MB", 1), ("Pixel Harbor", "PlayStation 2", "1.4 GB", 3),
+         ("Turbo Marsh GP", "SNES", "2.1 MB", 5), ("Quiet Orbit", "Nintendo 64", "24.2/46.0 MB", 12), None,
+         ("Red Canyon Rally", "PlayStation 2", "2.7 GB", 13)]
+FINISHED = [("Paper Kingdom", "The server closed the connection.", None, 7), ("Owl Detective", "12.4 MB", "14:32", 11),
+            ("Copper Gears", "Already local", "14:31", 9)]
+UPDATE = "romhop v1.3.0 installs here and restarts."
+LATER = " Later games continue after that."
+SPEEDS = [.35, .5, .62, .58, .7, .74, .66, .2, .32, .6, .72, .78, .74, .8, .76, .82, .79, .8]
+PROBLEMS = {  # reason -> (text on the card, buttons)
+    "unreachable": ("Could not reach RomM. The queue continues when it is back.", ["Try again"]),
+    "token": ("RomM rejected the API token.", ["Try again", "Open Settings"]),
+    "roms": ("ROMs folder '/mnt/roms' is not writable \u2014 no write permission on '/mnt/roms'. "
+             "Pick a folder you own, e.g. under your home directory.", ["Try again", "Open Settings"]),
+    "roms_long": ("ROMs folder '/mnt/external/retro/library/roms' is not writable \u2014 no write permission on "
+                  "'/mnt/external/retro/library/roms'. Pick a folder you own, e.g. under your home directory.",
+                  ["Try again", "Open Settings"]),
+    "disk": ("The disk is full. Free some space, then try again.", ["Try again"]),
+    "server": ("These games were queued from another RomM address.", ["Continue", "Remove all"])}
+
+
+def speed(d, x, y, w, live=True):
+    """Speed history: current value, line, average and peak. `live` False: the last seconds had no download."""
+    wide = w > 250
+    d.text(x, y + 20, "Speed, last 5 minutes" if wide else "Last 5 min", "text_dim", "raised", 12)
+    d.text(x + w, y + 20, "4.0 MB/s" if live else "0.0 MB/s", "text", "raised", 13, True, "end")
+    v = SPEEDS if live else SPEEDS[3:] + [0, 0, 0]
+    base = y + 92
+    line = "L".join(f"{x + w * i / (len(v) - 1):.1f} {base - 56 * a:.1f}" for i, a in enumerate(v))
+    d.raw(f'<path d="M{x:g} {base:g}L{line}L{x + w:g} {base:g}z" fill="{d.c("accent")}" fill-opacity=".15"/>')
+    d.path("M" + line, "accent", "raised")
+    d.rect(x, base, w, 1, "border")
+    d.text(x, y + 106, "Average 3.6 MB/s" if wide else "Avg 3.6", "text_dim", "raised", 12)
+    d.text(x + w, y + 106, "Peak 4.2 MB/s" if wide else "Peak 4.2", "text_dim", "raised", 12, anchor="end")
+
+
+def download_card(d, x0, x1, y, state="downloading", small=False):
+    """state: downloading | unknown | connecting | finishing | pausing | cancelling | paused | paused_update |
+    installing | a key of PROBLEMS."""
+    gw = 200 if small else 380
+    split = x1 - gw - 32  # left edge of the graph's card
+    d.rect(x0, y, split - 8 - x0, 124, "raised", 6)
+    d.rect(split, y, x1 - split, 124, "raised", 6)
+    tx, r = x0 + 103, split - 8 - 16
+    speed(d, split + 16, y, gw, state in ("downloading", "unknown"))
+    if state in ("installing", "paused_update"):
+        d.rect(x0 + 12, y + 12, 75, 100, "control", 6)
+        d.icon("update", x0 + 49.5, y + 62, "accent", "control")
+        if state == "installing":
+            d.text(tx, y + 20, "Installing the update…", bg="raised", bold=True)
+        else:
+            d.para(tx, y + 20, UPDATE + LATER, r - tx, bg="raised", size=12, lh=18, most=2)
+            d.text(tx, y + 62, "Paused", bg="raised", size=12)
+            d.button(tx, y + 84, "Resume", "primary", bg="raised")
+        return
+    cover(d, x0 + 12, y + 12, 75, 100, 8)
+    problem = PROBLEMS.get(state)
+    ny = y + (16 if problem else 20)
+    n = d.text(tx, ny, "Star Ferry", bg="raised", bold=True)
+    d.text(tx + n + 12, ny, "PlayStation 2", "text_dim", "raised", 12)
+    if problem:
+        text, buttons = problem
+        d.icon("alert", tx + 7, y + 35, "error", "raised")
+        d.para(tx + 22, y + 35, text, r - tx - 22, "error", "raised", 12, 15, most=4)  # full text: tooltip
+        x = tx
+        for b in buttons:
+            x += d.button(x, y + 90, b, bg="raised") + 8
+        return
+    frac = {"unknown": 0, "connecting": 0, "finishing": 1}.get(state, .62)
+    d.progress(tx, y + 38, r - tx, frac, 8)
+    if state == "unknown":
+        d.rect(tx + (r - tx) * .35, y + 38, (r - tx) * .3, 8, "accent", 4)
+    line = {"downloading": "62% · 1.3 of 2.1 GB", "unknown": "1.3 GB", "connecting": "Connecting…", "finishing": "Finishing…",
+            "pausing": "Pausing…", "cancelling": "Cancelling…", "paused": "Paused"}[state]
+    d.text(tx, y + 62, line, "text", "raised", 12)
+    if state == "downloading":
+        d.text(r, y + 62, "about 3 min" if small else "about 3 min left", "text_dim", "raised", 12, anchor="end")
+    off = "disabled" if state in ("pausing", "cancelling") else ""
+    if state == "paused":
+        w = d.button(tx, y + 84, "Resume", "primary", bg="raised")
+    else:
+        w = d.button(tx, y + 84, "Pause", state=off, bg="raised")
+    d.button(tx + w + 8, y + 84, "Cancel", state="disabled" if state == "finishing" else off, bg="raised")
+
+
+def section(d, x0, x1, y, title, note, action):
+    n = d.text(x0, y, title, bold=True)
+    d.text(x0 + n + 12, y, note, "text_dim", size=12)
+    d.button(x1 + 12, y - 14, action, "ghost", size=12, right=True)
+
+
+def row_back(d, x0, x1, y, state):
+    """state: '' | hover | focus. Returns the row's background and secondary text color."""
+    if state == "focus":
+        d.ring(x0, y, x1 - x0, 38)
+    if state != "hover":
+        return "panel", "text_dim"
+    d.rect(x0, y, x1 - x0, 38, "control", 3)
+    return "control", "text"
+
+
+def queue_row(d, x0, x1, y, game, state=""):
+    name, plat, size, art = game
+    cy, mid = y + 19, x0 + (x1 - x0) * .52
+    bg, dim = row_back(d, x0, x1, y, state)
+    d.icon("grip", x0 + 12.5, cy, "text_dim", bg)
+    cover(d, x0 + 28, y + 3, 24, 32, art)
+    d.text(x0 + 62, cy, name, bg=bg, w=mid - x0 - 74)
+    d.text(mid, cy, plat, dim, bg, 12)
+    d.text(x1 - 72, cy, size, dim, bg, 12, anchor="end")
+    d.icon("to_top", x1 - 44, cy, "text_dim", bg)
+    d.icon("x", x1 - 16, cy, "text_dim", bg)
+
+
+def update_row(d, x0, x1, y, text=UPDATE + LATER, state=""):
+    cy = y + 19
+    bg, dim = row_back(d, x0, x1, y, state)
+    d.rect(x0, y + 2, x1 - x0, 34, r=3, stroke="border_strong", dash="4 4")
+    d.icon("grip", x0 + 12.5, cy, "text_dim", bg)
+    d.icon("update", x0 + 39, cy, "accent", bg)
+    d.text(x0 + 62, cy, text, dim, bg, 12, w=x1 - x0 - 90)
+    d.icon("x", x1 - 16, cy, "text_dim", bg)
+
+
+def finished_row(d, x0, x1, y, entry, state=""):
+    """A failed entry has no time; it has "Try again" instead."""
+    name, info, when, art = entry
+    cy = y + 19
+    bg, dim = row_back(d, x0, x1, y, state)
+    cover(d, x0 + 28, y + 3, 24, 32, art)
+    d.icon(*(("check", x0 + 12, cy, "ok") if when else ("alert", x0 + 12, cy, "error")), bg=bg)
+    n = d.text(x0 + 62, cy, name, bg=bg)
+    d.text(x0 + 62 + n + 16, cy, info, dim if when else "error", bg, 12, w=x1 - x0 - 62 - n - 128)
+    if when:
+        d.text(x1 - 8, cy, when, dim, bg, 12, anchor="end")
+    else:
+        d.button(x1 - 4, y + 5, "Try again", bg=bg, right=True)
+
+
+def up_next(d, x0, x1, y):
+    """The whole list; rows that do not fit above d.limit are left out."""
+    section(d, x0, x1, y, "Up next", "Drag to change the order", "Clear queue")
+    y += 22
+    for i, game in enumerate(QUEUE):
+        if y + 38 > d.limit:
+            break
+        if game is None:
+            update_row(d, x0, x1, y)
+        else:
+            queue_row(d, x0, x1, y, game, "hover" if i == 1 else "")
+        y += 40
+    return y
+
+
+def finished_list(d, x0, x1, y):
+    section(d, x0, x1, y, "Finished", "1 failed, 2 done", "Clear")
+    for i, entry in enumerate(FINISHED):
+        finished_row(d, x0, x1, y + 22 + i * 40, entry)
+
+
+def downloads_title(d, x0, y, numbers=True):
+    d.text(x0, y + 28, "Downloads", size=16, bold=True)
+    if numbers:
+        d.text(x0 + 104, y + 29, "6 games left · 4.9 GB · about 20 min", "text_dim", size=12)
+
+
+def downloads(done, name="downloads", w=1280, h=800, theme=("moss", "dark")):
+    s = Shell(name, w, h, theme, route=None, title="Downloads")
+    small = w < 1000
+    x0, x1 = s.x0 + 16, s.cx1 - 16
+    downloads_title(s, x0, s.top)
+    download_card(s, x0, x1, s.top + 52, small=small)
+    s.limit = s.bot
+    y = up_next(s, x0, x1, s.top + 202)
+    if not small:
+        finished_list(s, x0, x1, y + 18)
+    s.limit = math.inf
+    top = s.top + 184
+    s.scrollbar(s.cx1 - 10, top, s.bot - top - 8, 0, .5 if small else .95)
+    s.layer("footer")
+    s.footer("run", state={"downloads": "hover"}, downloads="Hide downloads")
+    s.stripes()
+    done(s)
+
+
+def downloads_states(done):
+    W = 1400
+    s = Shell("downloads-states", W, 100, title="Downloads states")
+    s.o.clear()
+    s._open = False
+    y = 32
+    wide, narrow = (84, 1196), (84, 736)  # content edges at 1280 and at 820
+
+    def head(t):
+        nonlocal y
+        s.text(24, y, t, "accent", "bg", 13, True)
+        y += 28
+
+    cards = [("Downloading", "downloading"), ("Downloading, size unknown", "unknown"), ("Connecting", "connecting"),
+             ("Finishing", "finishing"), ("Stopping: pausing", "pausing"), ("Stopping: cancelling", "cancelling"),
+             ("Paused", "paused"), ("Paused, update at the front", "paused_update"),
+             ("Stopped by a problem: RomM not reachable", "unreachable"), ("Stopped by a problem: token rejected", "token"),
+             ("Stopped by a problem: ROMs folder unusable", "roms"), ("Stopped by a problem: disk full", "disk"),
+             ("Stopped by a problem: other server", "server"), ("Installing the update", "installing")]
+    head("Top card at 1280 px")
+    for name, state in cards:
+        s.text(24, y, name, "text_dim", "bg", 12)
+        s.rect(24, y + 12, wide[1] - wide[0] + 32, 140, "panel", 6)
+        download_card(s, 40, 40 + wide[1] - wide[0], y + 20, state)
+        y += 176
+    head("Top card at 820 px")
+    cw = narrow[1] - narrow[0]
+    for i, (name, state) in enumerate(cards):
+        x = 24 + (i % 2) * (cw + 32)
+        if state == "roms":
+            name, state = "ROMs folder unusable, longest text: cut after 4 lines", "roms_long"
+        s.text(x, y, name, "text_dim", "bg", 12)
+        s.rect(x, y + 12, cw + 16, 140, "panel", 6)
+        download_card(s, x + 8, x + 8 + cw, y + 20, state, True)
+        y += 176 * (i % 2)
+
+    for width, (a, b) in (("1280", wide), ("820", narrow)):
+        head(f"Screen without a card at {width} px")
+        w = b - a
+        s.text(24, y, "Nothing to download, some finished", "text_dim", "bg", 12)
+        s.rect(24, y + 12, w + 32, 206, "panel", 6)
+        downloads_title(s, 40, y + 12, False)
+        finished_list(s, 40, 40 + w, y + 74)
+        y += 244
+        s.text(24, y, "Nothing at all", "text_dim", "bg", 12)
+        s.rect(24, y + 12, w + 32, 176, "panel", 6)
+        downloads_title(s, 40, y + 12, False)
+        empty(s, 40, y + 76, "No downloads yet", "Select games in the library to download them.", ["Go to library"])
+        y += 220
+
+    game, pixel = QUEUE[0], QUEUE[1]
+    failed, done_, local = FINISHED
+    rows = [("Up next: default", lambda *a: queue_row(*a, pixel)),
+            ("Up next: hover", lambda *a: queue_row(*a, pixel, "hover")),
+            ("Up next: keyboard focus", lambda *a: queue_row(*a, pixel, "focus")),
+            ("Update row, games follow", lambda *a: update_row(*a)),
+            ("Update row, last in the queue", lambda *a: update_row(*a, UPDATE)),
+            ("Update row, version unknown", lambda *a: update_row(*a, "The romhop update installs here and restarts." + LATER)),
+            ("Update row: keyboard focus", lambda *a: update_row(*a, state="focus")),
+            ("Finished: failed", lambda *a: finished_row(*a, failed)),
+            ("Finished: downloaded", lambda *a: finished_row(*a, done_)),
+            ("Finished: already local", lambda *a: finished_row(*a, local)),
+            ("Finished: keyboard focus", lambda *a: finished_row(*a, failed, "focus"))]
+    for width, (a, b) in (("1280", wide), ("820", narrow)):
+        head(f"Rows at {width} px")
+        w = b - a
+        for name, draw in rows:
+            s.text(24, y, name, "text_dim", "bg", 12)
+            s.rect(24, y + 12, w + 32, 54, "panel", 6)
+            draw(s, 40, 40 + w, y + 20)
+            y += 86
+        s.text(24, y, "Dragging: the line shows where the row lands", "text_dim", "bg", 12)
+        s.rect(24, y + 12, w + 32, 134, "panel", 6)
+        queue_row(s, 40, 40 + w, y + 20, game)
+        queue_row(s, 40, 40 + w, y + 60, QUEUE[2])
+        queue_row(s, 40, 40 + w, y + 100, pixel, "hover")  # the dragged row
+        s.rect(40, y + 58, w, 2, "accent")
+        y += 174
+        s.text(24, y, "Icon button tooltips", "text_dim", "bg", 12)
+        s.rect(24, y + 12, w + 32, 86, "panel", 6)
+        queue_row(s, 40, 40 + w, y + 20, pixel, "hover")
+        s.tooltip(40 + w - 139 - 8 - 96, y + 62, "Move to top")
+        s.tooltip(40 + w - 139, y + 62, "Remove from queue")
+        y += 126
+
+    footers = [("Running", "run", {}), ("Running, games selected", "run", {"selected": True}),
+               ("Running, size unknown", "unknown", {}), ("Running, cancelling", "cancelling", {}),
+               ("Paused", "paused", {}), ("Paused, games selected", "paused", {"selected": True}),
+               ("Stopped: RomM not reachable", "stopped", {"reason": "unreachable"}),
+               ("Stopped: token rejected", "stopped", {"reason": "token"}),
+               ("Stopped: ROMs folder", "stopped", {"reason": "roms"}), ("Stopped: disk full", "stopped", {"reason": "disk"}),
+               ("Stopped: other server", "stopped", {"reason": "server"}),
+               ("Stopped, games selected", "stopped", {"reason": "unreachable", "selected": True}),
+               ("Finished with failures", "failed", {}), ("Nothing selected", "none", {}), ("Games selected", "idle", {}),
+               ("Finished", "done", {}), ("Cancelled", "cancelled", {}),
+               ("On the Downloads screen", "run", {"downloads": "Hide downloads"})]
+    for width, x1, bar in (("1280", 966, 922), ("820", 638, 594)):
+        head(f"Footer at {width} px")
+        for name, dl, k in footers:
+            s.rect(56, y, bar, 40, "panel", 6)
+            s.footer(dl, y=y, x1=x1, **{"downloads": "Show downloads", **k})
+            s.text(56 + bar + 24, y + 20, name, "text_dim", "bg", 12)
+            y += 46
+        y += 20
+    # no room for the label: the list icon, with the label as tooltip
+    s.text(24, y + 12, "Footer button without room: tooltip", "text_dim", "bg", 12)
+    s.tooltip(280, y, "Show downloads")
+    s.tooltip(420, y, "Hide downloads")
+    s.h = y + 48
+    s.o.insert(0, f'<rect width="{W}" height="{s.h}" fill="{s.c("bg")}"/>')
+    done(s)
+
+
 # ---------------------------------------------------------------- dialogs: each draws into a box
 def foot(d, x, y, w, h, btns, left=None):
     """btns right to left: (label, kind, state)."""
@@ -711,6 +1009,10 @@ def build(done):
     gallery(done, "gallery-wide", panel=False, sel=())
     gallery(done, "gallery-light", theme=light)
     gallery(done, "gallery-min", 820, 600)
+    downloads(done)
+    downloads(done, "downloads-min", 820, 600)
+    downloads(done, "downloads-light", theme=("moss", "light"))
+    downloads_states(done)
     gallery_states(done)
     detail_states(done)
     settings(done)

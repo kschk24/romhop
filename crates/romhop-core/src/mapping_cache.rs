@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -89,7 +90,13 @@ impl MappingCache {
     }
 
     /// Atomic: write tmp file in the same dir, then rename (TASK-059). Creates parent dirs.
+    /// One writer at a time, as they share the temp file.
     pub fn save(&self) -> Result<()> {
+        let _writing = writing();
+        self.write()
+    }
+
+    fn write(&self) -> Result<()> {
         let disk: Vec<DiskEntry> = self
             .entries
             .iter()
@@ -102,6 +109,36 @@ impl MappingCache {
             .collect();
         write_atomic(&self.path, to_json_ascii_pretty(&disk)?.as_bytes())
     }
+}
+
+/// Held while the file is written. [`update`] and [`update_entry`] hold it from their read on, so they do not
+/// lose each other's entries within this process. [`MappingCache::save`] holds it for the write only: a copy
+/// loaded long before, as the upload batch keeps, can still undo what others saved meanwhile.
+static WRITING: Mutex<()> = Mutex::new(());
+
+fn writing() -> MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Load the cache at `path`, `change` it and save it, one writer at a time. Returns what was saved. Call it when
+/// the change is known: what was read long before the write would undo what others saved meanwhile.
+pub fn update(path: &Path, change: impl FnOnce(&mut MappingCache)) -> Result<MappingCache> {
+    let _writing = writing();
+    let mut cache = MappingCache::load(path)?;
+    change(&mut cache);
+    cache.write()?;
+    Ok(cache)
+}
+
+/// [`update`] that adds one entry, without a write when the file has it already.
+pub fn update_entry(path: &Path, entry: RomEntry) -> Result<MappingCache> {
+    let _writing = writing();
+    let mut cache = MappingCache::load(path)?;
+    if !cache.entries.contains(&entry) {
+        cache.add(entry);
+        cache.write()?;
+    }
+    Ok(cache)
 }
 
 /// Shared by download and scan so both produce identical entries (uses `library::candidate_basenames`).

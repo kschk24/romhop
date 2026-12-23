@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, px, size};
 use romhop_gui::Ui;
+use romhop_gui::covers::CoverLoader;
 use romhop_gui::platform::NullPlatform;
 use romhop_gui::screens::gallery::GalleryView;
 use romhop_gui::theme::Theme;
@@ -34,7 +35,8 @@ fn filters_menu_opens_picks_a_platform_and_closes_by_keyboard(cx: &mut TestAppCo
         cx.set_global(ui.clone());
         focus::bind_keys(cx);
     });
-    let (view, cx) = cx.add_window_view(|_, cx| GalleryView::new(ui, cx));
+    let covers = CoverLoader::app(ui.services.library.clone());
+    let (view, cx) = cx.add_window_view(|_, cx| GalleryView::new(ui, covers, cx));
     cx.simulate_resize(size(px(500.), px(600.)));
     cx.update(|window, _| window.activate_window());
     cx.executor().advance_clock(Duration::from_millis(100));

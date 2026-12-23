@@ -5,7 +5,7 @@ pub mod connect;
 pub mod cover_cache;
 pub mod diag;
 pub mod download;
-pub mod download_queue;
+pub mod download_manager;
 pub mod error;
 pub mod esde_cfg;
 pub(crate) mod fsutil;

@@ -1,11 +1,14 @@
 //! Real (core-backed) services against a local tiny_http RomM. Temp dirs only; the token store is in memory.
 use std::sync::Arc;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use romhop_core::{CancelToken, Rom};
 use romhop_ui_model::real::{MemoryTokens, RealPaths, TokenStore, services_with};
-use romhop_ui_model::services::{DownloadService, DownloadSummary};
-use romhop_ui_model::{AppEvent, AppServices, DownloadEvent, EventSink, channel};
+use romhop_ui_model::{
+    ActivityKind, AppEvent, AppServices, DownloadsState, EventReceiver, Halt, LoginMissing, Problem, RomsRootIssue,
+    channel,
+};
 
 const ROM_BYTES: &[u8] = b"GBROMDATA";
 
@@ -30,6 +33,8 @@ fn fake_romm() -> String {
                 let _ = req.respond(tiny_http::Response::empty(401));
             } else if url.starts_with("/api/roms/1/content/") {
                 let _ = req.respond(tiny_http::Response::from_data(ROM_BYTES.to_vec()));
+            } else if url.starts_with("/api/roms/2/content/") {
+                let _ = req.respond(tiny_http::Response::empty(404));
             } else if url.starts_with("/api/roms/1") && !url.contains('?') {
                 let body = r#"{"summary":"Sum","first_release_date_string":"1989-07-31","genres":[{"name":"Puzzle"},"Casual"],"fs_size_bytes":9}"#;
                 let _ = req.respond(tiny_http::Response::from_string(body));
@@ -184,51 +189,110 @@ fn library_without_token_says_so() {
     assert!(err.0.contains("No API token"), "{err}");
 }
 
+/// The download queue's thread, as the shell starts it, and every event it sent.
+struct Running {
+    quit: CancelToken,
+    thread: Option<thread::JoinHandle<()>>,
+    rx: EventReceiver,
+    events: Vec<AppEvent>,
+}
+
+impl Running {
+    fn start(svc: &AppServices) -> Self {
+        let quit = CancelToken::new();
+        let (sink, rx) = channel();
+        let (downloads, cancel) = (svc.downloads.clone(), quit.clone());
+        let thread = Some(thread::spawn(move || downloads.run(&sink, &cancel)));
+        Self {
+            quit,
+            thread,
+            rx,
+            events: Vec::new(),
+        }
+    }
+
+    fn until(&mut self, what: &str, done: impl Fn(&[AppEvent]) -> bool) {
+        let started = Instant::now();
+        loop {
+            self.events.extend(self.rx.drain());
+            if done(&self.events) {
+                return;
+            }
+            assert!(started.elapsed() < Duration::from_secs(20), "{what}: {:?}", self.events);
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The last queue state sent.
+    fn until_state(&mut self, what: &str, done: impl Fn(&DownloadsState) -> bool) {
+        self.until(what, |events| last_state(events).is_some_and(|s| done(&s)));
+    }
+
+    fn lines(&self) -> Vec<(ActivityKind, &str)> {
+        self.events
+            .iter()
+            .filter_map(|e| match e {
+                AppEvent::Activity(a) => Some((a.kind, a.message.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn local(&self) -> Vec<i64> {
+        self.events
+            .iter()
+            .filter_map(|e| match e {
+                AppEvent::GameLocal { rom_id } => Some(*rom_id),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.quit.cancel();
+        if let Some(thread) = self.thread.take()
+            && !thread::panicking()
+        {
+            thread.join().unwrap();
+        }
+    }
+}
+
+fn last_state(events: &[AppEvent]) -> Option<Arc<DownloadsState>> {
+    events.iter().rev().find_map(|e| match e {
+        AppEvent::Downloads(s) => Some(s.clone()),
+        _ => None,
+    })
+}
+
+fn idle(state: &DownloadsState) -> bool {
+    state.current.is_none() && state.waiting.is_empty()
+}
+
 #[test]
-fn download_emits_batch_events_writes_file_and_marks_downloaded() {
+fn a_download_writes_the_file_and_marks_the_game_downloaded() {
     let base = fake_romm();
     let e = env(Some("good"));
     configure(&e, &base);
     let roms = e.svc.library.list_roms().unwrap();
-    let (sink, rx) = channel();
-    let sum = fetch(&*e.svc.downloads, vec![roms[0].clone()], &sink, &CancelToken::new());
-    assert_eq!((sum.completed, sum.failed, sum.cancelled), (1, 0, false));
+    let mut run = Running::start(&e.svc);
+    e.svc.downloads.add(vec![roms[0].clone()]);
+    run.until_state("done", |s| idle(s) && s.run.downloaded == 1);
 
-    let events = rx.drain();
-    assert!(matches!(
-        events.iter().find(|ev| matches!(ev, AppEvent::Download(_))),
-        Some(AppEvent::Download(DownloadEvent::BatchStarted { total: 1 }))
-    ));
-    assert!(matches!(
-        events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished {
-            completed: 1,
-            skipped: 0,
-            failed: 0,
-            cancelled: false
-        }))
-    ));
-    let path = events
-        .iter()
-        .find_map(|ev| match ev {
-            AppEvent::Download(DownloadEvent::ItemFinished { path, .. }) => Some(path.clone()),
-            _ => None,
-        })
-        .expect("ItemFinished");
-    assert_eq!(std::fs::read(&path).unwrap(), ROM_BYTES);
-    assert!(
-        events
-            .iter()
-            .any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::Progress { .. })))
+    assert_eq!(run.local(), [1]);
+    assert_eq!(run.lines(), [(ActivityKind::DownloadDone, "Downloaded Game 1")]);
+    assert_eq!(
+        std::fs::read(e.dir.path().join("roms/gb/Game 1.gb")).unwrap(),
+        ROM_BYTES
     );
-
     assert!(e.svc.library.downloaded_ids(&roms).contains(&1));
-    let d = e.svc.library.rom_detail(&roms[0]).unwrap();
-    assert_eq!(d.local_dir.as_deref(), path.parent());
+    assert!(e.dir.path().join("data/download_queue.json").exists());
 }
 
 #[test]
-fn download_skips_already_local_game_and_maps_it() {
+fn an_already_local_game_is_mapped_and_a_failed_one_says_why() {
     let base = fake_romm();
     let e = env(Some("good"));
     configure(&e, &base);
@@ -238,84 +302,93 @@ fn download_skips_already_local_game_and_maps_it() {
     std::fs::create_dir_all(local.parent().unwrap()).unwrap();
     std::fs::write(&local, b"MY OWN COPY").unwrap();
 
-    let (sink, rx) = channel();
-    let sum = fetch(
-        &*e.svc.downloads,
-        vec![roms[0].clone(), roms[1].clone()],
-        &sink,
-        &CancelToken::new(),
-    );
+    let mut run = Running::start(&e.svc);
+    // Game 2 has no content on this server.
+    e.svc.downloads.add(vec![roms[0].clone(), roms[1].clone()]);
+    run.until_state("done", |s| idle(s) && s.run.failed == 1);
+
+    assert_eq!(run.local(), [1]);
     assert_eq!(
-        (sum.completed, sum.skipped, sum.failed, sum.cancelled),
-        (1, 1, 0, false)
+        run.lines(),
+        [
+            (
+                ActivityKind::DownloadDone,
+                "Already local: Game 1 \u{2014} mapped for save sync"
+            ),
+            (
+                ActivityKind::Error,
+                "Download of Game 2 failed: RomM has no downloadable files for 'Game 2' (id 2). It looks \
+                 unscanned/missing on the server - try a rescan in RomM."
+            ),
+        ]
     );
     assert_eq!(
         std::fs::read(&local).unwrap(),
         b"MY OWN COPY",
         "must not be overwritten"
     );
-
-    let events = rx.drain();
-    assert!(events.iter().any(|ev| matches!(
-        ev,
-        AppEvent::Download(DownloadEvent::ItemFinished { rom_id: 1, path }) if *path == local
-    )));
-    assert!(matches!(
-        events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished {
-            completed: 1,
-            skipped: 1,
-            failed: 0,
-            cancelled: false
-        }))
-    ));
     assert!(e.svc.library.downloaded_ids(&roms).contains(&1), "mapped for save sync");
 }
 
 #[test]
-fn a_cancelled_run_starts_no_batch() {
-    let base = fake_romm();
-    let e = env(Some("good"));
-    configure(&e, &base);
-    let roms = e.svc.library.list_roms().unwrap();
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let (sink, rx) = channel();
-    let sum = fetch(&*e.svc.downloads, roms[..2].to_vec(), &sink, &cancel);
-    assert!(sum.cancelled);
-    assert_eq!(sum.completed, 0);
-    // Cancelled before anything ran: the games stay queued and no batch starts.
-    assert_eq!(e.svc.downloads.queue_snapshot().pending, 2);
-    assert!(!rx.drain().iter().any(|ev| matches!(ev, AppEvent::Download(_))));
-}
-
-#[test]
-fn download_without_roms_root_fails_each_item_but_finishes_batch() {
+fn a_problem_stops_the_queue_and_keeps_the_games() {
     let base = fake_romm();
     let e = env(Some("good"));
     let mut s = e.svc.settings.load();
     s.romm_url = base;
     e.svc.settings.save(&s).unwrap();
-    let rom = Rom {
+    let mut run = Running::start(&e.svc);
+    e.svc.downloads.add(vec![Rom {
         id: 1,
         name: "G".into(),
         platform_slug: "gb".into(),
         fs_name: "G.gb".into(),
         ..Rom::default()
-    };
-    let (sink, rx) = channel();
-    let sum = fetch(&*e.svc.downloads, vec![rom], &sink, &CancelToken::new());
-    assert_eq!(sum.failed, 1);
-    let events = rx.drain();
+    }]);
+    let stopped = Halt::Problem(Problem::RomsRoot(RomsRootIssue::NotSet));
+    run.until_state("stopped", |s| s.halt == stopped);
+    assert_eq!(e.svc.downloads.state().waiting.len(), 1);
+    assert!(run.local().is_empty() && run.lines().is_empty());
+}
+
+#[test]
+fn a_missing_token_stops_the_queue_too() {
+    let e = env(None);
+    configure(&e, "http://127.0.0.1:1");
+    let mut run = Running::start(&e.svc);
+    e.svc.downloads.add(vec![Rom {
+        id: 1,
+        name: "G".into(),
+        platform_slug: "gb".into(),
+        fs_name: "G.gb".into(),
+        ..Rom::default()
+    }]);
+    let stopped = Halt::Problem(Problem::LoginMissing(LoginMissing::Token));
+    run.until_state("stopped", |s| s.halt == stopped);
+}
+
+#[test]
+fn a_quit_queue_is_restored_and_runs_up_to_the_update_row() {
+    let base = fake_romm();
+    let e = env(Some("good"));
+    configure(&e, &base);
+    let roms = e.svc.library.list_roms().unwrap();
+    e.svc.downloads.add(vec![roms[0].clone()]);
+    e.svc.downloads.add_update(Some("1.3.0".into()));
+
+    // The same files behind new services, as after quitting the app.
+    let again = services_with(e.paths.clone(), Arc::new(MemoryTokens::new(Some("good"))));
+    let mut run = Running::start(&again);
+    run.until("update reached", |events| {
+        events.iter().any(|ev| matches!(ev, AppEvent::UpdateReached))
+    });
     assert!(
-        events
+        run.events
             .iter()
-            .any(|ev| matches!(ev, AppEvent::Download(DownloadEvent::ItemFailed { .. })))
+            .any(|ev| matches!(ev, AppEvent::DownloadsRestored { count: 1 }))
     );
-    assert!(matches!(
-        events.last(),
-        Some(AppEvent::Download(DownloadEvent::BatchFinished { failed: 1, .. }))
-    ));
+    assert_eq!(run.local(), [1]);
+    run.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
 }
 
 #[test]
@@ -399,7 +472,7 @@ fn sync_without_dirs_stops_with_error_and_runs_until_cancel_with_dirs() {
     let (sink, rx) = channel();
     let c2 = cancel.clone();
     let h = thread::spawn(move || svc.sync.run(&sink, &c2));
-    thread::sleep(std::time::Duration::from_millis(500));
+    thread::sleep(Duration::from_millis(500));
     cancel.cancel();
     h.join().unwrap();
     let evs = rx.drain();
@@ -411,10 +484,4 @@ fn sync_without_dirs_stops_with_error_and_runs_until_cancel_with_dirs() {
         evs.last(),
         Some(AppEvent::Sync(SyncEvent::Stopped { error: None }))
     ));
-}
-
-/// Queue `roms` and run the queue, as the footer does.
-fn fetch(svc: &dyn DownloadService, roms: Vec<Rom>, sink: &EventSink, cancel: &CancelToken) -> DownloadSummary {
-    svc.enqueue(roms, sink);
-    svc.run_queue(sink, cancel)
 }

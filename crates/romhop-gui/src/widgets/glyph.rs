@@ -14,6 +14,10 @@ pub enum Icon {
     Info,
     Alert,
     Update,
+    /// Six dots: the row can be dragged.
+    Grip,
+    ToTop,
+    List,
 }
 
 /// Status of something that can be off, working, fine or broken. Four shapes: color only backs it up.
@@ -74,6 +78,25 @@ fn ops(icon: Icon) -> Vec<Op> {
             Move(-5.5, 5.5),
             Line(5.5, 5.5),
         ],
+        // Dots are short strokes: square at the stroke width they are drawn with.
+        Icon::Grip => [-2.5, 2.5]
+            .into_iter()
+            .flat_map(|x| [-5., 0., 5.].map(|y| [Move(x - 1.3, y), Line(x + 1.3, y)]))
+            .flatten()
+            .collect(),
+        Icon::ToTop => vec![
+            Move(-5., -5.5),
+            Line(5., -5.5),
+            Move(0., 6.),
+            Line(0., -2.),
+            Move(-3.5, 1.5),
+            Line(0., -2.),
+            Line(3.5, 1.5),
+        ],
+        Icon::List => [-4., 0., 4.]
+            .into_iter()
+            .flat_map(|y| [Move(-6.75, y), Line(-5.25, y), Move(-2., y), Line(6., y)])
+            .collect(),
     }
 }
 

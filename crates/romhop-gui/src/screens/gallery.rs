@@ -17,21 +17,19 @@ use romhop_ui_model::vm::gallery::{
     platform_options, rows_for, values_label,
 };
 use romhop_ui_model::vm::motion::{self, LayoutChange, Placed, Shift, Transition};
-use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, DownloadEvent, Rom, Route};
+use romhop_ui_model::{ActivityEvent, ActivityKind, AppEvent, BusyKind, DialogRequest, Rom, Route};
 
 use crate::Ui;
-use crate::covers::{CoverLoader, CoverState, DEFAULT_MEM_BUDGET, ThumbDisk};
+use crate::covers::{CoverLoader, CoverState};
 use crate::screens::detail::DetailPanel;
 use crate::theme::{text_root, theme};
 use crate::widgets::busy::busy_indicator;
+use crate::widgets::cover::cover_box;
 use crate::widgets::focus::ring;
 use crate::widgets::glyph::{Icon, icon, icon_stroked};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
 use crate::widgets::tooltip::{tooltip, truncated};
 use crate::widgets::{Button, Checkbox, DropItem, Dropdown, Picked, Scrollable as _, Scrollbar};
-
-/// Cover worker threads (memory budget: `covers::DEFAULT_MEM_BUDGET`, thumbnails also persist on disk).
-const COVER_THREADS: usize = 8;
 
 actions!(gallery_filters, [CloseFilters]);
 
@@ -68,7 +66,7 @@ struct Options {
     languages: Vec<(String, usize)>,
 }
 
-/// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `Download(ItemFinished)` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
+/// Virtualized cover grid + filter bar (uses `widgets::text_input` for search, `covers::CoverLoader`). Emits `SelectionChanged` and `RomFocused`; handles `LibraryLoaded`, `GameLocal` (ribbon). Loads the library via `run_bg(services.library.list_roms)` on construction and emits `LibraryLoaded`.
 pub struct GalleryView {
     pub ui: Ui,
     vm: GalleryVm,
@@ -113,7 +111,7 @@ pub struct GalleryView {
 }
 
 impl GalleryView {
-    pub fn new(ui: Ui, cx: &mut Context<Self>) -> Self {
+    pub fn new(ui: Ui, covers: Arc<CoverLoader>, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::search(cx, "Search games"));
         let sub = cx.subscribe(&search, |this: &mut Self, _, ev: &TextInputEvent, cx| {
             let (TextInputEvent::Changed(text) | TextInputEvent::Submitted(text)) = ev;
@@ -161,12 +159,6 @@ impl GalleryView {
             bounds: Bounds::default(),
         };
         let settings_at_start = ui.services.settings.load();
-        let covers = Arc::new(CoverLoader::with_options(
-            ui.services.library.clone(),
-            COVER_THREADS,
-            DEFAULT_MEM_BUDGET,
-            Some(ThumbDisk::new(romhop_ui_model::thumbs_dir())),
-        ));
         let this = Self {
             ui,
             vm: GalleryVm::new(),
@@ -470,7 +462,7 @@ impl GalleryView {
                     cx.notify();
                 }
             }
-            AppEvent::Download(DownloadEvent::ItemFinished { rom_id, .. }) => {
+            AppEvent::GameLocal { rom_id } => {
                 self.vm.mark_downloaded(*rom_id);
                 self.refresh(cx);
             }
@@ -657,6 +649,12 @@ impl GalleryView {
         cx.notify();
     }
 
+    /// Closes the "Filters" menu and leaves the focus where it is.
+    pub fn hide_filters(&mut self, cx: &mut Context<Self>) {
+        self.filters.open = false;
+        cx.notify();
+    }
+
     fn close_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.filters.open = false;
         window.focus(&self.filters.trigger, cx);
@@ -673,6 +671,7 @@ impl GalleryView {
         let this = cx.entity();
         let trigger = div()
             .id("filters")
+            .debug_selector(|| "filters".into())
             .track_focus(&self.filters.trigger)
             .w(px(VALUES_W))
             .h(px(28.))
@@ -1129,30 +1128,7 @@ impl GalleryView {
             }
         };
         let (w, h, radius) = (px(g.tile_w), px(g.cover_h()), px(t.radius));
-        let cover = match cover_state {
-            CoverState::Ready(image) => img(image)
-                .w(w)
-                .h(h)
-                .rounded_t(radius)
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-            other => div()
-                .w(w)
-                .h(h)
-                .rounded_t(radius)
-                .bg(t.bg)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(t.font_size_sm))
-                .text_color(t.text_dim)
-                .child(if matches!(other, CoverState::Loading) {
-                    "Loading\u{2026}"
-                } else {
-                    "No cover"
-                })
-                .into_any_element(),
-        };
+        let cover = cover_box(cover_state, g.tile_w, g.cover_h(), true, &t);
         let badge = |inset: f32| {
             div()
                 .absolute()
@@ -1191,6 +1167,7 @@ impl GalleryView {
         let hover = t.border_strong;
         div()
             .id(("tile", id as u64))
+            .debug_selector(move || format!("tile-{id}"))
             .group(group.clone())
             .relative()
             .left(px(shift.dx))
