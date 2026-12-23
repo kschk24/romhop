@@ -232,11 +232,39 @@ pub fn leaving_opacity(elapsed: Duration) -> f32 {
     1. - (elapsed.as_secs_f32() / SWAP_FADE.as_secs_f32()).min(1.)
 }
 
-/// Above this y a game between the card and a row is not drawn. Only for a row which begins above the list:
-/// the cut moves from the card's top to the list's as the game goes there (`row_share` 0 on the card, 1 in the
-/// row), so that nothing of it lies over the card at the end.
-pub fn flight_cut(row_top: f32, list_top: f32, card_top: f32, row_share: f32) -> Option<f32> {
-    (row_top < list_top).then_some(card_top + (list_top - card_top) * row_share)
+/// Above this y a game between the card and a row is not drawn. Only for a row which begins above the list.
+/// Beside the cards nothing is cut; on the way down from `cards_bottom` the cut grows to the list's top, which
+/// it reaches with the game in its row. `top` is where the game's box is now. A row that begins beside the
+/// cards is cut on the whole way from the card instead.
+pub fn flight_cut(row_top: f32, list_top: f32, cards_bottom: f32, card_top: f32, top: f32) -> Option<f32> {
+    let from = if row_top > cards_bottom { cards_bottom } else { card_top };
+    let share = ((top - from) / (row_top - from)).clamp(0., 1.);
+    (row_top < list_top).then_some(top + (list_top - top) * share)
+}
+
+/// The share of a swap after which the box of a game dropped on the cards has the card's width.
+const DROPPED_NARROWS: f32 = 0.25;
+
+/// [`swap_step`] of a game, whose box is as wide as a row only below the cards, so that it does not cover the
+/// speed graph beside the card: going up it has the card's width when its top reaches `cards_bottom`, going down
+/// it widens from there. Its cover and names go evenly.
+pub fn flight_pose(way: Way, from: Pose, to: Pose, cards_bottom: f32, p: f32) -> Pose {
+    let mut pose = swap_step(from, to, p);
+    let (from_y, to_y) = (from.panel.y, to.panel.y);
+    // Where on the way the top of the box passes the bottom of the cards, if it does.
+    let crosses =
+        ((from_y - cards_bottom) * (to_y - cards_bottom) < 0.).then(|| (cards_bottom - from_y) / (to_y - from_y));
+    let widened = if way == Way::Up {
+        let arrives = crosses.unwrap_or(DROPPED_NARROWS);
+        let left = 1. - (p / arrives).min(1.);
+        1. - left * left
+    } else {
+        let leaves = crosses.unwrap_or(0.);
+        let q = ((p - leaves) / (1. - leaves)).clamp(0., 1.);
+        q * q * (3. - 2. * q)
+    };
+    pose.panel.w = (from.panel.w + (to.panel.w - from.panel.w) * widened).round();
+    pose
 }
 
 /// A rectangle in px.

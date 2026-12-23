@@ -4,7 +4,7 @@ use std::time::Duration;
 use romhop_ui_model::vm::gallery::Grid;
 use romhop_ui_model::vm::motion::{
     Area, DURATION, FlightLook, Motion, PANEL_TRAVEL, PanelSlide, Placed, Pose, SWAP, Shift, Transition, Way, eased,
-    flight_cut, flight_look, leaving_opacity, panel_enter, progress, slot, swap_fade, swap_step, visible,
+    flight_cut, flight_look, flight_pose, leaving_opacity, panel_enter, progress, slot, swap_fade, swap_step, visible,
 };
 
 const G: Grid = Grid { cols: 4, tile_w: 150. };
@@ -191,9 +191,42 @@ fn a_game_that_left_fades_out() {
 
 #[test]
 fn a_game_of_a_row_partly_above_the_list_is_cut_where_the_list_begins() {
-    let (row, list, card) = (190., 200., 60.);
-    assert_eq!(flight_cut(210., list, card, 1.), None, "the row is all in the list");
-    assert_eq!(flight_cut(row, list, card, 0.), Some(card), "on the card");
-    assert_eq!(flight_cut(row, list, card, 1.), Some(list), "in its row");
-    assert_eq!(flight_cut(row, list, card, 0.5), Some(130.));
+    let (row, list, cards, card) = (190., 200., 180., 60.);
+    let cut = |row, y| flight_cut(row, list, cards, card, y);
+    assert_eq!(cut(210., 210.), None, "the row is all in the list");
+    assert_eq!(cut(row, row), Some(list), "in its row");
+    // Beside the cards nothing is cut, so its box keeps its top edge there.
+    for y in [card, 120., cards] {
+        assert_eq!(cut(row, y), Some(y));
+    }
+    assert_eq!(cut(row, 185.), Some(192.5));
+    // A row that begins beside the cards: the cut goes down with the game.
+    assert_eq!(cut(160., card), Some(card));
+    assert_eq!(cut(160., 160.), Some(list));
+}
+
+#[test]
+fn only_below_the_cards_is_a_swapping_game_wider_than_the_card() {
+    let card = pose(16., 60., 400., 124.);
+    let bottom = 184.;
+    for row_y in [228., 268., 468.] {
+        let row = pose(16., row_y, 660., 38.);
+        for (way, from, to) in [(Way::Up, row, card), (Way::Down, card, row)] {
+            assert_eq!(flight_pose(way, from, to, bottom, 0.), from);
+            assert_eq!(flight_pose(way, from, to, bottom, 1.), to);
+            let mut last = from.panel.w;
+            for i in 0..=1000 {
+                let step = flight_pose(way, from, to, bottom, i as f32 / 1000.);
+                if step.panel.y < bottom {
+                    assert_eq!(step.panel.w, card.panel.w, "{way:?} {row_y} {i}");
+                }
+                // One direction, without a jump at either end of the widening.
+                assert!((step.panel.w - last).abs() <= 12., "{way:?} {row_y} {i}");
+                last = step.panel.w;
+            }
+        }
+    }
+    // Dropped on the card: it lies over the graph already, and narrows at once.
+    let dropped = pose(16., 90., 660., 38.);
+    assert_eq!(flight_pose(Way::Up, dropped, card, bottom, 0.25).panel.w, 400.);
 }

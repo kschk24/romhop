@@ -645,9 +645,10 @@ impl DownloadsView {
         let now = cx.background_executor().now();
         let list = self.layout.get(Part::List);
         let card = self.layout.card();
-        let cut = |row: Option<Pose>, row_share| {
+        let cards_bottom = card.map_or(0., |c| c.panel.y + c.panel.h);
+        let cut = |row: Option<Pose>, now: Pose| {
             let list = list?;
-            let top = motion::flight_cut(row?.panel.y, list.y, card?.panel.y, row_share);
+            let top = motion::flight_cut(row?.panel.y, list.y, cards_bottom, card?.panel.y, now.panel.y);
             Some((top, Some(list.y + list.h)))
         };
         let mut drawn: Vec<Moving> = Vec::new();
@@ -672,10 +673,10 @@ impl DownloadsView {
                 id, pose: from, look, ..
             } in &swap.from
             {
-                let (to, way, cuts) = if id == swap.up {
+                // Where it goes, how, and the row whose place in the list may cut it.
+                let (to, way, row) = if id == swap.up {
                     // Its row may begin above the list.
-                    let row = swap.from_row.then_some(from);
-                    (card, Way::Up, cut(row, 1. - p).map(|(top, _)| (top, None)))
+                    (card, Way::Up, swap.from_row.then_some(from))
                 } else {
                     // A row that is scrolled out of the list is aimed at its edge, and fades on the way there.
                     let row = self
@@ -683,19 +684,25 @@ impl DownloadsView {
                         .row(id)
                         .filter(|row| list.is_some_and(|l| row.panel.y + row.panel.h > l.y && row.panel.y < l.y + l.h));
                     match (row, self.vm.row_of(EntryId::Game(id))) {
-                        (Some(row), _) => (Some(row), Way::Down, cut(Some(row), p)),
+                        (Some(row), _) => (Some(row), Way::Down, Some(row)),
                         (None, Some(at)) => {
                             let edge = self.layout.edge_row(self.slot(at + 1).1 < 0.);
-                            (edge, Way::DownUnseen, cut(edge, p))
+                            (edge, Way::DownUnseen, edge)
                         }
                         (None, None) => continue,
                     }
                 };
+                let pose = motion::flight_pose(way, from, to.unwrap_or(from), cards_bottom, p);
+                let cuts = cut(row, pose);
                 let game = Moving {
                     id,
-                    pose: motion::swap_step(from, to.unwrap_or(from), p),
+                    pose,
                     look: motion::flight_look(way, p, fade, look.panel),
-                    cut: cuts.unwrap_or((None, None)),
+                    cut: match way {
+                        // The chosen game rises out of the list: only its top is cut.
+                        Way::Up => (cuts.and_then(|c| c.0), None),
+                        _ => cuts.unwrap_or((None, None)),
+                    },
                 };
                 moved.push(game);
                 drawn.push(game);
