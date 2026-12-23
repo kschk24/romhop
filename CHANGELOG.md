@@ -5,6 +5,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [v0.2.0-beta.3] — 2026-12-23
+
 ### Added
 
 - **Downloads screen.** Click the download bar at the bottom of the window to see your queue and download speed, change the order, pause, and retry failed games.
@@ -15,6 +17,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ### Fixed
 
+- A server error, a full disk or a rejected API token no longer throws away a partly downloaded game.
 - Uploading games no longer makes romhop forget games that were downloaded or scanned while the upload ran, so their saves keep syncing.
 - romhop now tells you when your system keyring did not save the API token. The token still works until you quit.
 
