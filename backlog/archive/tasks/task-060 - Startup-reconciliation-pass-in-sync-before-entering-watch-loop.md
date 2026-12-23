@@ -4,7 +4,7 @@ title: Startup reconciliation pass in sync before entering watch loop
 status: To Do
 assignee: []
 created_date: '2026-06-25 18:01'
-updated_date: '2026-06-25 18:02'
+updated_date: '2026-12-23 01:33'
 labels:
   - architecture-analysis
   - Bug
@@ -36,3 +36,9 @@ DESIGN DECISION (resolve before/early in impl): where to persist last-sync water
 Options: (a) per-file mtime compared against a stored map in mapping_cache, (b) single timestamp watermark in config/state file, (c) reuse RomM-side updated_at to compare remote vs local.
 Recommend (b) lightweight watermark in a dedicated runtime-state file (NOT config SCHEMA — keep user settings vs session state separate, per review rhanalysis2). Sweep pushes files with mtime > watermark, then advances watermark. Confirm choice with maintainer if it grows complex.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-23: dropped. The user decided against a startup push in TASK-072.22.
+<!-- SECTION:NOTES:END -->

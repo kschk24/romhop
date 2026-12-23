@@ -1,10 +1,10 @@
 ---
 id: TASK-084.22
 title: 'A: Updating from v0.1.4 fails when it was started from the AppImage'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22 20:29'
-updated_date: '2026-12-22 20:49'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-cutover
 dependencies: []
@@ -25,7 +25,7 @@ v0.1.4 started from its .appimage file passes its bundled libraries to the new i
 <!-- AC:BEGIN -->
 - [x] #1 AppRun starts the installer without the caller's LD_LIBRARY_PATH
 - [x] #2 A CI test fails if AppRun passes the library path on
-- [ ] #3 The user updated a v0.1.4 that was started from the AppImage to beta.2 by clicking Update
+- [x] #3 The user updated a v0.1.4 that was started from the AppImage to beta.2 by clicking Update
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -33,3 +33,9 @@ v0.1.4 started from its .appimage file passes its bundled libraries to the new i
 <!-- SECTION:NOTES:BEGIN -->
 Checked on Arch with v0.1.4's libraries on the path: beta.1 AppImage exits 127, the branch build starts and reaches its display check.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent.
+<!-- SECTION:FINAL_SUMMARY:END -->

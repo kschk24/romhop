@@ -1,10 +1,10 @@
 ---
 id: TASK-075
 title: 'Rust GUI: animate gallery cards sliding on filter/selection change'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21 12:00'
-updated_date: '2026-12-22 07:22'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-rewrite
   - gui
@@ -20,10 +20,10 @@ When the visible gallery set changes (platform/filter/search change, selection c
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Cards animate from old to new grid position on layout change
-- [ ] #2 Entering/leaving cards fade in/out
+- [x] #1 Cards animate from old to new grid position on layout change
+- [x] #2 Entering/leaving cards fade in/out
 - [x] #3 Animation short (~150-250 ms), eased, no input lag
-- [ ] #4 Stays smooth with a large library (hundreds of cards)
+- [x] #4 Stays smooth with a large library (hundreds of cards)
 - [x] #5 Respects a reduced-motion setting / can be turned off
 <!-- AC:END -->
 
@@ -43,3 +43,9 @@ Implemented in vm/motion.rs + gallery.rs: all layout changes slide (incl. search
 
 Duration raised 200 -> 300 ms on user request, above the ~150-250 ms in AC 3.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent.
+<!-- SECTION:FINAL_SUMMARY:END -->

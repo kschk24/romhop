@@ -1,11 +1,11 @@
 ---
 id: TASK-088.10
 title: 'Downloads screen: visible swap with the current download'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 23:48'
-updated_date: '2026-12-23 01:07'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-gui
   - downloads-view
@@ -32,7 +32,7 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.3, 4.5 The s
 - [x] #2 Dropping a game on the current download does the same as Download now; the card shows that it accepts the drop
 - [x] #3 A switch that does not happen leaves the screen showing the real state
 - [x] #4 With reduced motion everything changes at once
-- [ ] #5 The user confirmed the swap and the drop by hand
+- [x] #5 The user confirmed the swap and the drop by hand
 - [x] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
 
@@ -43,3 +43,9 @@ Download now was merged into Move to top (TASK-088.12); the swap is the same.
 
 Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean. Open: check by hand of the final version (#5).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent.
+<!-- SECTION:FINAL_SUMMARY:END -->

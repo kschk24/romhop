@@ -1,11 +1,11 @@
 ---
 id: TASK-088.12
 title: 'Downloads screen: progress of waiting games, order while paused'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-23 00:32'
-updated_date: '2026-12-23 01:07'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-gui
   - downloads-view
@@ -32,7 +32,7 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (3.2, 4.1, 4.3,
 - [x] #2 Changing the order while paused, by button, key or drop on the card, never resumes the queue
 - [x] #3 The remaining size in the header leaves out what is already there
 - [x] #4 The speed graph stays visible while two games change places
-- [ ] #5 The user confirmed it by hand
+- [x] #5 The user confirmed it by hand
 - [x] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 - [x] #7 There is one button, Move to top, which puts a game in place of the current download; Download now is gone
 - [x] #8 A dragged row stays in line with the list and moves only up and down
@@ -43,3 +43,9 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (3.2, 4.1, 4.3,
 <!-- SECTION:NOTES:BEGIN -->
 Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean. Open: check by hand (#5).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent.
+<!-- SECTION:FINAL_SUMMARY:END -->

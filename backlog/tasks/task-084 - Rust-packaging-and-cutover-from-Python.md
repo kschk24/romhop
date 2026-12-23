@@ -1,9 +1,10 @@
 ---
 id: TASK-084
 title: Rust packaging and cutover from Python
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-cutover
 dependencies: []
