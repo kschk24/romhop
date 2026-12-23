@@ -1,10 +1,11 @@
 ---
 id: TASK-088.12
 title: 'Downloads screen: progress of waiting games, order while paused'
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-23 00:32'
+updated_date: '2026-12-23 00:32'
 labels:
   - rust-gui
   - downloads-view
