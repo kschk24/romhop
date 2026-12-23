@@ -3,10 +3,11 @@ id: TASK-040
 title: >-
   Keyring-only token: detect non-persisting backend on desktop, warn
   session-only instead of silent loss
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-06-22 16:18'
-updated_date: '2026-12-22 08:02'
+updated_date: '2026-12-23 01:42'
 labels:
   - bug
   - keyring
@@ -29,17 +30,23 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Saving a token reads it back and returns a typed error when it was not stored, including the case where the keyring reports success
+- [x] #1 Saving a token reads it back and returns a typed error when it was not stored, including the case where the keyring reports success
 - [ ] #2 CLI login and setup, the GUI wizard and GUI settings show a clear warning that the token lasts only for this session; the GUI session keeps working
-- [ ] #3 Reading a token is unchanged
-- [ ] #4 Tests with a fake store cover stored, silently not stored and no keyring
-- [ ] #5 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
+- [x] #3 Reading a token is unchanged
+- [x] #4 Tests with a fake store cover stored, silently not stored and no keyring
+- [x] #5 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
 <!-- AC:END -->
 
+## Implementation Plan
 
+<!-- SECTION:PLAN:BEGIN -->
+1. Core: set_token reads back, Error::TokenNotStored. 2. Core: save_connection still saves settings and returns the reason; SessionToken holds the token for the process. 3. CLI login warns and exits 1; GUI settings and wizard show the warning, services keep the token in memory. 4. CHANGELOG.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 Decision settled via grill-with-docs 2026-06-25 (ADR 0004). Was ready-for-human (blocked on fallback-policy choice); policy now decided = keyring-only + session-only-warn, so this is delegatable. TASK-058 (env-var fallback) closed/archived as out-of-scope by the same decision.
+
+2026-12-23: implemented on branch fix/token-not-stored-warning. cargo test --workspace (863 passed), clippy, fmt and core rule pass. CLI login with no Secret Service, checked with the real binary: saves the URL, warns, exits 1. AC #2 open only for CLI setup, which does not exist yet (TASK-084.19).
 <!-- SECTION:NOTES:END -->

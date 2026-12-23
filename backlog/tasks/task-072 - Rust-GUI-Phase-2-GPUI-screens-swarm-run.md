@@ -1,10 +1,10 @@
 ---
 id: TASK-072
 title: 'Rust GUI Phase 2: GPUI screens (swarm run)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21 02:24'
-updated_date: '2026-12-22 11:04'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-rewrite
   - rust-gui

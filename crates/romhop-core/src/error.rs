@@ -54,8 +54,9 @@ pub enum Error {
     /// Scan ran but failed (`scan:done_ko`) or timed out.
     #[error("scan failed: {0}")]
     Scan(String),
-    #[error("keyring: {0}")]
-    Keyring(String),
+    /// The keyring is unavailable or did not keep the token. Payload = why.
+    #[error("token not stored in the keyring: {0}")]
+    TokenNotStored(String),
     /// Self-update refused or failed (bad checksum, installer exit code).
     #[error("{0}")]
     Update(String),

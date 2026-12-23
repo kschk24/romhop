@@ -1,10 +1,10 @@
 ---
 id: TASK-072.33
 title: Dev profile opt-level 2 for dependencies + measure cover decode
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22 01:03'
-updated_date: '2026-12-22 11:04'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-gui-p3
 dependencies:
@@ -34,3 +34,9 @@ Bench (temporary test, 40x thumbnail() of a 600x800 PNG to 300x400, dev profile)
 
 2026-12-22 missing: only AC#2 scroll timing (decode timing recorded). Needs the running GUI; can be measured together with TASK-072.24 AC#4.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent. AC #2 stays unticked: no scroll timing was recorded.
+<!-- SECTION:FINAL_SUMMARY:END -->

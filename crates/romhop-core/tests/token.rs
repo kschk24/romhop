@@ -1,8 +1,10 @@
+use std::cell::RefCell;
+
 use romhop_core::Error;
-use romhop_core::token::{self, KEYRING_SERVICE, KEYRING_USER};
+use romhop_core::token::{self, KEYRING_SERVICE, KEYRING_USER, SessionToken};
 
 // The real keyring is never touched here: it is the user's stored API token.
-// Only the pure read/write rules are checked; the live roundtrip runs on the CI Windows job.
+// The rules are checked against fake stores; the live roundtrip runs on the CI Windows job.
 
 #[test]
 fn keyring_names_match_python() {
@@ -31,23 +33,46 @@ fn read_missing_or_unavailable_store_is_none() {
 }
 
 #[test]
-fn write_ok_is_ok() {
-    assert!(token::map_write(Ok(())).is_ok());
+fn a_token_that_reads_back_is_stored() {
+    let kept = RefCell::new(None);
+    let write = |t: &str| {
+        *kept.borrow_mut() = Some(t.to_string());
+        Ok(())
+    };
+    assert!(token::store_verified("rmm_x", write, || kept.borrow().clone()).is_ok());
 }
 
 #[test]
-fn write_failure_surfaces_as_keyring_error() {
-    for err in [
-        keyring::Error::NoDefaultStore,
-        keyring::Error::NoEntry,
-        keyring::Error::Invalid("password".into(), "empty".into()),
-    ] {
-        let msg = err.to_string();
-        match token::map_write(Err(err)) {
-            Err(Error::Keyring(m)) => assert_eq!(m, msg),
-            other => panic!("expected Keyring error, got {other:?}"),
-        }
+fn a_write_that_reports_success_but_keeps_nothing_or_something_else_is_not_stored() {
+    for kept in [None, Some("rmm_old".to_string())] {
+        let res = token::store_verified("rmm_x", |_| Ok(()), || kept.clone());
+        assert!(matches!(res, Err(Error::TokenNotStored(_))), "{res:?}");
     }
+}
+
+#[test]
+fn a_missing_keyring_is_not_stored_and_carries_its_message() {
+    let msg = keyring::Error::NoDefaultStore.to_string();
+    let res = token::store_verified("rmm_x", |_| Err(keyring::Error::NoDefaultStore), || None);
+    match res {
+        Err(Error::TokenNotStored(m)) => assert_eq!(m, msg),
+        other => panic!("expected TokenNotStored, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_token_the_keyring_did_not_take_is_held_until_one_is_stored() {
+    let session = SessionToken::default();
+    let old = || Some("rmm_old".to_string());
+    assert_eq!(session.get(old).as_deref(), Some("rmm_old"));
+
+    let res = session.set("rmm_new", |_| Err(Error::TokenNotStored("locked".into())));
+    assert!(res.is_err());
+    // It beats the old one the keyring still has.
+    assert_eq!(session.get(old).as_deref(), Some("rmm_new"));
+
+    session.set("rmm_next", |_| Ok(())).unwrap();
+    assert_eq!(session.get(old).as_deref(), Some("rmm_old"));
 }
 
 /// Touches the real OS keyring (Secret Service / Credential Manager): run with `cargo test -- --ignored`.

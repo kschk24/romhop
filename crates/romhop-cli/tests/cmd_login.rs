@@ -52,7 +52,7 @@ fn stores_token_saves_url_and_prints_confirmation() {
 }
 
 #[test]
-fn keyring_failure_writes_no_settings_and_exits_1() {
+fn a_token_that_was_not_stored_saves_the_url_and_warns() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx_in(dir.path());
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -60,19 +60,17 @@ fn keyring_failure_writes_no_settings_and_exits_1() {
     let code = login_with(
         args("http://romm.local", "rmm_abc"),
         &ctx,
-        |_| Err(Error::Keyring("no backend".into())),
+        |_| Err(Error::TokenNotStored("no backend".into())),
         &mut out,
         &mut err,
     )
     .unwrap();
 
     assert_eq!(code, 1);
-    assert!(out.is_empty());
-    assert!(String::from_utf8(err).unwrap().contains("no backend"));
-    assert!(
-        !ctx.settings_path.exists(),
-        "settings must not be written when token store fails"
-    );
+    let err = String::from_utf8(err).unwrap();
+    assert!(err.contains("Warning") && err.contains("no backend"), "{err}");
+    assert!(err.contains("not kept"), "{err}");
+    assert_eq!(config::load_settings(&ctx.settings_path).romm_url, "http://romm.local");
 }
 
 #[test]

@@ -1,10 +1,10 @@
 ---
 id: TASK-072.24
 title: Covers reload when revisiting a platform
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21 13:38'
-updated_date: '2026-12-22 11:04'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-rewrite
   - rust-gui
@@ -37,3 +37,9 @@ AC#1 done in TASK-072.33 (decode 155 -> 13 ms/cover in dev). AC#2/#3 shipped (Th
 
 2026-12-22 missing: only AC#4. Time to repaint a revisited platform, release and dev, measured in the running GUI. Code is in.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent. AC #4 stays unticked: no time-to-repaint numbers were recorded.
+<!-- SECTION:FINAL_SUMMARY:END -->

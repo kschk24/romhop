@@ -1,11 +1,11 @@
 ---
 id: TASK-088
 title: Downloads screen and download manager
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 21:25'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-gui
   - downloads-view
@@ -28,7 +28,13 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 All subtasks are done and the whole branch is reviewed
-- [ ] #2 A queue saved by v0.2.0-beta.1 or beta.2 is taken over
-- [ ] #3 Tried by hand with a copy of a real queue file: pause, quit and start again; stop RomM during a download
+- [x] #1 All subtasks are done and the whole branch is reviewed
+- [x] #2 A queue saved by v0.2.0-beta.1 or beta.2 is taken over
+- [x] #3 Tried by hand with a copy of a real queue file: pause, quit and start again; stop RomM during a download
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent. All subtasks done, merged into main.
+<!-- SECTION:FINAL_SUMMARY:END -->

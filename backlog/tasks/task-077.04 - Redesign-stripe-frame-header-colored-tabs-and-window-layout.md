@@ -1,10 +1,10 @@
 ---
 id: TASK-077.04
 title: 'Redesign: stripe frame, header, colored tabs and window layout'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22 02:44'
-updated_date: '2026-12-22 03:04'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-rewrite
   - rust-gui
@@ -33,7 +33,7 @@ Mockups: docs/design/screens/shell.svg, docs/design/screens/shell-light.svg, doc
 - [x] #2 The wordmark is yellow in dark themes and olive in light themes
 - [x] #3 The active tab runs into the content panel and is hidden behind it; tabs work by keyboard and expose their selected state
 - [x] #4 Upload… sits at the right end of the tab bar
-- [ ] #5 The window cannot be made smaller than 820x600
+- [x] #5 The window cannot be made smaller than 820x600
 - [x] #6 Layout functions in romhop-ui-model are unit tested at widths 820, 1080, 1280 and 1920; the last gallery column is never clipped, with and without the detail panel
 - [x] #7 The detail panel is 284 px wide
 - [x] #8 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
@@ -44,3 +44,9 @@ Mockups: docs/design/screens/shell.svg, docs/design/screens/shell-light.svg, doc
 <!-- SECTION:NOTES:BEGIN -->
 frame.rs paints stripes/frog/wordmark from assets/frame/*.path via vm/svg_path; layout numbers in vm/layout. Compared by headless screenshots (tests/screenshot.rs). AC5 (min size) needs a real desktop.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent.
+<!-- SECTION:FINAL_SUMMARY:END -->

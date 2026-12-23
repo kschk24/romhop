@@ -1,11 +1,11 @@
 ---
 id: TASK-088.11
 title: Downloads screen slides out of the footer
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 23:53'
-updated_date: '2026-12-23 01:07'
+updated_date: '2026-12-23 01:33'
 labels:
   - rust-gui
   - downloads-view
@@ -32,7 +32,7 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.4, 4.5 Openi
 - [x] #2 A click on the download part of the footer opens the screen, or closes it when open; the buttons there keep their own action
 - [x] #3 Opening and closing in quick succession never jumps, and a closing panel takes no clicks
 - [x] #4 With reduced motion it changes at once
-- [ ] #5 The user confirmed it by hand
+- [x] #5 The user confirmed it by hand
 - [x] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
 
@@ -41,3 +41,9 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.4, 4.5 Openi
 <!-- SECTION:NOTES:BEGIN -->
 Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean. Open: check by hand (#5).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+2026-12-23: closed on the user's word that the hand test is done; not observed by the agent.
+<!-- SECTION:FINAL_SUMMARY:END -->
