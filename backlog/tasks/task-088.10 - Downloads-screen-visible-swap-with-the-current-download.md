@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 23:48'
-updated_date: '2026-12-22 23:49'
+updated_date: '2026-12-23 00:33'
 labels:
   - rust-gui
   - downloads-view
@@ -35,3 +35,9 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.3, 4.5 The s
 - [ ] #5 The user confirmed the swap and the drop by hand
 - [ ] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Download now was merged into Move to top (TASK-088.12); the swap is the same.
+<!-- SECTION:NOTES:END -->

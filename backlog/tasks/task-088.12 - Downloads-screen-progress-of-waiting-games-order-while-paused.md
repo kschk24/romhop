@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-23 00:32'
-updated_date: '2026-12-23 00:32'
+updated_date: '2026-12-23 00:34'
 labels:
   - rust-gui
   - downloads-view
@@ -34,4 +34,6 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (3.2, 4.1, 4.3,
 - [ ] #4 The speed graph stays visible while two games change places
 - [ ] #5 The user confirmed it by hand
 - [ ] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+- [ ] #7 There is one button, Move to top, which puts a game in place of the current download; Download now is gone
+- [ ] #8 A dragged row stays in line with the list and moves only up and down
 <!-- AC:END -->
