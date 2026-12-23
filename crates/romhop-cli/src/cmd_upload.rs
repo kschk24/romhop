@@ -1,4 +1,5 @@
 //! `romhop upload`, and the upload step that `scan --upload-unmatched` shares.
+use romhop_core::model::counted;
 use std::cell::RefCell;
 use std::io::{IsTerminal, Write};
 
@@ -239,14 +240,14 @@ fn upload_unmatched_with(
         return Ok(0);
     }
 
-    writeln!(out, "Will upload {} game(s):", selected.len())?;
+    writeln!(out, "Will upload {}:", counted(selected.len(), "game"))?;
     for (game, _, _) in &selected {
         writeln!(
             out,
-            "  {}/{}  ({} file(s))",
+            "  {}/{}  ({})",
             game.system,
             game.game_name,
-            game.file_names.len()
+            counted(game.file_names.len(), "file")
         )?;
     }
     if !yes && !(prompts.proceed)(out)? {

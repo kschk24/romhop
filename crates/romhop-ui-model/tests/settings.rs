@@ -48,7 +48,10 @@ fn every_schema_key_has_exactly_one_display_entry() {
         ]
     );
     assert_eq!(items[2], FormItem::Field(&TOKEN));
-    assert!(DISPLAY.iter().all(|d| !d.label.is_empty() && !d.help.is_empty()));
+    assert!(DISPLAY.iter().all(|d| !d.label.is_empty()));
+    // Help is a tooltip; a row whose label says it all has none.
+    let bare: Vec<_> = DISPLAY.iter().filter(|d| d.help.is_empty()).map(|d| d.key).collect();
+    assert_eq!(bare, ["romm_url", "roms_root", "saves_dir", "states_dir"]);
     let units: Vec<_> = DISPLAY
         .iter()
         .filter(|d| control(d.key) == Control::Number)

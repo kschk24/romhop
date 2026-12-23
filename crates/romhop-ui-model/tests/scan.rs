@@ -25,7 +25,7 @@ fn texts() {
     assert_eq!(some.headline(), "42 games found in RomM, 2 not found.");
     assert_eq!(
         some.collisions_text().unwrap(),
-        "2 games share a file name. romhop tells their saves apart by RetroArch core."
+        "2 games share a file name. romhop tells their savegames apart by RetroArch core."
     );
     assert_eq!(some.everything_found(), None);
     assert_eq!(some.unmatched()[0].game_name, "a");

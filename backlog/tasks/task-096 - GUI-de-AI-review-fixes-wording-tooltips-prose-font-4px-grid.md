@@ -1,9 +1,15 @@
 ---
 id: TASK-096
 title: 'GUI: de-AI review fixes - wording, tooltips, prose font, 4px grid'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-23T17:55:57Z'
+updated_date: '2026-12-23T18:41:11Z'
+field_updated_at:
+  status: '2026-12-23T18:06:39.133Z'
+  assignee: '2026-12-23T18:06:39.133Z'
+  content: '2026-12-23T18:41:11.475Z'
 labels:
   - rust-gui
 dependencies: []
@@ -12,6 +18,13 @@ ordinal: 218000
 workflow_history:
   - at: '2026-12-23T17:55:57Z'
     status: To Do
+  - at: '2026-12-23T18:06:39Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-23T18:29:28Z'
+    checked: {ac: [1, 2, 3, 4, 8]}
+  - at: '2026-12-23T18:41:11Z'
+    checked: {ac: [5]}
 ---
 
 ## Description
@@ -35,12 +48,32 @@ Not changing: "·" separators, the three tab colors, window buttons on the strip
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The wizard's last step shows the States folder
-- [ ] #2 The detail panel button reads "Remove from this device…"
-- [ ] #3 No visible text says "save files" or "save states" outside the two folder labels and their settings; CONTEXT.md matches
-- [ ] #4 No "(s)" plurals; the pull result is a sentence without zero counts
-- [ ] #5 Settings shows no help lines; the kept facts are tooltips
+- [x] #1 The wizard's last step shows the States folder
+- [x] #2 The detail panel button reads "Remove from this device…"
+- [x] #3 No visible text says "save files" or "save states" outside the two folder labels and their settings; CONTEXT.md matches
+- [x] #4 No "(s)" plurals; the pull result is a sentence without zero counts
+- [x] #5 Settings shows no help lines; the kept facts are tooltips
 - [ ] #6 Game description and What's new use IBM Plex Sans
 - [ ] #7 Radius and spacing are on the 4px grid, and the mockups match
-- [ ] #8 The default platform filter label is not truncated at the minimum window width
+- [x] #8 The default platform filter label is not truncated at the minimum window width
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+PR 1 (fix/gui-wording-and-help): wizard States row, wording, help lines to tooltips, narrow-window platform filter.
+PR 2: prose font, 4px grid, regenerated mockups.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PR 1 implemented on fix/gui-wording-and-help. All workspace tests, clippy, fmt and the core rule pass; Settings, wizard finish, remove dialog and narrow library checked in rendered screenshots.
+AC 5: help lines gone in the screenshot, tooltips not yet hover-tested in the running app.
+Judgement calls: "Saves folder", "Save sync" and "sorted by core" labels unchanged; removed-file count says "savegames" although it includes savestates.
+PR 2 open: AC 6 and 7; regenerating the mockups MUST also pick up the PR 1 wording.
+
+Also replaced the "(s)" plurals in upload messages (core, CLI) with a shared helper, romhop_core::model::counted.
+
+AC 5: tooltips tested by hand in the running app.
+<!-- SECTION:NOTES:END -->

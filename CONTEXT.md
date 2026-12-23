@@ -1,7 +1,7 @@
 # romhop
 
 Syncs a self-hosted RomM library with a local ES-DE / RetroArch setup: downloads
-games into the on-disk layout ES-DE expects, and syncs RetroArch saves/savestates
+games into the on-disk layout ES-DE expects, and syncs RetroArch savegames/savestates
 back to RomM. Rust CLI + GPUI desktop GUI.
 
 ## Architecture (Rust)
@@ -74,7 +74,7 @@ Fetch one game's files into the ES-DE layout. Same path as a batch Download, sco
 to one Rom.
 
 **Pull savegames** (Game action):
-Download a single game's saves + savestates from RomM into the local saves/states
+Download a single game's savegames + savestates from RomM into the local saves/states
 dirs. Needs only the Rom's id. On a local file that differs from RomM's, prompts
 per conflict (keep local vs take remote).
 _Avoid_: restore, sync down.
@@ -138,7 +138,7 @@ _Avoid_: uploadable, eligible.
 ### Activity feedback
 
 **Activity event**:
-A single user-meaningful thing romhop did while running: a save synced up, a
+A single user-meaningful thing romhop did while running: a savegame synced up, a
 download finished, or an operation failed. Typed and timestamped, with a
 human-readable message. One stream of these is emitted by the core; the GUI
 renders the same stream three ways — a transient Toast, an opt-in Desktop

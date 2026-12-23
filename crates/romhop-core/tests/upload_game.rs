@@ -123,7 +123,7 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_nothing_without_a_scan(
         events,
         vec![UploadEvent {
             is_error: false,
-            message: "Uploaded Game (1 file(s)) \u{2014} run a Scan in RomM to finish importing".into(),
+            message: "Uploaded Game (1 file) \u{2014} run a Scan in RomM to finish importing".into(),
             needs_scan: true,
         }]
     );
@@ -182,7 +182,7 @@ fn no_real_files_and_already_existing_files_are_skipped_not_errors() {
             },
             UploadEvent {
                 is_error: false,
-                message: "Already in RomM: a.sfc (1 file(s))".into(),
+                message: "Already in RomM: a.sfc (1 file)".into(),
                 needs_scan: false,
             },
         ]
@@ -405,7 +405,7 @@ fn scan_success_seeds_cache_with_real_rom_id_and_no_fallback() {
         events,
         vec![UploadEvent {
             is_error: false,
-            message: "Uploaded Game (1 file(s))".into(),
+            message: "Uploaded Game (1 file)".into(),
             needs_scan: false,
         }]
     );

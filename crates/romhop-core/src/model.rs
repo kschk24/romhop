@@ -45,3 +45,8 @@ pub struct RomStream {
     pub total: Option<u64>,
     pub reader: Box<dyn Read + Send>,
 }
+
+/// "1 file", "2 files". Only for nouns with a plain "s" plural.
+pub fn counted(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}

@@ -92,7 +92,10 @@ fn summary_line_lists_missing_and_failed_only_when_set() {
         failed: 0,
         missing: 0,
     };
-    assert_eq!(summary_line(&base), "Written: 2  Skipped: 1  Kept: 3");
+    assert_eq!(
+        summary_line(&base),
+        "2 savegames downloaded, 1 already up to date, 3 kept from this device"
+    );
     let both = PullSummary {
         missing: 4,
         failed: 5,
@@ -100,6 +103,25 @@ fn summary_line_lists_missing_and_failed_only_when_set() {
     };
     assert_eq!(
         summary_line(&both),
-        "Written: 2  Skipped: 1  Kept: 3  Missing on RomM: 4  Failed: 5"
+        "2 savegames downloaded, 1 already up to date, 3 kept from this device, 4 missing on RomM, 5 failed"
     );
+}
+
+#[test]
+fn summary_line_leaves_out_zero_counts() {
+    let none = PullSummary {
+        written: 0,
+        skipped: 0,
+        kept: 0,
+        failed: 0,
+        missing: 0,
+    };
+    assert_eq!(summary_line(&none), "No savegames to pull");
+    let one = PullSummary {
+        written: 1,
+        ..none.clone()
+    };
+    assert_eq!(summary_line(&one), "1 savegame downloaded");
+    let current = PullSummary { skipped: 2, ..none };
+    assert_eq!(summary_line(&current), "2 already up to date");
 }

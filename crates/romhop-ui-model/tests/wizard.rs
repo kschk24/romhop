@@ -316,12 +316,14 @@ fn summary_drops_scheme_and_writes_home_as_tilde() {
     let mut vm = configured_vm(home.join("ROMs").to_str().unwrap());
     vm.set_url("http://romm.local:8080/");
     vm.set_saves_dir("/srv/saves".into());
+    vm.set_states_dir("/srv/states".into());
     assert_eq!(
         vm.summary(),
         [
             ("RomM", "romm.local:8080".to_string()),
             ("ROMs", "~/ROMs".to_string()),
             ("Saves", "/srv/saves".to_string()),
+            ("States", "/srv/states".to_string()),
         ]
     );
     assert_eq!(tilde(&home), "~");

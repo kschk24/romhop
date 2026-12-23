@@ -12,7 +12,7 @@ use crate::{Ui, run_bg};
 const ROW_H: f32 = 24.;
 
 /// Top to bottom: title; the plain explanation, or the alert with the local-only games and the
-/// "I understand this cannot be undone" checkbox; the "Also delete save files and savestates"
+/// "I understand this cannot be undone" checkbox; the "Also delete savegames and savestates"
 /// checkbox (default off); Cancel (focused at start) and the red remove button.
 ///
 /// Remove runs `LibraryService::remove_local` on the background executor, then emits
@@ -132,7 +132,7 @@ impl Render for RemoveDialog {
                 Checkbox::new("remove-saves", self.vm.delete_saves())
                     .on_surface(t.raised)
                     .disabled(locked)
-                    .label("Also delete save files and savestates")
+                    .label("Also delete savegames and savestates")
                     .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
                         let on = !this.vm.delete_saves();
                         this.vm.set_delete_saves(on);

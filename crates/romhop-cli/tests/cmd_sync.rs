@@ -131,7 +131,7 @@ fn startup_with_missing_dirs_exits_0_after_banner() {
     assert_eq!(code, 0);
     assert_eq!(
         String::from_utf8(out).unwrap(),
-        "Watching for save changes (Ctrl-C to stop)...\n"
+        "Watching for savegame changes (Ctrl-C to stop)...\n"
     );
     assert!(err.is_empty());
 }

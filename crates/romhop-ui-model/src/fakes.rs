@@ -609,7 +609,7 @@ impl UploadService for FakeUpload {
                 sent: 100,
                 total: 100,
             }));
-            let msg = format!("Uploaded {} (1 file(s))", g.game_name);
+            let msg = format!("Uploaded {} (1 file)", g.game_name);
             events.emit(AppEvent::Upload(UploadEvent::Message {
                 is_error: false,
                 message: msg.clone(),

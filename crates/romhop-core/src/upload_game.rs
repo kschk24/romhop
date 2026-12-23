@@ -1,3 +1,4 @@
+use crate::model::counted;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
@@ -149,9 +150,9 @@ pub fn upload_game(
             opts,
             false,
             format!(
-                "Already in RomM: {} ({} file(s))",
+                "Already in RomM: {} ({})",
                 game.game_name,
-                result.skipped_files.len()
+                counted(result.skipped_files.len(), "file")
             ),
         );
         return Ok(result);
@@ -216,13 +217,14 @@ pub fn upload_game(
         }
     }
     let (n_up, n_sk) = (result.uploaded_files.len(), result.skipped_files.len());
+    let uploaded = counted(n_up, "file");
     let msg = if result.fallback {
         format!(
-            "Uploaded {} ({n_up} file(s)) \u{2014} run a Scan in RomM to finish importing",
+            "Uploaded {} ({uploaded}) \u{2014} run a Scan in RomM to finish importing",
             game.game_name
         )
     } else {
-        let mut m = format!("Uploaded {} ({n_up} file(s))", game.game_name);
+        let mut m = format!("Uploaded {} ({uploaded})", game.game_name);
         if n_sk > 0 {
             m.push_str(&format!(", {n_sk} already existed"));
         }

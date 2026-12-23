@@ -122,7 +122,7 @@ fn report_lists_unmatched_and_collisions() {
         "1 matched, 1 unmatched, 1 basename collisions.\n\
          Unmatched (no RomM rom found — rescan in RomM or rename):\n\
          \x20 genesis/Sonic (USA).md\n\
-         Collisions (saves disambiguated by core at sync time):\n\
+         Collisions (savegames disambiguated by core at sync time):\n\
          \x20 game: roms [1, 2]\n"
     );
 }

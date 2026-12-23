@@ -127,10 +127,10 @@ fn running_batch_locks_the_list_and_uploaded_games_change() {
         (p.label.as_str(), p.amounts.as_str(), p.fraction),
         ("1/2 Zelda", "50 / 200 B \u{b7} 25%", 0.25)
     );
-    message(&mut vm, false, "Uploaded Zelda (1 file(s))");
+    message(&mut vm, false, "Uploaded Zelda (1 file)");
     assert_eq!((vm.row_note(0), vm.is_checked(0)), ("In RomM", false));
     item(&mut vm, 2, "Contra");
-    message(&mut vm, false, "Uploaded Contra (1 file(s))");
+    message(&mut vm, false, "Uploaded Contra (1 file)");
     finish(&mut vm, false);
     assert_eq!(
         vm.batch().outcome(),
@@ -153,7 +153,7 @@ fn failed_and_stopped_batches_keep_the_rest_checked() {
     item(&mut vm, 1, "Zelda");
     message(&mut vm, true, "disk full");
     item(&mut vm, 2, "Contra");
-    message(&mut vm, false, "Uploaded Contra (1 file(s))");
+    message(&mut vm, false, "Uploaded Contra (1 file)");
     finish(&mut vm, false);
     let out = vm.batch().outcome().unwrap();
     assert_eq!(

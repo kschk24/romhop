@@ -88,7 +88,7 @@ pub use romhop_core::sync_watch::debounce_from;
 pub fn report_event(event: &SyncEvent, out: &mut dyn Write, err: &mut dyn Write) {
     match event {
         SyncEvent::Started { .. } => {
-            let _ = writeln!(out, "Watching for save changes (Ctrl-C to stop)...");
+            let _ = writeln!(out, "Watching for savegame changes (Ctrl-C to stop)...");
         }
         SyncEvent::Pushed { file_name } => {
             let _ = writeln!(out, "Synced {file_name}");

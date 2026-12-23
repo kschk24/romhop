@@ -76,21 +76,21 @@ static SCHEMA: [FieldSpec; 18] = [
         "paths",
         "Saves directory",
         "path",
-        "Folder RetroArch reads/writes save files in"
+        "Folder RetroArch reads/writes savegames in"
     ),
     spec!(
         "states_dir",
         "paths",
         "States directory",
         "path",
-        "Folder RetroArch reads/writes save states in"
+        "Folder RetroArch reads/writes savestates in"
     ),
     spec!(
         "sort_saves_by_core",
         "behavior",
         "Sort saves by core",
         "bool",
-        "Mirror RetroArch's per-core save subfolders"
+        "Mirror RetroArch's per-core savegame subfolders"
     ),
     spec!(
         "sort_states_by_core",
@@ -104,7 +104,7 @@ static SCHEMA: [FieldSpec; 18] = [
         "behavior",
         "Enable save sync",
         "bool",
-        "Auto-push changed saves to RomM after play"
+        "Auto-push changed savegames to RomM after play"
     ),
     spec!(
         "start_on_login",
@@ -118,7 +118,7 @@ static SCHEMA: [FieldSpec; 18] = [
         "behavior",
         "Sync delay (seconds)",
         "float",
-        "Debounce window before pushing a changed save"
+        "Debounce window before pushing a changed savegame"
     ),
     spec!(
         "download_rate_limit_kbps",

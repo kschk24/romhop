@@ -56,7 +56,7 @@ fn result_line_lists_errors() {
     };
     assert_eq!(
         vm.result_line(&kept),
-        "Removed 1 game; kept 2 save file(s) that may belong to another game"
+        "Removed 1 game; kept 2 savegames that may belong to another game"
     );
     let bad = RemoveSummary {
         games_removed: 2,

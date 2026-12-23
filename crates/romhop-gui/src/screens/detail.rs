@@ -242,7 +242,11 @@ impl DetailPanel {
             DetailAction::Pull => ("detail-pull", "Pull savegames", ButtonKind::Secondary),
             DetailAction::OpenInRomm => ("detail-romm", "Open in RomM", ButtonKind::Secondary),
             DetailAction::OpenFolder => ("detail-folder", "Open containing folder", ButtonKind::Secondary),
-            DetailAction::Remove => ("detail-remove", "Remove from library\u{2026}", ButtonKind::GhostDanger),
+            DetailAction::Remove => (
+                "detail-remove",
+                "Remove from this device\u{2026}",
+                ButtonKind::GhostDanger,
+            ),
         };
         let button = Button::new(id, label)
             .kind(kind)

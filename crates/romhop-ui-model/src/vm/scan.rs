@@ -64,9 +64,9 @@ impl ScanVm {
     pub fn collisions_text(&self) -> Option<String> {
         match self.summary.collisions {
             0 => None,
-            1 => Some("1 game shares a file name. romhop tells its saves apart by RetroArch core.".into()),
+            1 => Some("1 game shares a file name. romhop tells its savegames apart by RetroArch core.".into()),
             n => Some(format!(
-                "{n} games share a file name. romhop tells their saves apart by RetroArch core."
+                "{n} games share a file name. romhop tells their savegames apart by RetroArch core."
             )),
         }
     }

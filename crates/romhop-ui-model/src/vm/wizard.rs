@@ -274,13 +274,14 @@ impl WizardVm {
         (self.page == WizardPage::Paths && is_unset(&self.roms_root)).then_some("Set a ROMs folder first")
     }
     /// The "romhop saves these settings" table.
-    pub fn summary(&self) -> [(&'static str, String); 3] {
+    pub fn summary(&self) -> [(&'static str, String); 4] {
         let url = self.url.trim().trim_end_matches('/');
         let url = url.split_once("://").map_or(url, |(_, rest)| rest);
         [
             ("RomM", url.to_string()),
             ("ROMs", tilde(&self.roms_root)),
             ("Saves", tilde(&self.saves_dir)),
+            ("States", tilde(&self.states_dir)),
         ]
     }
     /// Startup detection: like `apply_detect` but MUST NOT replace a value already set or typed.

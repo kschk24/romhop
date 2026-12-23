@@ -133,7 +133,7 @@ impl Render for UninstallView {
         let (title, text, buttons): (&str, SharedString, Vec<Button>) = match &*self.done.borrow() {
             None => (
                 "Uninstall romhop",
-                "Also delete romhop's settings and cache? Your ROMs, saves and savestates stay in any case.".into(),
+                "Also delete romhop's settings and cache? Your ROMs, savegames and savestates stay in any case.".into(),
                 vec![
                     close("cancel", "Cancel").ghost(),
                     self.choose("purge", "Delete settings too", true, cx).danger(),
@@ -142,7 +142,7 @@ impl Render for UninstallView {
             ),
             Some(Ok(())) => (
                 "romhop has been removed",
-                "Your ROMs, saves and savestates were left untouched.".into(),
+                "Your ROMs, savegames and savestates were left untouched.".into(),
                 vec![close("ok", "OK").primary()],
             ),
             Some(Err(e)) => ("Uninstall failed", e.clone().into(), vec![close("ok", "OK")]),

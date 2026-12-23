@@ -6,6 +6,7 @@ use crate::human_size;
 use crate::services::UploadCandidate;
 use crate::vm::menu::Move;
 use crate::vm::selection::RangeSelection;
+use romhop_core::model::counted;
 
 pub const DIALOG_W: f32 = 640.;
 pub const DIALOG_H: f32 = 520.;
@@ -24,7 +25,7 @@ pub fn list_height(dialog_h: f32, window_h: f32, other: f32) -> f32 {
 
 /// "1 game", "2 games".
 pub fn games(n: usize) -> String {
-    format!("{n} game{}", if n == 1 { "" } else { "s" })
+    counted(n, "game")
 }
 
 /// The main button: "Upload 2 games", or "Upload" (disabled) with nothing checked.

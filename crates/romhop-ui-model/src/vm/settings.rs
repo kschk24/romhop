@@ -64,28 +64,23 @@ pub const TOKEN: Display = row(CONNECTION, TOKEN_KEY, "API token", "Kept in the 
 
 /// Spec §9.2, in form order; the rows of one group are adjacent.
 pub const DISPLAY: [Display; 18] = [
-    row(CONNECTION, "romm_url", "RomM URL", "Address of your RomM server"),
-    row(FOLDERS, "roms_root", "ROMs folder", "Where your games are stored"),
-    row(FOLDERS, "saves_dir", "Saves folder", "Where RetroArch keeps save files"),
-    row(
-        FOLDERS,
-        "states_dir",
-        "States folder",
-        "Where RetroArch keeps save states",
-    ),
+    row(CONNECTION, "romm_url", "RomM URL", ""),
+    row(FOLDERS, "roms_root", "ROMs folder", ""),
+    row(FOLDERS, "saves_dir", "Saves folder", ""),
+    row(FOLDERS, "states_dir", "States folder", ""),
     row(APPEARANCE, "theme", "Color theme", "Applies when you save"),
     row(APPEARANCE, "theme_mode", "Light or dark", "System follows your desktop"),
     row(
         SAVE_SYNC,
         "sync_enabled",
         "Save sync",
-        "Sends changed saves to RomM after you play",
+        "Sends changed savegames to RomM after you play",
     ),
     number(
         SAVE_SYNC,
         "sync_delay_seconds",
         "Wait before sync",
-        "Time after the last change before a save is sent",
+        "Time after the last change before a savegame is sent",
         "seconds",
     ),
     row(
@@ -163,13 +158,11 @@ pub const CLEAR_SEARCH: &str = "Clear search";
 pub const BAD_NUMBER: &str = "Enter a number, for example 5";
 
 pub const TOOLS_TITLE: &str = "Tools";
-pub const SCAN_HELP: &str = "Finds your local games in RomM so their saves can sync.";
+pub const SCAN_HELP: &str = "Finds your local games in RomM so their savegames can sync.";
 pub const UPLOAD_LABEL: &str = "Upload local games";
 pub const UPLOAD_HELP: &str = "Adds games to RomM that it does not have yet.";
 pub const UPDATES_LABEL: &str = "Check for updates";
-pub const UPDATES_HELP: &str = "Looks for a new romhop version now.";
 pub const WHATS_NEW_LABEL: &str = "What's new";
-pub const WHATS_NEW_HELP: &str = "What changed in each version.";
 pub const OPEN_LOGS_LABEL: &str = "Open log folder";
 pub const OPEN_LOGS_HELP: &str = "Log files to attach to a bug report.";
 pub const EXPORT_LOGS_LABEL: &str = "Export logs…";
