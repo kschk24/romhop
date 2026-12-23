@@ -10,111 +10,54 @@ It does two things:
 - **Sync** RetroArch save files and savestates back to RomM automatically
   as they change.
 
-There's a [Typer](https://typer.tiangolo.com/) CLI for scripting and a desktop
-GUI (PySide6) for everyday use. Pick whichever you like — they share the same core.
+It is written in Rust: a command line for scripting and a desktop app
+([GPUI](https://www.gpui.rs/)) for everyday use. Both share the same core.
 
 ## Install
 
-### Most people — desktop app, no Python needed
+Download from the [Releases page](../../releases).
 
-Download the latest installer from the [Releases page](../../releases):
-
-- **Windows:** `romhop-setup-<version>.exe` — double-click, install (no admin needed),
-  launch from the Start Menu. Windows SmartScreen may warn "unknown publisher" the first
-  time; choose **More info → Run anyway**.
-- **Linux:** `romhop-installer-<version>-x86_64.AppImage` — make it executable
-  (`chmod +x`) and double-click (or run it). It installs RomHop to
-  `~/.local/lib/romhop` and adds a menu entry; launch RomHop from your menu afterwards.
-  To uninstall, use the "Uninstall RomHop" menu entry (or run the app with `--uninstall`);
-  your settings and saves are left untouched.
+- **Linux:** `romhop-installer-<version>-x86_64.AppImage`. Make it executable
+  (`chmod +x`) and run it. It installs romhop to `~/.local/lib/romhop`, links the
+  `romhop` command into `~/.local/bin` and adds a menu entry. To uninstall, use the
+  "Uninstall RomHop" menu entry or run `romhop --uninstall`. ROMs and saves are
+  left untouched.
+- **Windows:** not available in the Rust version yet. The last Windows release is
+  [v0.1.4](../../releases/tag/v0.1.4).
 
 Verify a download against `SHA256SUMS` on the release if you wish.
 
-On first launch the GUI runs a short setup wizard (RomM URL, API token, local
-paths) — see [Setup](#setup).
-
-### Power users — CLI via pipx
-
-If you want the `romhop` command for scripting or headless use, install with
-[pipx](https://pipx.pypa.io/). It drops romhop into an isolated environment and
-puts both `romhop` (CLI) and `romhop-gui` on your PATH — no virtualenv or manual
-PATH setup.
-
-Directly from GitHub (no clone needed):
-
-```
-pipx install "romhop[gui] @ git+https://github.com/kschk24/romhop.git@gui-desktop-pyside"
-```
-
-Or from a clone:
-
-```
-git clone -b gui-desktop-pyside https://github.com/kschk24/romhop
-cd romhop
-pipx install ".[gui]"
-```
-
-Drop the `[gui]` extra if you only want the CLI. If you don't have pipx yet:
-
-```
-pip install pipx
-pipx ensurepath
-```
-
-### Requirements
-
-- A reachable RomM instance and a client API token with `roms.read` and
-  `assets.read`/`assets.write` scope.
-- Python 3.11+ — **only** for the pipx / source install. The desktop installers
-  bundle their own runtime; you don't need Python for those.
+You need a reachable RomM instance and a client API token with `roms.read` and
+`assets.read`/`assets.write` scope.
 
 ## Setup
 
-Interactive first-time setup (RomM URL, API token, and your local paths). The
-GUI runs this as a wizard on first launch; from the CLI:
+On first launch the desktop app runs a setup wizard: RomM URL, API token and your
+local paths. It reads `retroarch.cfg` to fill in the saves and states folders, and
+offers to [scan your ROMs folder](#scan-existing-games).
+
+From the command line:
 
 ```
-romhop setup
+romhop login --url https://romm.example --token rmm_xxx
+romhop config set roms_root ~/Games/Emulation
+romhop config set saves_dir ~/.config/retroarch/saves
+romhop config set states_dir ~/.config/retroarch/states
 ```
 
 The token is stored in the OS keyring, never in a config file. Everything else
 is written to `settings.ini` (run `romhop config path` to see where).
 
-Non-interactive equivalent:
-
-```
-romhop login --url https://romm.example --token rmm_xxx
-romhop config set roms_root ~/Games/Emulation
-```
-
-`setup` reads your RetroArch `retroarch.cfg` to fill in the saves/states folders:
-on Linux/macOS it auto-locates `~/.config/retroarch/retroarch.cfg`; on Windows it
-asks for your RetroArch installation folder (where `retroarch.cfg` lives, e.g. a
-portable `D:\RetroArch`). If the cfg doesn't specify them, it prompts. The ROMs
-root has no universal default and must be set.
-
-As its last step, `setup` offers to scan your ROMs folder (see
-[Scan existing games](#scan-existing-games)) so games already on disk become
-save-syncable immediately.
-
 ## GUI
 
-Launch the desktop GUI:
+Start romhop from the app menu, or with `romhop` / `romhop gui`.
 
-```
-romhop gui          # or the Start-Menu / app-menu entry from an installer
-```
+It browses your RomM library, queues downloads, edits settings and shows sync
+status in one window. Closing the window keeps save sync running in the system
+tray; starting romhop again shows the existing window. Quit from the tray menu to
+stop sync and exit.
 
-It browses your RomM library, downloads games (single or multi-select), edits
-settings, and shows sync status — all in one window. Closing the window minimizes
-to a system-tray icon and keeps save sync running in the background; relaunching
-raises the existing window instead of starting a second copy. Quit from the tray
-menu to stop sync and exit.
-
-The look is themeable: drop a `.romhop-theme` package (a zip of `manifest.json` +
-`tokens.json`, with optional `assets/` and `theme.qss`) into the romhop config dir
-under `themes/`, then set `theme` in your settings. A broken or partial theme
-falls back to the default, so it can never brick the UI.
+The colour themes are moss, charcoal and espresso, each light and dark.
 
 ## CLI usage
 
@@ -173,8 +116,7 @@ Scanning needs no extra token scope (`roms.read`, which you already have).
 Push games that exist on disk but aren't yet in RomM up to your library. Upload
 finds your local *unmatched* games — those under `roms_root` with no corresponding
 RomM entry — and lets you select which ones to send. (The GUI exposes the same
-action as an **"Upload local games to RomM"** button in Settings, alongside Scan;
-it's disabled when `roms_root` is unset.)
+action as an **"Upload local games"** button in Settings, alongside Scan.)
 
 ```
 romhop upload                      # interactive checklist of all unmatched games
@@ -183,10 +125,9 @@ romhop upload --platform gc        # filter to one ES-DE system dir (repeatable)
 romhop upload --yes                # non-interactive: upload all resolvable, no prompt
 ```
 
-The interactive picker groups games by ES-DE system dir and defaults to nothing
-checked; use `ctrl+a` to select all. If a game's platform doesn't exist in RomM
-yet, romhop offers to create it before uploading. Games with no resolvable
-platform are shown disabled with an explanation.
+The interactive picker sorts games by ES-DE system dir and defaults to nothing
+checked; press `→` to select all. If a game's platform doesn't exist in RomM
+yet, romhop offers to create it before uploading.
 
 If a previous upload was killed mid-batch, romhop cleans up any orphaned
 in-progress uploads on the server automatically before starting the next one.
@@ -202,7 +143,7 @@ romhop config show                  # print current settings (ini)
 romhop config set <key> <value>     # romm_url, roms_root, saves_dir, states_dir,
                                     # sort_saves_by_core, sort_states_by_core,
                                     # sync_enabled, sync_delay_seconds,
-                                    # download_rate_limit_kbps, theme
+                                    # download_rate_limit_kbps, theme_mode, theme, ...
 romhop config set-platform <slug> <es-de-dir>   # override platform -> ES-DE system dir mapping
 romhop config set-core <core-folder> <es-de-dir> # map a RetroArch core folder -> ES-DE system dir
 ```
@@ -212,13 +153,17 @@ romhop config set-core <core-folder> <es-de-dir> # map a RetroArch core folder -
 
 ## Development
 
+Needs a current stable Rust toolchain. On Linux also the system libraries listed
+under "Install system libs" in [`.github/workflows/rust.yml`](.github/workflows/rust.yml).
+
 ```
-pip install -e '.[dev]'
-pytest
+cargo run -p romhop -- gui --fake    # the app with fake data
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
 ```
 
-The RomM client is tested against `httpx`'s `MockTransport`, so the suite runs
-with no network and no live server. GUI tests use `pytest-qt`.
+The tests need no network and no live server.
 
 ## Releasing (maintainers)
 

@@ -1,5 +1,4 @@
 //! Frog help menu. Art in `assets/frog.txt`.
-//! `src/romhop/_frog.py` MUST contain the same art byte for byte (a test checks it).
 //!
 //! Layout: a bold usage band across the full width, then the art in a left gutter beside the body.
 //! clap renders the body at the reduced width, so it re-wraps.
