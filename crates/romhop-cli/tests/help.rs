@@ -64,13 +64,6 @@ fn tty_prints_frog_for_top_level_and_subcommand_help() {
 }
 
 #[test]
-fn art_is_identical_to_python_source() {
-    let py = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/romhop/_frog.py")).unwrap();
-    let art = include_str!("../assets/frog.txt");
-    assert!(py.contains(art.trim_matches('\n')));
-}
-
-#[test]
 fn usage_band_then_art_beside_coloured_panels() {
     let text = render(&cli(), 100);
     let lines = plain(&text);

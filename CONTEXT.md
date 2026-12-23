@@ -2,7 +2,7 @@
 
 Syncs a self-hosted RomM library with a local ES-DE / RetroArch setup: downloads
 games into the on-disk layout ES-DE expects, and syncs RetroArch saves/savestates
-back to RomM. Typer CLI + optional PySide6 desktop GUI.
+back to RomM. Rust CLI + GPUI desktop GUI.
 
 ## Architecture (Rust)
 

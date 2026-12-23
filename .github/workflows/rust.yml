@@ -67,16 +67,12 @@ jobs:
       - name: GUI smoke (Xvfb)
         # --workspace, not -p: another package selection changes features and rebuilds GPUI.
         run: ROMHOP_GUI_SMOKE=1 WAYLAND_DISPLAY= xvfb-run -a cargo test --workspace --test smoke
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Platformdirs parity
+      - name: Settings path of v0.1.4
+        # An upgrade from the Python app keeps its settings only if this path does not move.
         run: |
-          python -m pip install platformdirs
-          expected="$(python scripts/compat_platformdirs.py)"
+          expected="${XDG_CONFIG_HOME:-$HOME/.config}/romhop/settings.ini"
           actual="$(target/debug/romhop config path)"
-          python scripts/compat_platformdirs.py --check "$actual"
-          echo "python=$expected"
+          [ "$actual" = "$expected" ] || { echo "expected $expected, got $actual" >&2; exit 1; }
 
   windows:
     runs-on: windows-latest
@@ -99,14 +95,10 @@ jobs:
         run: cargo test --workspace --exclude romhop-gui --exclude romhop-ui-model
       - name: Clippy
         run: cargo clippy --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model -- -D warnings
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Platformdirs parity
+      - name: Settings path of v0.1.4
+        # An upgrade from the Python app keeps its settings only if this path does not move.
         shell: bash
         run: |
-          python -m pip install platformdirs
-          expected="$(python scripts/compat_platformdirs.py)"
+          expected="$LOCALAPPDATA\\romhop\\romhop\\settings.ini"
           actual="$(target/debug/romhop config path)"
-          python scripts/compat_platformdirs.py --check "$actual"
-          echo "python=$expected"
+          [ "$actual" = "$expected" ] || { echo "expected $expected, got $actual" >&2; exit 1; }
