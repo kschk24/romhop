@@ -106,7 +106,8 @@ Dependabot pull requests are reviewed and merged like any other.
    git push origin vX.Y.Z
    ```
 
-CI reruns the checks, builds the AppImage, tests the upgrade from v0.1.4 and publishes the release.
+CI reruns the checks, builds the AppImage and the Windows installer, tests the upgrade from v0.1.4 on Linux and
+publishes the release.
 Nothing is published if a step fails. A tag containing a hyphen (`v0.2.0-beta.1`) creates a
 pre-release. A bad release is fixed with a new release.
 

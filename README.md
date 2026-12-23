@@ -22,8 +22,10 @@ Download from the [Releases page](../../releases).
   `romhop` command into `~/.local/bin` and adds a menu entry. To uninstall, use the
   "Uninstall RomHop" menu entry or run `romhop --uninstall`. ROMs and saves are
   left untouched.
-- **Windows:** not available in the Rust version yet. The last Windows release is
-  [v0.1.4](../../releases/tag/v0.1.4).
+- **Windows:** `romhop-setup-<version>.exe`. Run it; no administrator rights needed.
+  The file is not signed, so Windows may warn you: choose "More info", then "Run
+  anyway". It adds a Start menu entry and the `romhop` command. To uninstall, use
+  Installed apps in the Windows settings. ROMs and saves are left untouched.
 
 Verify a download against `SHA256SUMS` on the release if you wish.
 
