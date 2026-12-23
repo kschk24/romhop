@@ -23,6 +23,11 @@ pub fn login_missing(missing: LoginMissing) -> String {
     format!("{}. Open Settings or run the setup wizard.", login_lacks(missing))
 }
 
+/// The keyring did not take the token (`why` is the store's reason); the run keeps it in memory.
+pub fn token_not_stored(why: &str) -> String {
+    format!("Your keyring did not save the token ({why}). It works until you quit romhop; then enter it again.")
+}
+
 /// Why the download queue stopped.
 pub fn problem(problem: &Problem) -> String {
     match problem {

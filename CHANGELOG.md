@@ -16,6 +16,7 @@ All notable changes to romhop are documented here. Format loosely follows
 ### Fixed
 
 - Uploading games no longer makes romhop forget games that were downloaded or scanned while the upload ran, so their saves keep syncing.
+- romhop now tells you when your system keyring did not save the API token. The token still works until you quit.
 
 ## [v0.2.0-beta.2] — 2026-12-22
 

@@ -115,24 +115,30 @@ impl TokenStore for BrokenTokens {
         None
     }
     fn set(&self, _token: &str) -> Result<(), romhop_core::Error> {
-        Err(romhop_core::Error::Keyring("locked".into()))
+        Err(romhop_core::Error::TokenNotStored("locked".into()))
     }
 }
 
 #[test]
-fn failing_token_store_leaves_the_ini_untouched() {
+fn a_token_the_keyring_refuses_lasts_for_the_session_and_warns() {
+    let base = fake_romm();
     let e = env(None);
     configure(&e, "http://old.example");
-    let before = std::fs::read_to_string(&e.paths.settings_path).unwrap();
     let svc = services_with(e.paths.clone(), Arc::new(BrokenTokens));
     let mut s = svc.settings.load();
-    s.romm_url = "http://new.example".into();
-    let err = svc.settings.save_connection(&s, Some("rmm_x")).unwrap_err();
-    assert!(err.0.contains("locked"), "{err}");
-    assert_eq!(std::fs::read_to_string(&e.paths.settings_path).unwrap(), before);
-    // Blank token: nothing to store, the URL is saved.
-    svc.settings.save_connection(&s, None).unwrap();
-    assert_eq!(svc.settings.load().romm_url, "http://new.example");
+    s.romm_url = base.clone();
+    let warning = svc
+        .settings
+        .save_connection(&s, Some("good"))
+        .unwrap()
+        .expect("a warning");
+    assert!(warning.contains("locked"), "{warning}");
+    assert_eq!(svc.settings.load().romm_url, base);
+    assert!(svc.settings.has_token());
+    // Empty token = the one of this session.
+    svc.settings.test_connection(&base, "").unwrap();
+    // Blank token: nothing to store, so nothing to warn about.
+    assert_eq!(svc.settings.save_connection(&s, None).unwrap(), None);
 }
 
 #[test]

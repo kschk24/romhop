@@ -107,9 +107,10 @@ pub trait SettingsService: Send + Sync {
     fn save(&self, settings: &Settings) -> ServiceResult<()>;
     /// A token is stored in the keyring.
     fn has_token(&self) -> bool;
-    /// Save URL and token as one operation (core `save_connection`): the token goes to the keyring first,
-    /// a failure leaves `settings.ini` untouched. `None` keeps the stored token. Live: running clients pick it up.
-    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<()>;
+    /// Save URL and token as one operation (core `save_connection`). `None` keeps the stored token. Live:
+    /// running clients pick it up. `Ok(Some(warning))`: the keyring did not take the token; it works until
+    /// romhop quits and the frontend MUST show the warning.
+    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<Option<String>>;
     /// Ping RomM with these credentials (wizard "Test"; `""` token = use the stored one).
     fn test_connection(&self, url: &str, token: &str) -> ServiceResult<()>;
     fn detect_retroarch(&self) -> Option<RetroarchDetect>;

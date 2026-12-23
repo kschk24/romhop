@@ -13,7 +13,10 @@ use romhop_core::error::Error;
 use romhop_core::platform_names::PlatformNames;
 use romhop_core::romm_client::RommClient;
 use romhop_core::update::Updater;
-use romhop_core::{paths, token};
+use romhop_core::{
+    paths,
+    token::{self, SessionToken},
+};
 
 use crate::services::{AppServices, ServiceError, ServiceResult, UpdateService};
 
@@ -63,6 +66,21 @@ impl TokenStore for KeyringTokens {
     }
     fn set(&self, t: &str) -> Result<(), Error> {
         token::set_token(t)
+    }
+}
+
+/// `inner`, plus the token it did not take (`SessionToken`), so this run keeps working.
+struct WithSession {
+    inner: Arc<dyn TokenStore>,
+    session: SessionToken,
+}
+
+impl TokenStore for WithSession {
+    fn get(&self) -> Option<String> {
+        self.session.get(|| self.inner.get())
+    }
+    fn set(&self, t: &str) -> Result<(), Error> {
+        self.session.set(t, |t| self.inner.set(t))
     }
 }
 
@@ -171,6 +189,10 @@ pub fn services() -> AppServices {
 
 /// Real services on explicit paths and token store (tests, isolated runs).
 pub fn services_with(paths: RealPaths, tokens: Arc<dyn TokenStore>) -> AppServices {
+    let tokens = Arc::new(WithSession {
+        inner: tokens,
+        session: SessionToken::default(),
+    });
     let shared = Arc::new(Shared::new(paths, tokens));
     let updater = Updater::from_env(env!("CARGO_PKG_VERSION"), shared.paths.cache_dir.clone());
     AppServices {

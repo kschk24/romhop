@@ -456,6 +456,8 @@ impl DownloadService for FakeDownloads {
 pub struct FakeSettings {
     pub settings: Mutex<Settings>,
     pub token: Mutex<Option<String>>,
+    /// What `save_connection` warns when it was given a token.
+    pub token_warning: Mutex<Option<String>>,
     /// `test_connection` succeeds only while true.
     pub ping_ok: Mutex<bool>,
     /// Number of `save` calls.
@@ -472,6 +474,7 @@ impl FakeSettings {
         Self {
             settings: Mutex::new(settings),
             token: Mutex::new(token.map(str::to_owned)),
+            token_warning: Mutex::new(None),
             ping_ok: Mutex::new(true),
             saves: AtomicUsize::new(0),
             retroarch: None,
@@ -499,11 +502,12 @@ impl SettingsService for FakeSettings {
     fn has_token(&self) -> bool {
         lock(&self.token).as_deref().is_some_and(|t| !t.is_empty())
     }
-    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<()> {
+    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<Option<String>> {
         if let Some(token) = token {
             *lock(&self.token) = Some(token.to_owned());
         }
-        self.save(settings)
+        self.save(settings)?;
+        Ok(token.and_then(|_| lock(&self.token_warning).clone()))
     }
     /// Fails with "Connection failed" unless `ping_ok`.
     fn test_connection(&self, _url: &str, _token: &str) -> ServiceResult<()> {
