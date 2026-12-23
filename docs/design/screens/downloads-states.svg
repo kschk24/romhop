@@ -6,7 +6,8 @@
 <text x="24" y="36.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Top card at 1280 px</text>
 <text x="24" y="64.2" font-size="12" fill="#a69e8d" xml:space="preserve">Downloading</text>
 <rect x="24" y="72" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="80" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="80" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="80" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="104.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="104.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">4.0 MB/s</text>
 <path d="M756 172L756.0 152.4L778.4 144.0L800.7 137.3L823.1 139.5L845.4 132.8L867.8 130.6L890.1 135.0L912.5 160.8L934.8 154.1L957.2 138.4L979.5 131.7L1001.9 128.3L1024.2 130.6L1046.6 127.2L1068.9 129.4L1091.3 126.1L1113.6 127.8L1136.0 127.2L1136 172z" fill="#f7d145" fill-opacity=".15"/>
@@ -20,17 +21,18 @@
 <rect x="65.5" y="154" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="104.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="104.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="118" width="589" height="8" rx="4" fill="#383b2e"/>
-<rect x="143" y="118" width="365.18" height="8" rx="4" fill="#f7d145"/>
+<rect x="143" y="118" width="573" height="8" rx="4" fill="#383b2e"/>
+<rect x="143" y="118" width="355.26" height="8" rx="4" fill="#f7d145"/>
 <text x="143" y="146.2" font-size="12" fill="#ede8d8" xml:space="preserve">62% · 1.3 of 2.1 GB</text>
-<text x="732" y="146.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min left</text>
+<text x="716" y="146.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min left</text>
 <rect x="143" y="164" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="155" y="182.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
 <rect x="214" y="164" width="71" height="28" rx="3" fill="#383b2e"/>
 <text x="226" y="182.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="24" y="240.2" font-size="12" fill="#a69e8d" xml:space="preserve">Downloading, size unknown</text>
 <rect x="24" y="248" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="256" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="256" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="256" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="280.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="280.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">4.0 MB/s</text>
 <path d="M756 348L756.0 328.4L778.4 320.0L800.7 313.3L823.1 315.5L845.4 308.8L867.8 306.6L890.1 311.0L912.5 336.8L934.8 330.1L957.2 314.4L979.5 307.7L1001.9 304.3L1024.2 306.6L1046.6 303.2L1068.9 305.4L1091.3 302.1L1113.6 303.8L1136.0 303.2L1136 348z" fill="#f7d145" fill-opacity=".15"/>
@@ -44,8 +46,8 @@
 <rect x="65.5" y="330" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="280.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="280.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="294" width="589" height="8" rx="4" fill="#383b2e"/>
-<rect x="349.15" y="294" width="176.7" height="8" rx="4" fill="#f7d145"/>
+<rect x="143" y="294" width="573" height="8" rx="4" fill="#383b2e"/>
+<rect x="343.55" y="294" width="171.9" height="8" rx="4" fill="#f7d145"/>
 <text x="143" y="322.2" font-size="12" fill="#ede8d8" xml:space="preserve">1.3 GB</text>
 <rect x="143" y="340" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="155" y="358.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
@@ -53,7 +55,8 @@
 <text x="226" y="358.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="24" y="416.2" font-size="12" fill="#a69e8d" xml:space="preserve">Connecting</text>
 <rect x="24" y="424" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="432" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="432" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="432" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="456.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="456.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 524L756.0 491.5L778.4 484.8L800.7 482.6L823.1 487.0L845.4 512.8L867.8 506.1L890.1 490.4L912.5 483.7L934.8 480.3L957.2 482.6L979.5 479.2L1001.9 481.4L1024.2 478.1L1046.6 479.8L1068.9 479.2L1091.3 524.0L1113.6 524.0L1136.0 524.0L1136 524z" fill="#f7d145" fill-opacity=".15"/>
@@ -67,7 +70,7 @@
 <rect x="65.5" y="506" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="456.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="456.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="470" width="589" height="8" rx="4" fill="#383b2e"/>
+<rect x="143" y="470" width="573" height="8" rx="4" fill="#383b2e"/>
 <text x="143" y="498.2" font-size="12" fill="#ede8d8" xml:space="preserve">Connecting…</text>
 <rect x="143" y="516" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="155" y="534.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
@@ -75,7 +78,8 @@
 <text x="226" y="534.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="24" y="592.2" font-size="12" fill="#a69e8d" xml:space="preserve">Finishing</text>
 <rect x="24" y="600" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="608" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="608" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="608" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="632.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="632.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 700L756.0 667.5L778.4 660.8L800.7 658.6L823.1 663.0L845.4 688.8L867.8 682.1L890.1 666.4L912.5 659.7L934.8 656.3L957.2 658.6L979.5 655.2L1001.9 657.4L1024.2 654.1L1046.6 655.8L1068.9 655.2L1091.3 700.0L1113.6 700.0L1136.0 700.0L1136 700z" fill="#f7d145" fill-opacity=".15"/>
@@ -89,8 +93,8 @@
 <rect x="65.5" y="682" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="632.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="632.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="646" width="589" height="8" rx="4" fill="#383b2e"/>
-<rect x="143" y="646" width="589" height="8" rx="4" fill="#f7d145"/>
+<rect x="143" y="646" width="573" height="8" rx="4" fill="#383b2e"/>
+<rect x="143" y="646" width="573" height="8" rx="4" fill="#f7d145"/>
 <text x="143" y="674.2" font-size="12" fill="#ede8d8" xml:space="preserve">Finishing…</text>
 <rect x="143" y="692" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="155" y="710.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
@@ -98,7 +102,8 @@
 <text x="249.5" y="710.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancel</text>
 <text x="24" y="768.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopping: pausing</text>
 <rect x="24" y="776" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="784" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="784" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="784" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="808.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="808.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 876L756.0 843.5L778.4 836.8L800.7 834.6L823.1 839.0L845.4 864.8L867.8 858.1L890.1 842.4L912.5 835.7L934.8 832.3L957.2 834.6L979.5 831.2L1001.9 833.4L1024.2 830.1L1046.6 831.8L1068.9 831.2L1091.3 876.0L1113.6 876.0L1136.0 876.0L1136 876z" fill="#f7d145" fill-opacity=".15"/>
@@ -112,8 +117,8 @@
 <rect x="65.5" y="858" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="808.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="808.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="822" width="589" height="8" rx="4" fill="#383b2e"/>
-<rect x="143" y="822" width="365.18" height="8" rx="4" fill="#f7d145"/>
+<rect x="143" y="822" width="573" height="8" rx="4" fill="#383b2e"/>
+<rect x="143" y="822" width="355.26" height="8" rx="4" fill="#f7d145"/>
 <text x="143" y="850.2" font-size="12" fill="#ede8d8" xml:space="preserve">Pausing…</text>
 <rect x="143.5" y="868.5" width="62" height="27" rx="2.5" fill="none" stroke="#383b2e" stroke-width="1"/>
 <text x="174.5" y="886.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Pause</text>
@@ -121,7 +126,8 @@
 <text x="249.5" y="886.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancel</text>
 <text x="24" y="944.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopping: cancelling</text>
 <rect x="24" y="952" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="960" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="960" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="960" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="984.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="984.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 1052L756.0 1019.5L778.4 1012.8L800.7 1010.6L823.1 1015.0L845.4 1040.8L867.8 1034.1L890.1 1018.4L912.5 1011.7L934.8 1008.3L957.2 1010.6L979.5 1007.2L1001.9 1009.4L1024.2 1006.1L1046.6 1007.8L1068.9 1007.2L1091.3 1052.0L1113.6 1052.0L1136.0 1052.0L1136 1052z" fill="#f7d145" fill-opacity=".15"/>
@@ -135,8 +141,8 @@
 <rect x="65.5" y="1034" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="984.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="984.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="998" width="589" height="8" rx="4" fill="#383b2e"/>
-<rect x="143" y="998" width="365.18" height="8" rx="4" fill="#f7d145"/>
+<rect x="143" y="998" width="573" height="8" rx="4" fill="#383b2e"/>
+<rect x="143" y="998" width="355.26" height="8" rx="4" fill="#f7d145"/>
 <text x="143" y="1026.2" font-size="12" fill="#ede8d8" xml:space="preserve">Cancelling…</text>
 <rect x="143.5" y="1044.5" width="62" height="27" rx="2.5" fill="none" stroke="#383b2e" stroke-width="1"/>
 <text x="174.5" y="1062.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Pause</text>
@@ -144,7 +150,8 @@
 <text x="249.5" y="1062.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancel</text>
 <text x="24" y="1120.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused</text>
 <rect x="24" y="1128" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="1136" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="1136" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="1136" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="1160.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="1160.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 1228L756.0 1195.5L778.4 1188.8L800.7 1186.6L823.1 1191.0L845.4 1216.8L867.8 1210.1L890.1 1194.4L912.5 1187.7L934.8 1184.3L957.2 1186.6L979.5 1183.2L1001.9 1185.4L1024.2 1182.1L1046.6 1183.8L1068.9 1183.2L1091.3 1228.0L1113.6 1228.0L1136.0 1228.0L1136 1228z" fill="#f7d145" fill-opacity=".15"/>
@@ -158,8 +165,8 @@
 <rect x="65.5" y="1210" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="143" y="1160.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="1160.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="143" y="1174" width="589" height="8" rx="4" fill="#383b2e"/>
-<rect x="143" y="1174" width="365.18" height="8" rx="4" fill="#f7d145"/>
+<rect x="143" y="1174" width="573" height="8" rx="4" fill="#383b2e"/>
+<rect x="143" y="1174" width="355.26" height="8" rx="4" fill="#f7d145"/>
 <text x="143" y="1202.2" font-size="12" fill="#ede8d8" xml:space="preserve">Paused</text>
 <rect x="143" y="1220" width="71" height="28" rx="3" fill="#f7d145"/>
 <text x="155" y="1238.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Resume</text>
@@ -167,7 +174,8 @@
 <text x="234" y="1238.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="24" y="1296.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused, update at the front</text>
 <rect x="24" y="1304" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="1312" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="1312" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="1312" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="1336.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="1336.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 1404L756.0 1371.5L778.4 1364.8L800.7 1362.6L823.1 1367.0L845.4 1392.8L867.8 1386.1L890.1 1370.4L912.5 1363.7L934.8 1360.3L957.2 1362.6L979.5 1359.2L1001.9 1361.4L1024.2 1358.1L1046.6 1359.8L1068.9 1359.2L1091.3 1404.0L1113.6 1404.0L1136.0 1404.0L1136 1404z" fill="#f7d145" fill-opacity=".15"/>
@@ -183,7 +191,8 @@
 <text x="155" y="1414.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Resume</text>
 <text x="24" y="1472.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: RomM not reachable</text>
 <rect x="24" y="1480" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="1488" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="1488" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="1488" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="1512.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="1512.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 1580L756.0 1547.5L778.4 1540.8L800.7 1538.6L823.1 1543.0L845.4 1568.8L867.8 1562.1L890.1 1546.4L912.5 1539.7L934.8 1536.3L957.2 1538.6L979.5 1535.2L1001.9 1537.4L1024.2 1534.1L1046.6 1535.8L1068.9 1535.2L1091.3 1580.0L1113.6 1580.0L1136.0 1580.0L1136 1580z" fill="#f7d145" fill-opacity=".15"/>
@@ -203,7 +212,8 @@
 <text x="155" y="1596.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <text x="24" y="1648.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: token rejected</text>
 <rect x="24" y="1656" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="1664" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="1664" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="1664" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="1688.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="1688.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 1756L756.0 1723.5L778.4 1716.8L800.7 1714.6L823.1 1719.0L845.4 1744.8L867.8 1738.1L890.1 1722.4L912.5 1715.7L934.8 1712.3L957.2 1714.6L979.5 1711.2L1001.9 1713.4L1024.2 1710.1L1046.6 1711.8L1068.9 1711.2L1091.3 1756.0L1113.6 1756.0L1136.0 1756.0L1136 1756z" fill="#f7d145" fill-opacity=".15"/>
@@ -225,7 +235,8 @@
 <text x="257" y="1772.55" font-size="13" fill="#ede8d8" xml:space="preserve">Open Settings</text>
 <text x="24" y="1824.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: ROMs folder unusable</text>
 <rect x="24" y="1832" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="1840" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="1840" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="1840" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="1864.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="1864.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 1932L756.0 1899.5L778.4 1892.8L800.7 1890.6L823.1 1895.0L845.4 1920.8L867.8 1914.1L890.1 1898.4L912.5 1891.7L934.8 1888.3L957.2 1890.6L979.5 1887.2L1001.9 1889.4L1024.2 1886.1L1046.6 1887.8L1068.9 1887.2L1091.3 1932.0L1113.6 1932.0L1136.0 1932.0L1136 1932z" fill="#f7d145" fill-opacity=".15"/>
@@ -240,15 +251,16 @@
 <text x="143" y="1860.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="233" y="1860.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
 <path d="M150 1869l6.5 11.5h-13zM150 1873.5v3M150 1878.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="165" y="1879.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder '/mnt/roms' is not writable — no write permission on '/mnt/roms'.</text>
-<text x="165" y="1894.2" font-size="12" fill="#ef6662" xml:space="preserve">Pick a folder you own, e.g. under your home directory.</text>
+<text x="165" y="1879.2" font-size="12" fill="#ef6662" xml:space="preserve">ROMs folder '/mnt/roms' is not writable — no write permission on</text>
+<text x="165" y="1894.2" font-size="12" fill="#ef6662" xml:space="preserve">'/mnt/roms'. Pick a folder you own, e.g. under your home directory.</text>
 <rect x="143" y="1930" width="94" height="28" rx="3" fill="#383b2e"/>
 <text x="155" y="1948.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <rect x="245" y="1930" width="125" height="28" rx="3" fill="#383b2e"/>
 <text x="257" y="1948.55" font-size="13" fill="#ede8d8" xml:space="preserve">Open Settings</text>
 <text x="24" y="2000.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: disk full</text>
 <rect x="24" y="2008" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="2016" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="2016" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="2016" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="2040.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="2040.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 2108L756.0 2075.5L778.4 2068.8L800.7 2066.6L823.1 2071.0L845.4 2096.8L867.8 2090.1L890.1 2074.4L912.5 2067.7L934.8 2064.3L957.2 2066.6L979.5 2063.2L1001.9 2065.4L1024.2 2062.1L1046.6 2063.8L1068.9 2063.2L1091.3 2108.0L1113.6 2108.0L1136.0 2108.0L1136 2108z" fill="#f7d145" fill-opacity=".15"/>
@@ -268,7 +280,8 @@
 <text x="155" y="2124.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <text x="24" y="2176.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: other server</text>
 <rect x="24" y="2184" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="2192" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="2192" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="2192" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="2216.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="2216.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 2284L756.0 2251.5L778.4 2244.8L800.7 2242.6L823.1 2247.0L845.4 2272.8L867.8 2266.1L890.1 2250.4L912.5 2243.7L934.8 2240.3L957.2 2242.6L979.5 2239.2L1001.9 2241.4L1024.2 2238.1L1046.6 2239.8L1068.9 2239.2L1091.3 2284.0L1113.6 2284.0L1136.0 2284.0L1136 2284z" fill="#f7d145" fill-opacity=".15"/>
@@ -290,7 +303,8 @@
 <text x="249" y="2300.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove all</text>
 <text x="24" y="2352.2" font-size="12" fill="#a69e8d" xml:space="preserve">Installing the update</text>
 <rect x="24" y="2360" width="1144" height="140" rx="6" fill="#1b1d13"/>
-<rect x="40" y="2368" width="1112" height="124" rx="6" fill="#2a2d20"/>
+<rect x="40" y="2368" width="692" height="124" rx="6" fill="#2a2d20"/>
+<rect x="740" y="2368" width="412" height="124" rx="6" fill="#2a2d20"/>
 <text x="756" y="2392.2" font-size="12" fill="#a69e8d" xml:space="preserve">Speed, last 5 minutes</text>
 <text x="1136" y="2392.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M756 2460L756.0 2427.5L778.4 2420.8L800.7 2418.6L823.1 2423.0L845.4 2448.8L867.8 2442.1L890.1 2426.4L912.5 2419.7L934.8 2416.3L957.2 2418.6L979.5 2415.2L1001.9 2417.4L1024.2 2414.1L1046.6 2415.8L1068.9 2415.2L1091.3 2460.0L1113.6 2460.0L1136.0 2460.0L1136 2460z" fill="#f7d145" fill-opacity=".15"/>
@@ -304,7 +318,8 @@
 <text x="24" y="2528.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Top card at 820 px</text>
 <text x="24" y="2556.2" font-size="12" fill="#a69e8d" xml:space="preserve">Downloading</text>
 <rect x="24" y="2564" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="2572" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="2572" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="2572" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="2596.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="2596.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">4.0 MB/s</text>
 <path d="M468 2664L468.0 2644.4L479.8 2636.0L491.5 2629.3L503.3 2631.5L515.1 2624.8L526.8 2622.6L538.6 2627.0L550.4 2652.8L562.1 2646.1L573.9 2630.4L585.6 2623.7L597.4 2620.3L609.2 2622.6L620.9 2619.2L632.7 2621.4L644.5 2618.1L656.2 2619.8L668.0 2619.2L668 2664z" fill="#f7d145" fill-opacity=".15"/>
@@ -318,17 +333,18 @@
 <rect x="57.5" y="2646" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="135" y="2596.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="225" y="2596.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="135" y="2610" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="135" y="2610" width="191.58" height="8" rx="4" fill="#f7d145"/>
+<rect x="135" y="2610" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="135" y="2610" width="181.66" height="8" rx="4" fill="#f7d145"/>
 <text x="135" y="2638.2" font-size="12" fill="#ede8d8" xml:space="preserve">62% · 1.3 of 2.1 GB</text>
-<text x="444" y="2638.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min</text>
+<text x="428" y="2638.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min</text>
 <rect x="135" y="2656" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="147" y="2674.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
 <rect x="206" y="2656" width="71" height="28" rx="3" fill="#383b2e"/>
 <text x="218" y="2674.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="708" y="2556.2" font-size="12" fill="#a69e8d" xml:space="preserve">Downloading, size unknown</text>
 <rect x="708" y="2564" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="2572" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="2572" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="2572" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="2596.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="2596.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">4.0 MB/s</text>
 <path d="M1152 2664L1152.0 2644.4L1163.8 2636.0L1175.5 2629.3L1187.3 2631.5L1199.1 2624.8L1210.8 2622.6L1222.6 2627.0L1234.4 2652.8L1246.1 2646.1L1257.9 2630.4L1269.6 2623.7L1281.4 2620.3L1293.2 2622.6L1304.9 2619.2L1316.7 2621.4L1328.5 2618.1L1340.2 2619.8L1352.0 2619.2L1352 2664z" fill="#f7d145" fill-opacity=".15"/>
@@ -342,8 +358,8 @@
 <rect x="741.5" y="2646" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="819" y="2596.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="909" y="2596.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="819" y="2610" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="927.15" y="2610" width="92.7" height="8" rx="4" fill="#f7d145"/>
+<rect x="819" y="2610" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="921.55" y="2610" width="87.9" height="8" rx="4" fill="#f7d145"/>
 <text x="819" y="2638.2" font-size="12" fill="#ede8d8" xml:space="preserve">1.3 GB</text>
 <rect x="819" y="2656" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="831" y="2674.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
@@ -351,7 +367,8 @@
 <text x="902" y="2674.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="24" y="2732.2" font-size="12" fill="#a69e8d" xml:space="preserve">Connecting</text>
 <rect x="24" y="2740" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="2748" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="2748" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="2748" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="2772.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="2772.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M468 2840L468.0 2807.5L479.8 2800.8L491.5 2798.6L503.3 2803.0L515.1 2828.8L526.8 2822.1L538.6 2806.4L550.4 2799.7L562.1 2796.3L573.9 2798.6L585.6 2795.2L597.4 2797.4L609.2 2794.1L620.9 2795.8L632.7 2795.2L644.5 2840.0L656.2 2840.0L668.0 2840.0L668 2840z" fill="#f7d145" fill-opacity=".15"/>
@@ -365,7 +382,7 @@
 <rect x="57.5" y="2822" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="135" y="2772.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="225" y="2772.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="135" y="2786" width="309" height="8" rx="4" fill="#383b2e"/>
+<rect x="135" y="2786" width="293" height="8" rx="4" fill="#383b2e"/>
 <text x="135" y="2814.2" font-size="12" fill="#ede8d8" xml:space="preserve">Connecting…</text>
 <rect x="135" y="2832" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="147" y="2850.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
@@ -373,7 +390,8 @@
 <text x="218" y="2850.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="708" y="2732.2" font-size="12" fill="#a69e8d" xml:space="preserve">Finishing</text>
 <rect x="708" y="2740" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="2748" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="2748" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="2748" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="2772.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="2772.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M1152 2840L1152.0 2807.5L1163.8 2800.8L1175.5 2798.6L1187.3 2803.0L1199.1 2828.8L1210.8 2822.1L1222.6 2806.4L1234.4 2799.7L1246.1 2796.3L1257.9 2798.6L1269.6 2795.2L1281.4 2797.4L1293.2 2794.1L1304.9 2795.8L1316.7 2795.2L1328.5 2840.0L1340.2 2840.0L1352.0 2840.0L1352 2840z" fill="#f7d145" fill-opacity=".15"/>
@@ -387,8 +405,8 @@
 <rect x="741.5" y="2822" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="819" y="2772.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="909" y="2772.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="819" y="2786" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="819" y="2786" width="309" height="8" rx="4" fill="#f7d145"/>
+<rect x="819" y="2786" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="819" y="2786" width="293" height="8" rx="4" fill="#f7d145"/>
 <text x="819" y="2814.2" font-size="12" fill="#ede8d8" xml:space="preserve">Finishing…</text>
 <rect x="819" y="2832" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="831" y="2850.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
@@ -396,7 +414,8 @@
 <text x="925.5" y="2850.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancel</text>
 <text x="24" y="2908.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopping: pausing</text>
 <rect x="24" y="2916" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="2924" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="2924" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="2924" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="2948.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="2948.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M468 3016L468.0 2983.5L479.8 2976.8L491.5 2974.6L503.3 2979.0L515.1 3004.8L526.8 2998.1L538.6 2982.4L550.4 2975.7L562.1 2972.3L573.9 2974.6L585.6 2971.2L597.4 2973.4L609.2 2970.1L620.9 2971.8L632.7 2971.2L644.5 3016.0L656.2 3016.0L668.0 3016.0L668 3016z" fill="#f7d145" fill-opacity=".15"/>
@@ -410,8 +429,8 @@
 <rect x="57.5" y="2998" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="135" y="2948.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="225" y="2948.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="135" y="2962" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="135" y="2962" width="191.58" height="8" rx="4" fill="#f7d145"/>
+<rect x="135" y="2962" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="135" y="2962" width="181.66" height="8" rx="4" fill="#f7d145"/>
 <text x="135" y="2990.2" font-size="12" fill="#ede8d8" xml:space="preserve">Pausing…</text>
 <rect x="135.5" y="3008.5" width="62" height="27" rx="2.5" fill="none" stroke="#383b2e" stroke-width="1"/>
 <text x="166.5" y="3026.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Pause</text>
@@ -419,7 +438,8 @@
 <text x="241.5" y="3026.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancel</text>
 <text x="708" y="2908.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopping: cancelling</text>
 <rect x="708" y="2916" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="2924" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="2924" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="2924" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="2948.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="2948.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M1152 3016L1152.0 2983.5L1163.8 2976.8L1175.5 2974.6L1187.3 2979.0L1199.1 3004.8L1210.8 2998.1L1222.6 2982.4L1234.4 2975.7L1246.1 2972.3L1257.9 2974.6L1269.6 2971.2L1281.4 2973.4L1293.2 2970.1L1304.9 2971.8L1316.7 2971.2L1328.5 3016.0L1340.2 3016.0L1352.0 3016.0L1352 3016z" fill="#f7d145" fill-opacity=".15"/>
@@ -433,8 +453,8 @@
 <rect x="741.5" y="2998" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="819" y="2948.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="909" y="2948.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="819" y="2962" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="819" y="2962" width="191.58" height="8" rx="4" fill="#f7d145"/>
+<rect x="819" y="2962" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="819" y="2962" width="181.66" height="8" rx="4" fill="#f7d145"/>
 <text x="819" y="2990.2" font-size="12" fill="#ede8d8" xml:space="preserve">Cancelling…</text>
 <rect x="819.5" y="3008.5" width="62" height="27" rx="2.5" fill="none" stroke="#383b2e" stroke-width="1"/>
 <text x="850.5" y="3026.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Pause</text>
@@ -442,7 +462,8 @@
 <text x="925.5" y="3026.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancel</text>
 <text x="24" y="3084.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused</text>
 <rect x="24" y="3092" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="3100" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="3100" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="3100" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="3124.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="3124.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M468 3192L468.0 3159.5L479.8 3152.8L491.5 3150.6L503.3 3155.0L515.1 3180.8L526.8 3174.1L538.6 3158.4L550.4 3151.7L562.1 3148.3L573.9 3150.6L585.6 3147.2L597.4 3149.4L609.2 3146.1L620.9 3147.8L632.7 3147.2L644.5 3192.0L656.2 3192.0L668.0 3192.0L668 3192z" fill="#f7d145" fill-opacity=".15"/>
@@ -456,8 +477,8 @@
 <rect x="57.5" y="3174" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="135" y="3124.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="225" y="3124.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="135" y="3138" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="135" y="3138" width="191.58" height="8" rx="4" fill="#f7d145"/>
+<rect x="135" y="3138" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="135" y="3138" width="181.66" height="8" rx="4" fill="#f7d145"/>
 <text x="135" y="3166.2" font-size="12" fill="#ede8d8" xml:space="preserve">Paused</text>
 <rect x="135" y="3184" width="71" height="28" rx="3" fill="#f7d145"/>
 <text x="147" y="3202.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Resume</text>
@@ -465,7 +486,8 @@
 <text x="226" y="3202.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="708" y="3084.2" font-size="12" fill="#a69e8d" xml:space="preserve">Paused, update at the front</text>
 <rect x="708" y="3092" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="3100" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="3100" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="3100" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="3124.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="3124.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M1152 3192L1152.0 3159.5L1163.8 3152.8L1175.5 3150.6L1187.3 3155.0L1199.1 3180.8L1210.8 3174.1L1222.6 3158.4L1234.4 3151.7L1246.1 3148.3L1257.9 3150.6L1269.6 3147.2L1281.4 3149.4L1293.2 3146.1L1304.9 3147.8L1316.7 3147.2L1328.5 3192.0L1340.2 3192.0L1352.0 3192.0L1352 3192z" fill="#f7d145" fill-opacity=".15"/>
@@ -475,14 +497,15 @@
 <text x="1352" y="3210.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">Peak 4.2</text>
 <rect x="728" y="3112" width="75" height="100" rx="6" fill="#383b2e"/>
 <path d="M765.5 3156v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M760.0 3167.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="819" y="3124.2" font-size="12" fill="#ede8d8" xml:space="preserve">romhop v1.3.0 installs here and restarts.</text>
-<text x="819" y="3142.2" font-size="12" fill="#ede8d8" xml:space="preserve">Later games continue after that.</text>
+<text x="819" y="3124.2" font-size="12" fill="#ede8d8" xml:space="preserve">romhop v1.3.0 installs here and</text>
+<text x="819" y="3142.2" font-size="12" fill="#ede8d8" xml:space="preserve">restarts. Later games continue after…</text>
 <text x="819" y="3166.2" font-size="12" fill="#ede8d8" xml:space="preserve">Paused</text>
 <rect x="819" y="3184" width="71" height="28" rx="3" fill="#f7d145"/>
 <text x="831" y="3202.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Resume</text>
 <text x="24" y="3260.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: RomM not reachable</text>
 <rect x="24" y="3268" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="3276" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="3276" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="3276" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="3300.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="3300.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M468 3368L468.0 3335.5L479.8 3328.8L491.5 3326.6L503.3 3331.0L515.1 3356.8L526.8 3350.1L538.6 3334.4L550.4 3327.7L562.1 3324.3L573.9 3326.6L585.6 3323.2L597.4 3325.4L609.2 3322.1L620.9 3323.8L632.7 3323.2L644.5 3368.0L656.2 3368.0L668.0 3368.0L668 3368z" fill="#f7d145" fill-opacity=".15"/>
@@ -503,7 +526,8 @@
 <text x="147" y="3384.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <text x="708" y="3260.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: token rejected</text>
 <rect x="708" y="3268" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="3276" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="3276" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="3276" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="3300.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="3300.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M1152 3368L1152.0 3335.5L1163.8 3328.8L1175.5 3326.6L1187.3 3331.0L1199.1 3356.8L1210.8 3350.1L1222.6 3334.4L1234.4 3327.7L1246.1 3324.3L1257.9 3326.6L1269.6 3323.2L1281.4 3325.4L1293.2 3322.1L1304.9 3323.8L1316.7 3323.2L1328.5 3368.0L1340.2 3368.0L1352.0 3368.0L1352 3368z" fill="#f7d145" fill-opacity=".15"/>
@@ -525,7 +549,8 @@
 <text x="933" y="3384.55" font-size="13" fill="#ede8d8" xml:space="preserve">Open Settings</text>
 <text x="24" y="3436.2" font-size="12" fill="#a69e8d" xml:space="preserve">ROMs folder unusable, longest text: cut after 4 lines</text>
 <rect x="24" y="3444" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="3452" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="3452" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="3452" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="3476.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="3476.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M468 3544L468.0 3511.5L479.8 3504.8L491.5 3502.6L503.3 3507.0L515.1 3532.8L526.8 3526.1L538.6 3510.4L550.4 3503.7L562.1 3500.3L573.9 3502.6L585.6 3499.2L597.4 3501.4L609.2 3498.1L620.9 3499.8L632.7 3499.2L644.5 3544.0L656.2 3544.0L668.0 3544.0L668 3544z" fill="#f7d145" fill-opacity=".15"/>
@@ -550,7 +575,8 @@
 <text x="249" y="3560.55" font-size="13" fill="#ede8d8" xml:space="preserve">Open Settings</text>
 <text x="708" y="3436.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: disk full</text>
 <rect x="708" y="3444" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="3452" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="3452" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="3452" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="3476.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="3476.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M1152 3544L1152.0 3511.5L1163.8 3504.8L1175.5 3502.6L1187.3 3507.0L1199.1 3532.8L1210.8 3526.1L1222.6 3510.4L1234.4 3503.7L1246.1 3500.3L1257.9 3502.6L1269.6 3499.2L1281.4 3501.4L1293.2 3498.1L1304.9 3499.8L1316.7 3499.2L1328.5 3544.0L1340.2 3544.0L1352.0 3544.0L1352 3544z" fill="#f7d145" fill-opacity=".15"/>
@@ -565,13 +591,14 @@
 <text x="819" y="3472.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="909" y="3472.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
 <path d="M826 3481l6.5 11.5h-13zM826 3485.5v3M826 3490.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="841" y="3491.2" font-size="12" fill="#ef6662" xml:space="preserve">The disk is full. Free some space, then</text>
-<text x="841" y="3506.2" font-size="12" fill="#ef6662" xml:space="preserve">try again.</text>
+<text x="841" y="3491.2" font-size="12" fill="#ef6662" xml:space="preserve">The disk is full. Free some space,</text>
+<text x="841" y="3506.2" font-size="12" fill="#ef6662" xml:space="preserve">then try again.</text>
 <rect x="819" y="3542" width="94" height="28" rx="3" fill="#383b2e"/>
 <text x="831" y="3560.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <text x="24" y="3612.2" font-size="12" fill="#a69e8d" xml:space="preserve">Stopped by a problem: other server</text>
 <rect x="24" y="3620" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="32" y="3628" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="32" y="3628" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="452" y="3628" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="468" y="3652.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="668" y="3652.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M468 3720L468.0 3687.5L479.8 3680.8L491.5 3678.6L503.3 3683.0L515.1 3708.8L526.8 3702.1L538.6 3686.4L550.4 3679.7L562.1 3676.3L573.9 3678.6L585.6 3675.2L597.4 3677.4L609.2 3674.1L620.9 3675.8L632.7 3675.2L644.5 3720.0L656.2 3720.0L668.0 3720.0L668 3720z" fill="#f7d145" fill-opacity=".15"/>
@@ -594,7 +621,8 @@
 <text x="241" y="3736.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove all</text>
 <text x="708" y="3612.2" font-size="12" fill="#a69e8d" xml:space="preserve">Installing the update</text>
 <rect x="708" y="3620" width="668" height="140" rx="6" fill="#1b1d13"/>
-<rect x="716" y="3628" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="716" y="3628" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="1136" y="3628" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="1152" y="3652.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="1352" y="3652.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">0.0 MB/s</text>
 <path d="M1152 3720L1152.0 3687.5L1163.8 3680.8L1175.5 3678.6L1187.3 3683.0L1199.1 3708.8L1210.8 3702.1L1222.6 3686.4L1234.4 3679.7L1246.1 3676.3L1257.9 3678.6L1269.6 3675.2L1281.4 3677.4L1293.2 3674.1L1304.9 3675.8L1316.7 3675.2L1328.5 3720.0L1340.2 3720.0L1352.0 3720.0L1352 3720z" fill="#f7d145" fill-opacity=".15"/>

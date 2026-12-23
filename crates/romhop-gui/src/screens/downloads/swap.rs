@@ -19,8 +19,6 @@ use crate::widgets::cover::cover_box;
 pub(super) enum Part {
     List,
     Card,
-    /// The column of the card's texts; a game's box on the card ends where it does.
-    CardText,
     CardCover,
     CardName,
     CardPlatform,
@@ -59,12 +57,8 @@ impl Layout {
     }
 
     pub fn card(&self) -> Option<Pose> {
-        let (card, text) = (self.get(Part::Card)?, self.get(Part::CardText)?);
         Some(Pose {
-            panel: Area {
-                w: text.x + text.w - card.x,
-                ..card
-            },
+            panel: self.get(Part::Card)?,
             cover: self.get(Part::CardCover)?,
             name: self.get(Part::CardName)?,
             platform: self.get(Part::CardPlatform)?,

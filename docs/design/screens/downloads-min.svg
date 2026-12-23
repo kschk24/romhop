@@ -24,7 +24,8 @@
 <rect x="68" y="104" width="684" height="436" rx="6" fill="#1b1d13"/>
 <text x="84" y="137.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Downloads</text>
 <text x="188" y="137.2" font-size="12" fill="#a69e8d" xml:space="preserve">6 games left · 4.9 GB · about 20 min</text>
-<rect x="84" y="156" width="652" height="124" rx="6" fill="#2a2d20"/>
+<rect x="84" y="156" width="412" height="124" rx="6" fill="#2a2d20"/>
+<rect x="504" y="156" width="232" height="124" rx="6" fill="#2a2d20"/>
 <text x="520" y="180.2" font-size="12" fill="#a69e8d" xml:space="preserve">Last 5 min</text>
 <text x="720" y="180.55" font-size="13" font-weight="700" text-anchor="end" fill="#ede8d8" xml:space="preserve">4.0 MB/s</text>
 <path d="M520 248L520.0 228.4L531.8 220.0L543.5 213.3L555.3 215.5L567.1 208.8L578.8 206.6L590.6 211.0L602.4 236.8L614.1 230.1L625.9 214.4L637.6 207.7L649.4 204.3L661.2 206.6L672.9 203.2L684.7 205.4L696.5 202.1L708.2 203.8L720.0 203.2L720 248z" fill="#f7d145" fill-opacity=".15"/>
@@ -38,10 +39,10 @@
 <rect x="109.5" y="230" width="24" height="6" rx="3" fill="#b7cf9a"/>
 <text x="187" y="180.55" font-size="13" font-weight="700" fill="#ede8d8" xml:space="preserve">Star Ferry</text>
 <text x="277" y="180.2" font-size="12" fill="#a69e8d" xml:space="preserve">PlayStation 2</text>
-<rect x="187" y="194" width="309" height="8" rx="4" fill="#383b2e"/>
-<rect x="187" y="194" width="191.58" height="8" rx="4" fill="#f7d145"/>
+<rect x="187" y="194" width="293" height="8" rx="4" fill="#383b2e"/>
+<rect x="187" y="194" width="181.66" height="8" rx="4" fill="#f7d145"/>
 <text x="187" y="222.2" font-size="12" fill="#ede8d8" xml:space="preserve">62% · 1.3 of 2.1 GB</text>
-<text x="496" y="222.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min</text>
+<text x="480" y="222.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">about 3 min</text>
 <rect x="187" y="240" width="63" height="28" rx="3" fill="#383b2e"/>
 <text x="199" y="258.55" font-size="13" fill="#ede8d8" xml:space="preserve">Pause</text>
 <rect x="258" y="240" width="71" height="28" rx="3" fill="#383b2e"/>
@@ -90,7 +91,7 @@
 <path d="M716 503l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="742" y="288" width="6" height="122" rx="3" fill="#77786a"/>
 </g>
-<g inkscape:groupmode="layer" inkscape:label="footer" id="footer-88">
+<g inkscape:groupmode="layer" inkscape:label="footer" id="footer-89">
 <rect x="568.78" y="554" width="69" height="28" rx="3" fill="#383b2e"/>
 <path d="M589.2800000000001 568a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="596.78" y="572.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync</text>
@@ -104,7 +105,7 @@
 <rect x="68" y="575" width="220.78" height="4" rx="2" fill="#383b2e"/>
 <rect x="68" y="575" width="136.884" height="4" rx="2" fill="#f7d145"/>
 </g>
-<g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-102">
+<g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-103">
 <circle cx="147.05" cy="24.74" r="20.29" fill="#f7d145"/>
 <path d="M49.3333 533.3333V52c0 -3.6819 2.9848 -6.6667 6.6667 -6.6667h262.6455" fill="none" stroke="#f58732" stroke-width="13.3333" stroke-linecap="round"/>
 <path d="M42.6667 533.3333V52C42.6667 44.6362 48.6362 38.6667 56 38.6667H214" fill="none" stroke="#f58732"/>

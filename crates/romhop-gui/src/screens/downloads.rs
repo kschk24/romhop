@@ -44,6 +44,8 @@ const NARROW_BELOW: f32 = 1000.;
 const ITEM_H: f32 = 40.;
 const ROW_H: f32 = 38.;
 const CARD_H: f32 = 124.;
+/// Between the download's card and the speed graph's.
+const CARD_GAP: f32 = 8.;
 /// Left and right of everything, inside the content panel.
 const SIDE: f32 = 16.;
 const GRIP_STROKE: f32 = 2.6;
@@ -1003,7 +1005,7 @@ impl DownloadsView {
                 }
             })
             .collect();
-        let graph = self.vm.graph(narrow);
+        let speed = self.vm.graph(narrow);
         let (samples, peak) = self.vm.history();
         let dim = |top: f32| small(top).justify_between().text_color(t.text_dim);
         let offer = self.drop_offer().map(|upper| {
@@ -1024,11 +1026,12 @@ impl DownloadsView {
                 .font_weight(FontWeight::BOLD)
                 .child(DROP_HERE)
         });
-        div()
+        let download = div()
             .debug_selector(|| "card".into())
             .relative()
+            .flex_1()
+            .min_w_0()
             .h(px(CARD_H))
-            .w_full()
             .rounded(px(t.radius))
             .bg(t.raised)
             .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Dragged>, _, cx| {
@@ -1047,10 +1050,9 @@ impl DownloadsView {
                 div()
                     .absolute()
                     .left(px(103.))
-                    .right(px(SIDE + graph_w + 24.))
+                    .right(px(SIDE))
                     .top_0()
                     .bottom_0()
-                    .child(self.layout.measure(Part::CardText))
                     .children(title)
                     .children(bar)
                     .children(status)
@@ -1067,28 +1069,34 @@ impl DownloadsView {
                             })),
                     ),
             )
+            .children(offer);
+        let graph = div()
+            .debug_selector(|| "graph-card".into())
+            .flex_none()
+            .h(px(CARD_H))
+            .w(px(graph_w + 2. * SIDE))
+            .rounded(px(t.radius))
+            .bg(t.raised)
             .child(
                 div()
-                    .absolute()
-                    .right(px(SIDE))
-                    .w(px(graph_w))
-                    .top_0()
-                    .bottom_0()
+                    .relative()
+                    .mx(px(SIDE))
+                    .h_full()
                     .child(
-                        dim(12.).child(graph.label).child(
+                        dim(12.).child(speed.label).child(
                             div()
                                 .text_size(px(t.font_size))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(t.text)
-                                .child(graph.now),
+                                .child(speed.now),
                         ),
                     )
                     .child(line(92.).h(px(1.)).bg(t.border))
                     // After the base line: a speed of 0 is drawn on it.
-                    .child(line(35.).h(px(57.)).child(speed_graph(samples, peak, graph.aria, cx)))
-                    .child(dim(98.).child(graph.average).child(graph.peak)),
-            )
-            .children(offer)
+                    .child(line(35.).h(px(57.)).child(speed_graph(samples, peak, speed.aria, cx)))
+                    .child(dim(98.).child(speed.average).child(speed.peak)),
+            );
+        div().flex().gap(px(CARD_GAP)).child(download).child(graph)
     }
 
     /// `order` is the header button's place in the tab order, between the two lists.

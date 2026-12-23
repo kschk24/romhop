@@ -523,18 +523,19 @@ def speed(d, x, y, w, live=True):
 def download_card(d, x0, x1, y, state="downloading", small=False):
     """state: downloading | unknown | connecting | finishing | pausing | cancelling | paused | paused_update |
     installing | a key of PROBLEMS."""
-    d.rect(x0, y, x1 - x0, 124, "raised", 6)
     gw = 200 if small else 380
-    tx, gx = x0 + 103, x1 - 16 - gw
-    r = gx - 24
-    speed(d, gx, y, gw, state in ("downloading", "unknown"))
+    split = x1 - gw - 32  # left edge of the graph's card
+    d.rect(x0, y, split - 8 - x0, 124, "raised", 6)
+    d.rect(split, y, x1 - split, 124, "raised", 6)
+    tx, r = x0 + 103, split - 8 - 16
+    speed(d, split + 16, y, gw, state in ("downloading", "unknown"))
     if state in ("installing", "paused_update"):
         d.rect(x0 + 12, y + 12, 75, 100, "control", 6)
         d.icon("update", x0 + 49.5, y + 62, "accent", "control")
         if state == "installing":
             d.text(tx, y + 20, "Installing the update…", bg="raised", bold=True)
         else:
-            d.para(tx, y + 20, UPDATE + LATER, r - tx, bg="raised", size=12, lh=18)
+            d.para(tx, y + 20, UPDATE + LATER, r - tx, bg="raised", size=12, lh=18, most=2)
             d.text(tx, y + 62, "Paused", bg="raised", size=12)
             d.button(tx, y + 84, "Resume", "primary", bg="raised")
         return

@@ -27,6 +27,7 @@ a mockup or a written rule.
 - Sync: off, starting, watching, pushing, error; last message (synced file, failed file, ambiguous file).
 
 ## Downloads
+- Top: two `raised` cards side by side, 124 px high, 8 px apart: the download (wider) and the speed graph. Only the download card is a drop target.
 - Top card: downloading (size known / unknown), connecting, finishing, pausing, cancelling, starting (chosen with "Download now" while the other game stops), drop target ("Drop to download now"), paused, paused with the update at the front, stopped by a problem (RomM not reachable, token rejected, ROMs folder unusable, disk full, other server), installing the update.
 - Top card, problem text: at most 4 lines, then an ellipsis; the full text is in a tooltip. It never reaches the buttons.
 - Header, not drawn: "more than 4.9 GB" without a time (a size is unknown), "less than a minute", "about 1 h 20 min".
