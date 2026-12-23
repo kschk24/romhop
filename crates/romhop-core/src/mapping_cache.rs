@@ -111,8 +111,9 @@ impl MappingCache {
     }
 }
 
-/// Held while the file is written, by [`update`] from its read on: no writer of this process then loses
-/// another's entries.
+/// Held while the file is written. [`update`] and [`update_entry`] hold it from their read on, so they do not
+/// lose each other's entries within this process. [`MappingCache::save`] holds it for the write only: a copy
+/// loaded long before, as the upload batch keeps, can still undo what others saved meanwhile.
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn writing() -> MutexGuard<'static, ()> {
