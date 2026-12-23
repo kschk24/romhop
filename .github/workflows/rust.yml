@@ -1,21 +1,19 @@
 name: rust
 
 on:
+  # Branches are checked by their pull request; tags by package.yml, which calls this workflow.
   push:
+    branches: [main]
     paths-ignore:
       - 'backlog/**'
       - 'docs/**/*.md'
       - 'README.md'
       - 'CONTEXT.md'
       - 'CLAUDE.md'
+  # No paths-ignore: a required check that never runs blocks the merge forever.
   pull_request:
-    paths-ignore:
-      - 'backlog/**'
-      - 'docs/**/*.md'
-      - 'README.md'
-      - 'CONTEXT.md'
-      - 'CLAUDE.md'
   workflow_dispatch: {}
+  workflow_call: {}
 
 permissions:
   contents: read
@@ -32,18 +30,20 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust (rust-toolchain.toml)
+        run: rustup toolchain install
       - name: Skip dependency optimisation
         # Cargo.toml optimises dependencies for running the app; CI only needs them built.
         shell: bash
         run: |
           mkdir -p .cargo
           echo 'profile.dev.package."*".opt-level = 0' >> .cargo/config.toml
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --all --check
       - name: Core-only rule
@@ -59,14 +59,14 @@ jobs:
             libvulkan1 mesa-vulkan-drivers libfontconfig1-dev libfreetype-dev \
             xvfb
       - name: Build
-        run: cargo build --workspace --all-targets
+        run: cargo build --locked --workspace --all-targets
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: GUI smoke (Xvfb)
         # --workspace, not -p: another package selection changes features and rebuilds GPUI.
-        run: ROMHOP_GUI_SMOKE=1 WAYLAND_DISPLAY= xvfb-run -a cargo test --workspace --test smoke
+        run: ROMHOP_GUI_SMOKE=1 WAYLAND_DISPLAY= xvfb-run -a cargo test --locked --workspace --test smoke
       - name: Settings path of v0.1.4
         # An upgrade from the Python app keeps its settings only if this path does not move.
         run: |
@@ -76,25 +76,27 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust (rust-toolchain.toml)
+        run: rustup toolchain install
       - name: Skip dependency optimisation
         # Cargo.toml optimises dependencies for running the app; CI only needs them built.
         shell: bash
         run: |
           mkdir -p .cargo
           echo 'profile.dev.package."*".opt-level = 0' >> .cargo/config.toml
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # GUI crates are Linux-only for now (spec §11: Windows deferred).
       - name: Build
-        run: cargo build --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model
+        run: cargo build --locked --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model
       - name: Test
-        run: cargo test --workspace --exclude romhop-gui --exclude romhop-ui-model
+        run: cargo test --locked --workspace --exclude romhop-gui --exclude romhop-ui-model
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model -- -D warnings
       - name: Settings path of v0.1.4
         # An upgrade from the Python app keeps its settings only if this path does not move.
         shell: bash

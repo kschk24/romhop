@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the installer AppImage from a stripped release build.
 # Requires: cargo, appimagetool on PATH. Release builds run on Ubuntu 22.04 (glibc 2.35).
+# APPIMAGE_RUNTIME: runtime file to embed; unset, appimagetool downloads the latest one.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -20,5 +21,5 @@ cp packaging/linux/romhop.desktop "$APPDIR/romhop.desktop"
 cp docs/design/256.png "$APPDIR/romhop.png"
 
 mkdir -p dist
-ARCH=x86_64 appimagetool "$APPDIR" "$OUT"
+ARCH=x86_64 appimagetool ${APPIMAGE_RUNTIME:+--runtime-file "$APPIMAGE_RUNTIME"} "$APPDIR" "$OUT"
 echo "built $OUT"
