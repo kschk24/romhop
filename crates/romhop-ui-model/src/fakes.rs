@@ -20,7 +20,11 @@ use crate::services::*;
 use crate::vm::conflict::{ConflictChoice, PullConflict};
 use crate::vm::download::settled_line;
 
-const FAKE_ROOT: &str = "/tmp/romhop-fake";
+const FAKE_ROOT: &str = if cfg!(windows) {
+    r"C:\romhop-fake"
+} else {
+    "/tmp/romhop-fake"
+};
 
 /// Six roms on two platforms: ids 1-3 `snes` ("Super Nintendo"), ids 4-6 `gba` ("Game Boy Advance").
 /// Names "Snes Game 1".."Snes Game 3", "Gba Game 4".."Gba Game 6"; `fs_name` = `<name>.zip`; no covers.

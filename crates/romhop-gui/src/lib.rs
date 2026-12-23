@@ -9,6 +9,7 @@
 //! Blocking service calls go through [`run_bg`]. Screens talk to each other only via `ui.events`.
 pub mod covers;
 pub mod frame;
+#[cfg(target_os = "linux")]
 pub mod notify;
 pub mod platform;
 pub mod screens;
@@ -27,7 +28,7 @@ use romhop_ui_model::{AppEvent, AppServices, EventReceiver, EventSink};
 
 use crate::shell::Shell;
 
-use crate::platform::{LinuxPlatform, Platform, Tray};
+use crate::platform::{Platform, SystemPlatform, Tray};
 
 /// What every view gets at construction. Cheap to clone.
 #[derive(Clone)]
@@ -69,7 +70,7 @@ pub fn run(services: AppServices) {
 /// Without a working tray the window is shown anyway: a hidden app would be unreachable.
 pub fn run_with(services: AppServices, start_hidden: bool) {
     let (events, rx) = romhop_ui_model::channel();
-    let platform: Arc<dyn Platform> = Arc::new(LinuxPlatform);
+    let platform: Arc<dyn Platform> = Arc::new(SystemPlatform);
     if let Ok(false) = platform.single_instance(events.clone()) {
         return;
     }
