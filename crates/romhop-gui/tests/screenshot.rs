@@ -607,7 +607,7 @@ fn mockup_queue() -> DownloadsState {
         done: 1_398_012_000,
         total: Some(2_254_857_830),
         phase: Phase::Downloading,
-        resumes: false,
+        resumes: true,
     });
     state.waiting = waiting.into();
     // Pixel Harbor was stopped half way once.
