@@ -177,6 +177,70 @@ pub fn swap_fade(elapsed: Duration) -> f32 {
     (elapsed.saturating_sub(SWAP - SWAP_FADE).as_secs_f32() / SWAP_FADE.as_secs_f32()).min(1.)
 }
 
+/// How a game drawn by the swap takes part in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// From its row onto the card.
+    Up,
+    /// From the card, or a place on the way, to its row.
+    Down,
+    /// As `Down`, but its row is scrolled out of the list.
+    DownUnseen,
+    /// It left the queue: it fades out of the card.
+    Off,
+}
+
+/// Opacities and weight of one moving game in one frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FlightLook {
+    /// Of its box; 0 lets through what fades in below it.
+    pub panel: f32,
+    /// Of the edge a row's cover has and the card's has not.
+    pub edge: f32,
+    /// The name is bold, as on the card.
+    pub bold: bool,
+    /// Of everything.
+    pub opacity: f32,
+}
+
+/// The look at progress `p` of a swap, with `fade` from [`swap_fade`]. `panel_from` is the opacity of the box
+/// when the game set out: 1, or what a swap which this one took over had left of it.
+pub fn flight_look(way: Way, p: f32, fade: f32, panel_from: f32) -> FlightLook {
+    let panel = (panel_from + (1. - panel_from) * p) * (1. - fade);
+    match way {
+        Way::Up => FlightLook {
+            panel,
+            edge: 1. - p,
+            bold: p >= 0.5,
+            opacity: 1.,
+        },
+        Way::Down | Way::DownUnseen => FlightLook {
+            panel,
+            edge: p,
+            bold: p < 0.5,
+            opacity: if way == Way::Down { 1. } else { 1. - p },
+        },
+        Way::Off => FlightLook {
+            panel: 0.,
+            edge: 0.,
+            bold: true,
+            opacity: 1. - p,
+        },
+    }
+}
+
+/// Opacity of a moving game `elapsed` after it finished or failed on its way.
+pub fn leaving_opacity(elapsed: Duration) -> f32 {
+    1. - (elapsed.as_secs_f32() / SWAP_FADE.as_secs_f32()).min(1.)
+}
+
+/// Above this y a game between the card and a row is not drawn. Only for a row which begins above the list:
+/// the cut moves from the card's top to the list's as the game goes there (`row_share` 0 on the card, 1 in the
+/// row), so that nothing of it lies over the card at the end.
+pub fn flight_cut(row_top: f32, list_top: f32, card_top: f32, row_share: f32) -> Option<f32> {
+    (row_top < list_top).then_some(card_top + (list_top - card_top) * row_share)
+}
+
 /// A rectangle in px.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Area {

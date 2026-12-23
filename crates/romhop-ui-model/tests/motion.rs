@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use romhop_ui_model::vm::gallery::Grid;
 use romhop_ui_model::vm::motion::{
-    Area, DURATION, Motion, PANEL_TRAVEL, PanelSlide, Placed, Pose, SWAP, Shift, Transition, eased, panel_enter,
-    progress, slot, swap_fade, swap_step, visible,
+    Area, DURATION, FlightLook, Motion, PANEL_TRAVEL, PanelSlide, Placed, Pose, SWAP, Shift, Transition, Way, eased,
+    flight_cut, flight_look, leaving_opacity, panel_enter, progress, slot, swap_fade, swap_step, visible,
 };
 
 const G: Grid = Grid { cols: 4, tile_w: 150. };
@@ -128,4 +128,72 @@ fn a_reversed_panel_goes_on_from_where_it_is() {
     let again = back.reverse(ms(50));
     assert_eq!(again.openness(ms(0)), back.openness(ms(50)));
     assert_eq!(again.openness(ms(350)), 1.);
+}
+
+#[test]
+fn a_rising_game_gets_the_look_of_the_card_and_a_falling_one_that_of_a_row() {
+    let up = |p, fade| flight_look(Way::Up, p, fade, 1.);
+    assert_eq!(
+        up(0., 0.),
+        FlightLook {
+            panel: 1.,
+            edge: 1.,
+            bold: false,
+            opacity: 1.
+        }
+    );
+    assert_eq!(
+        up(1., 1.),
+        FlightLook {
+            panel: 0.,
+            edge: 0.,
+            bold: true,
+            opacity: 1.
+        }
+    );
+    let down = |p, fade| flight_look(Way::Down, p, fade, 1.);
+    assert_eq!(
+        down(0., 0.),
+        FlightLook {
+            panel: 1.,
+            edge: 0.,
+            bold: true,
+            opacity: 1.
+        }
+    );
+    assert_eq!(
+        down(1., 1.),
+        FlightLook {
+            panel: 0.,
+            edge: 1.,
+            bold: false,
+            opacity: 1.
+        }
+    );
+    assert_eq!(flight_look(Way::DownUnseen, 0.25, 0., 1.).opacity, 0.75);
+    let off = flight_look(Way::Off, 0.25, 0., 1.);
+    assert_eq!((off.panel, off.edge, off.opacity), (0., 0., 0.75));
+}
+
+#[test]
+fn a_box_that_was_half_gone_does_not_jump_back() {
+    assert_eq!(flight_look(Way::Down, 0., 0., 0.4).panel, 0.4);
+    assert!((flight_look(Way::Down, 0.5, 0., 0.4).panel - 0.7).abs() < 0.001);
+}
+
+#[test]
+fn a_game_that_left_fades_out() {
+    let ms = Duration::from_millis;
+    assert_eq!(leaving_opacity(ms(0)), 1.);
+    assert!((leaving_opacity(ms(100)) - 0.5).abs() < 0.01);
+    assert_eq!(leaving_opacity(ms(200)), 0.);
+}
+
+#[test]
+fn a_game_of_a_row_partly_above_the_list_is_cut_where_the_list_begins() {
+    let (row, list, card) = (190., 200., 60.);
+    assert_eq!(flight_cut(210., list, card, 1.), None, "the row is all in the list");
+    assert_eq!(flight_cut(row, list, card, 0.), Some(card), "on the card");
+    assert_eq!(flight_cut(row, list, card, 1.), Some(list), "in its row");
+    assert_eq!(flight_cut(row, list, card, 0.5), Some(130.));
 }
