@@ -1,5 +1,6 @@
 //! Self-updater for installed copies: GitHub Releases feed, verified download, apply.
-//! Linux only so far: the Windows apply step belongs to the Windows installer work.
+//! Linux waits for the installer and then exits. Windows cannot replace a running program: there the
+//! installer waits for the app to exit, and reopens it if asked to.
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -14,7 +15,6 @@ use crate::error::{Error, Result};
 use crate::fsutil::safe_component;
 
 const RELEASES_API: &str = "https://api.github.com/repos/kschk24/romhop";
-const ASSET_SUFFIX: &str = ".AppImage";
 const SUMS_ASSET: &str = "SHA256SUMS";
 const CHUNK: usize = 64 * 1024;
 
@@ -63,17 +63,16 @@ impl Updater {
         }
     }
 
-    /// The real feed, `~/.local/lib/romhop` and the running program.
+    /// The real feed, the installed copy and the running program.
     pub fn from_env(current: &str, cache_dir: PathBuf) -> Self {
-        let home = std::env::home_dir().unwrap_or_default();
         let exe = std::env::current_exe().unwrap_or_default();
-        Self::new(
-            RELEASES_API,
-            current,
-            crate::install::install_dir(&home),
-            exe,
-            cache_dir,
-        )
+        let install_dir = if cfg!(windows) {
+            // Users may pick another folder. A development build gets one that does not exist.
+            crate::install::windows_install_dir(&exe).map_or_else(|| exe.join("none"), Path::to_owned)
+        } else {
+            crate::install::install_dir(&std::env::home_dir().unwrap_or_default())
+        };
+        Self::new(RELEASES_API, current, install_dir, exe, cache_dir)
     }
 
     /// Restart waits for `pid` instead of this process (tests).
@@ -85,7 +84,7 @@ impl Updater {
     /// False for development builds and installs the user cannot write to.
     fn supported(&self) -> bool {
         let resolve = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_owned());
-        cfg!(target_os = "linux")
+        cfg!(any(target_os = "linux", windows))
             && resolve(&self.exe).starts_with(resolve(&self.install_dir))
             && writable(&self.install_dir)
     }
@@ -164,7 +163,42 @@ impl Updater {
         Ok(())
     }
 
-    /// Run the staged installer and wait for it; `false` = nothing was staged. Verifies the file again first.
+    /// Run the staged installer; `false` = nothing was staged. Verifies the file again first.
+    /// Linux waits for it. On Windows it runs once this process has exited.
+    #[cfg(windows)]
+    pub fn install_staged(&self) -> Result<bool> {
+        self.launch_installer(false)
+    }
+
+    /// Install the staged update and reopen the app, once this process has exited. The caller quits.
+    #[cfg(windows)]
+    pub fn restart(&self) -> Result<()> {
+        match self.launch_installer(true)? {
+            true => Ok(()),
+            false => Err(failed("no downloaded update to install")),
+        }
+    }
+
+    #[cfg(windows)]
+    fn launch_installer(&self, reopen: bool) -> Result<bool> {
+        let Some(staged) = lock(&self.staged).take() else {
+            return Ok(false);
+        };
+        verify(&staged)?;
+        Command::new(&staged.path)
+            .args(windows_installer_args(self.pid, reopen, &self.cache_dir))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| Error::io(&staged.path, e))?;
+        log::info!("installer started");
+        Ok(true)
+    }
+
+    /// Run the staged installer; `false` = nothing was staged. Verifies the file again first.
+    /// Linux waits for it. On Windows it runs once this process has exited.
+    #[cfg(not(windows))]
     pub fn install_staged(&self) -> Result<bool> {
         let Some(staged) = lock(&self.staged).take() else {
             return Ok(false);
@@ -178,7 +212,8 @@ impl Updater {
         result.map(|()| true)
     }
 
-    /// Install the staged update, then reopen the app once this process has exited. The caller quits.
+    /// Install the staged update and reopen the app, once this process has exited. The caller quits.
+    #[cfg(not(windows))]
     pub fn restart(&self) -> Result<()> {
         if !self.install_staged()? {
             return Err(failed("no downloaded update to install"));
@@ -261,7 +296,7 @@ fn release_from(version: Version, json: &serde_json::Value) -> Option<Release> {
     let url = |a: &serde_json::Value| a["browser_download_url"].as_str().map(str::to_owned);
     let installer = assets
         .iter()
-        .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(ASSET_SUFFIX)))?;
+        .find(|a| a["name"].as_str().is_some_and(|n| is_installer(n, cfg!(windows))))?;
     Some(Release {
         prerelease: json["prerelease"] == true || !version.pre.is_empty(),
         version: version.to_string(),
@@ -270,6 +305,28 @@ fn release_from(version: Version, json: &serde_json::Value) -> Option<Release> {
         asset_url: url(installer)?,
         sums_url: assets.iter().find(|a| a["name"] == SUMS_ASSET).and_then(url),
     })
+}
+
+/// v0.1.4 picks the file by the same rules.
+fn is_installer(name: &str, windows: bool) -> bool {
+    if windows {
+        name.contains("-setup-") && name.ends_with(".exe")
+    } else {
+        name.ends_with(".AppImage")
+    }
+}
+
+/// The first three are what v0.1.4 passes. `romhop.iss` reads the last two.
+#[cfg(any(windows, test))]
+fn windows_installer_args(pid: u32, reopen: bool, cache_dir: &Path) -> Vec<String> {
+    vec![
+        "/VERYSILENT".into(),
+        "/NORESTART".into(),
+        "/SUPPRESSMSGBOXES".into(),
+        format!("/LOG={}", cache_dir.join("update").join("install.log").display()),
+        format!("/WAITPID={pid}"),
+        format!("/REOPEN={}", u8::from(reopen)),
+    ]
 }
 
 /// The lowercase digest listed for `name` in `sha256sum` output.
@@ -284,12 +341,19 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn run_installer(staged: &Staged) -> Result<()> {
-    let path = &staged.path;
-    let io = |e| Error::io(path, e);
-    if hex(&Sha256::digest(fs::read(path).map_err(io)?)) != staged.sha256 {
+fn verify(staged: &Staged) -> Result<()> {
+    let content = fs::read(&staged.path).map_err(|e| Error::io(&staged.path, e))?;
+    if hex(&Sha256::digest(content)) != staged.sha256 {
         return Err(failed("the downloaded installer changed; not running it"));
     }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn run_installer(staged: &Staged) -> Result<()> {
+    verify(staged)?;
+    let path = &staged.path;
+    let io = |e| Error::io(path, e);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -327,4 +391,25 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn failed(message: impl Into<String>) -> Error {
     Error::Update(message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_system_picks_its_own_installer() {
+        let (setup, image) = ("romhop-setup-0.3.0.exe", "romhop-installer-0.3.0-x86_64.AppImage");
+        assert!(is_installer(setup, true) && !is_installer(image, true));
+        assert!(is_installer(image, false) && !is_installer(setup, false));
+        assert!(!is_installer("SHA256SUMS", true) && !is_installer("SHA256SUMS", false));
+    }
+
+    #[test]
+    fn the_windows_installer_waits_and_reopens_only_when_asked() {
+        let args = |reopen| windows_installer_args(42, reopen, Path::new("cache")).join(" ");
+        assert!(args(true).starts_with("/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /LOG="));
+        assert!(args(true).ends_with("/WAITPID=42 /REOPEN=1"));
+        assert!(args(false).ends_with("/WAITPID=42 /REOPEN=0"));
+    }
 }

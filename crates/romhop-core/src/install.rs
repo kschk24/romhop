@@ -1,4 +1,5 @@
-//! The per-user installed copy on Linux: where it lives, what it leaves on the system, how it goes away.
+//! The per-user installed copy: where it lives, what it leaves on the system, how it goes away.
+//! On Windows the installer (`packaging/windows/romhop.iss`) does most of this.
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -10,6 +11,39 @@ use crate::error::{Error, Result};
 /// `~/.local/lib/romhop`, apart from the data dir so reinstalling never touches caches.
 pub fn install_dir(home: &Path) -> PathBuf {
     home.join(".local/lib/romhop")
+}
+
+/// The folder of `exe` if the Windows installer put it there, which leaves its uninstaller next to it.
+pub fn windows_install_dir(exe: &Path) -> Option<&Path> {
+    exe.parent().filter(|dir| dir.join("unins000.exe").is_file())
+}
+
+/// Windows: remove what the installer could not, because the old version was still running. Works in the
+/// background, since v0.1.4 starts this version before it quits.
+pub fn remove_old_version() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(dir) = windows_install_dir(&exe).map(Path::to_owned) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        for _ in 0..30 {
+            if remove_leftovers(&dir) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        log::warn!("files of the old version left in {}", dir.display());
+    });
+}
+
+/// `true` once nothing of an old version is left in `dir`. The moved-aside program goes first: while it still
+/// runs it cannot be deleted, and needs its `_internal` folder.
+pub fn remove_leftovers(dir: &Path) -> bool {
+    let gone = |result: io::Result<()>| result.map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |()| true);
+    ["romhop.exe.old", "romhop.com.old"]
+        .iter()
+        .all(|name| gone(fs::remove_file(dir.join(name))))
+        && gone(fs::remove_dir_all(dir.join("_internal")))
 }
 
 /// The command on `PATH`: `~/.local/bin/romhop`, a link into [`install_dir`].
