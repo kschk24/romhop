@@ -9,7 +9,7 @@ use romhop_core::config::default_settings;
 use romhop_core::error::Error;
 use romhop_core::local_index::LocalGame;
 use romhop_core::local_index::{index_local_library, match_to_roms};
-use romhop_core::mapping_cache::MappingCache;
+use romhop_core::mapping_cache::{MappingCache, seed_entry, update_entry};
 use romhop_core::romm_client::RommClient;
 use romhop_core::scan::apply_scan;
 use romhop_core::upload_game::{UploadEvent, UploadOptions, run_upload_batch, upload_game};
@@ -409,6 +409,31 @@ fn scan_success_seeds_cache_with_real_rom_id_and_no_fallback() {
             needs_scan: false,
         }]
     );
+}
+
+#[test]
+fn batch_keeps_entries_others_wrote_while_it_ran() {
+    let client = fake_with_scan();
+    let mut e = env();
+    let root = e.dir.path().join("roms");
+    write(&root, "gb/Game.gb", b"1234");
+    let jobs = vec![(game("gb", "Game", &["Game.gb"]), 3, "gb".to_string())];
+    let path = e.cache.path.clone();
+    // A download finishes after the batch has loaded its cache.
+    let mut download = |_: usize, _: usize, _: &str| {
+        update_entry(&path, seed_entry(7, "snes", "Other", &[])).unwrap();
+    };
+    let mut opts = UploadOptions {
+        scan_timeout: Duration::from_secs(5),
+        on_item_started: Some(&mut download),
+        ..Default::default()
+    };
+    assert!(run_upload_batch(&jobs, &client, &root, &mut e.cache, &e.session, &mut opts).unwrap());
+    drop(opts);
+
+    let reloaded = MappingCache::load(&e.cache.path).unwrap();
+    assert_eq!(reloaded.find_by_basename("Other", Some("snes")).unwrap().rom_id, 7);
+    assert_eq!(reloaded.find_by_basename("Game", Some("gb")).unwrap().rom_id, 42);
 }
 
 #[test]

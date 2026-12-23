@@ -13,6 +13,10 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - **Downloads wait instead of failing** when RomM cannot be reached, and continue by themselves once it is back.
 
+### Fixed
+
+- Uploading games no longer makes romhop forget games that were downloaded or scanned while the upload ran, so their saves keep syncing.
+
 ## [v0.2.0-beta.2] — 2026-12-22
 
 ### Fixed
