@@ -16,7 +16,7 @@ use romhop_ui_model::fakes::{Fakes, downloads_state, queued_game, sample_roms};
 use romhop_ui_model::vm::download::FooterAction;
 use romhop_ui_model::vm::downloads::RowKey;
 use romhop_ui_model::{
-    AppEvent, Current, DownloadsState, EntryId, Error, Finished, Halt, Outcome, Phase, QueueEntry, Route,
+    AppEvent, Current, DownloadsState, EntryId, Error, Finished, Halt, Outcome, Phase, Problem, QueueEntry, Route,
 };
 
 fn shell<'a>(cx: &'a mut TestAppContext, fakes: &Fakes) -> (Entity<Shell>, Ui, &'a mut VisualTestContext) {
@@ -774,7 +774,8 @@ fn enter_downloads_the_focused_row_now_but_not_while_held(cx: &mut TestAppContex
     settle(cx);
     assert_eq!(calls(&fakes), ["download_now"]);
     assert_eq!(waiting(&fakes), [3, 2, 4]);
-    assert_eq!(focused(&view, cx), row(3));
+    // Game 3 left the list for the card.
+    assert_eq!(focused(&view, cx), row(2));
 }
 
 fn press_enter(cx: &mut VisualTestContext) {
@@ -842,22 +843,218 @@ fn a_held_delete_removes_one_row(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn download_now_slides_by_click_and_not_by_enter(cx: &mut TestAppContext) {
+fn download_now_swaps_by_click_and_by_enter(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 4);
     let start = top(cx, "row-Game(2)");
+    let row_cover = bounds(cx, "row-Game(3)");
     let at = center(cx, "now-Game(3)");
     cx.simulate_click(at, Modifiers::default());
-    assert_eq!(top(cx, "row-Game(2)"), start);
-    after(cx, 150);
+    // Both games are still where they were, drawn above everything else.
+    assert_eq!(bounds(cx, "swap-3").origin, row_cover.origin);
+    assert!(bounds(cx, "swap-1").top() < bounds(cx, "card").bottom());
+    assert!(cx.debug_bounds("row-Game(3)").is_none(), "its row is gone");
+    assert!(cx.debug_bounds("remove-Game(1)").is_none(), "no buttons on the way");
+    after(cx, 200);
+    let up = bounds(cx, "swap-cover-3").size.height;
+    assert!(up > px(32.) && up < px(100.), "{up:?}");
     let midway = top(cx, "row-Game(2)");
     assert!(midway > start && midway < start + 40., "{midway}");
-    after(cx, 200);
+    after(cx, 199);
+    // The last frame is the resting one.
+    let card = bounds(cx, "card");
+    let cover = bounds(cx, "swap-cover-3");
+    assert_eq!(cover.size, size(px(75.), px(100.)));
+    assert_eq!(cover.origin, card.origin + point(px(12.), px(12.)));
+    assert_eq!(bounds(cx, "swap-1").origin.y.as_f32(), top(cx, "row-Game(1)"));
+    after(cx, 10);
+    assert!(cx.debug_bounds("swap-3").is_none() && cx.debug_bounds("swap-1").is_none());
     assert_eq!(top(cx, "row-Game(2)"), start + 40.);
 
-    tab_to(&view, cx, row(3));
-    cx.simulate_keystrokes("end");
-    let start = top(cx, "row-Game(3)");
-    cx.simulate_keystrokes("enter");
-    assert_eq!(top(cx, "row-Game(3)"), start + 40.);
+    // The core is through with the switch.
+    fakes.downloads.set_state(running(1, 4));
+    settle(cx);
+    tab_to(&view, cx, row(2));
+    cx.simulate_keystrokes("end enter");
+    assert!(cx.debug_bounds("swap-4").is_some() && cx.debug_bounds("swap-1").is_some());
+}
+
+fn bounds(cx: &mut VisualTestContext, selector: &str) -> gpui::Bounds<Pixels> {
+    let selector: &'static str = selector.to_string().leak();
+    cx.debug_bounds(selector).expect(selector)
+}
+
+fn click(cx: &mut VisualTestContext, selector: &str) {
+    let at = center(cx, selector);
+    cx.simulate_click(at, Modifiers::default());
+}
+
+#[gpui::test]
+fn a_second_swap_starts_where_the_parts_are(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 5);
+    click(cx, "now-Game(3)");
+    after(cx, 100);
+    let (first, second) = (bounds(cx, "swap-3"), bounds(cx, "swap-1"));
+    click(cx, "now-Game(5)");
+    assert_eq!(bounds(cx, "swap-3"), first);
+    assert_eq!(bounds(cx, "swap-1"), second);
+    assert!(cx.debug_bounds("swap-5").is_some());
+    after(cx, 450);
+    assert!(cx.debug_bounds("swap-5").is_none());
+}
+
+#[gpui::test]
+fn a_swap_ends_at_once_when_it_does_not_happen(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "now-Game(3)");
+    after(cx, 100);
+    // The chosen game is removed: game 1 keeps the card.
+    cx.update_entity(&view, |view, cx| view.act(Action::Remove(EntryId::Game(3)), cx));
+    after(cx, 10);
+    assert!(cx.debug_bounds("swap-3").is_none() && cx.debug_bounds("swap-1").is_none());
+    cx.read_entity(&view, |view, _| assert_eq!(view.vm().card().unwrap().game, Some(1)));
+}
+
+#[gpui::test]
+fn a_game_chosen_while_unpacking_rises_when_its_turn_comes(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let mut state = running(1, 4);
+    state.current.as_mut().unwrap().phase = Phase::Finishing;
+    let (shell, view, cx) = open_queue(cx, &fakes, 4);
+    fakes.downloads.set_state(state.clone());
+    settle(cx);
+    click(cx, "now-Game(3)");
+    settle(cx);
+    assert!(cx.debug_bounds("swap-3").is_none());
+    cx.read_entity(&view, |view, _| {
+        assert_eq!(view.vm().starts_next(), Some(3));
+        assert_eq!(view.vm().waiting_rows()[0].note, Some("Starts next"));
+    });
+    // Game 1 is done.
+    let mut next = paused(4);
+    next.halt = Halt::None;
+    let waiting = next.waiting.to_vec();
+    next.waiting = [2, 1, 3].map(|i| waiting[i].clone()).into();
+    let QueueEntry::Game(done) = &waiting[0] else {
+        unreachable!()
+    };
+    next.finished = [Finished {
+        game: Arc::new(done.clone()),
+        outcome: Outcome::Downloaded,
+        at: std::time::SystemTime::UNIX_EPOCH,
+    }]
+    .into();
+    let below = top(cx, "row-Game(2)");
+    fakes.downloads.set_state_quietly(next.clone());
+    let event = AppEvent::Downloads(Arc::new(next));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.handle(event, Some(window), cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("swap-3").is_some(), "it rises");
+    assert!(cx.debug_bounds("swap-1").is_some(), "the finished one fades");
+    after(cx, 200);
+    // The rows below the risen one slide up.
+    let midway = top(cx, "row-Game(2)");
+    assert!(midway < below && midway > below - 40., "{midway} {below}");
+    after(cx, 250);
+    assert!(cx.debug_bounds("swap-3").is_none());
+}
+
+#[gpui::test]
+fn only_a_move_to_top_on_a_paused_queue_swaps(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "top-Game(3)");
+    assert!(cx.debug_bounds("swap-3").is_none(), "the card does not change");
+    fakes.downloads.set_state(paused(4));
+    settle(cx);
+    click(cx, "top-Game(3)");
+    assert!(cx.debug_bounds("swap-3").is_some() && cx.debug_bounds("swap-1").is_some());
+    settle(cx);
+    // By key it is at once.
+    tab_to(&view, cx, row(1));
+    cx.simulate_keystrokes("end alt-home");
+    assert!(cx.debug_bounds("swap-4").is_none());
+}
+
+#[gpui::test]
+fn reduced_motion_swaps_at_once(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let start = top(cx, "row-Game(2)");
+    click(cx, "now-Game(3)");
+    assert!(cx.debug_bounds("swap-3").is_none() && cx.debug_bounds("swap-1").is_none());
+    assert_eq!(top(cx, "row-Game(2)"), start + 40.);
+}
+
+#[gpui::test]
+fn a_row_dropped_on_the_card_downloads_now(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let card = center(cx, "card");
+    drag(cx, 3, card);
+    assert!(cx.debug_bounds("card-drop").is_some());
+    assert!(cx.debug_bounds("drop-line").is_none());
+    let copy = bounds(cx, "drag-copy");
+    release(cx, card);
+    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(waiting(&fakes), [3, 2, 4]);
+    assert_eq!(bounds(cx, "swap-3").origin, copy.origin, "from where it was let go");
+    assert!(cx.debug_bounds("card-drop").is_none());
+}
+
+#[gpui::test]
+fn a_paused_card_takes_a_drop_too(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    fakes.downloads.set_state(paused(4));
+    settle(cx);
+    let card = center(cx, "card");
+    drag(cx, 3, card);
+    release(cx, card);
+    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(waiting(&fakes), [3, 1, 2, 4]);
+}
+
+#[gpui::test]
+fn the_card_takes_neither_the_update_nor_a_drop_during_a_problem(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let mut state = running(1, 4);
+    let mut waiting = state.waiting.to_vec();
+    waiting.push(QueueEntry::Update { version: None });
+    state.waiting = waiting.into();
+    fakes.downloads.set_state(state);
+    settle(cx);
+    let card = center(cx, "card");
+    let from = center(cx, "row-Update");
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(from + point(px(0.), px(-8.)), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(card, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("card-drop").is_none());
+    release(cx, card);
+    assert_eq!(calls(&fakes), [""; 0]);
+
+    let mut state = paused(4);
+    state.halt = Halt::Problem(Problem::DiskFull);
+    fakes.downloads.set_state(state);
+    settle(cx);
+    drag(cx, 3, card);
+    assert!(cx.debug_bounds("card-drop").is_none());
+    release(cx, card);
+    assert_eq!(calls(&fakes), [""; 0]);
+}
+
+#[gpui::test]
+fn a_row_out_of_view_starts_at_the_edge_of_the_list(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, view, cx) = open_queue(cx, &fakes, 40);
+    assert!(cx.debug_bounds("row-Game(30)").is_none());
+    cx.update_entity(&view, |view, cx| view.act(Action::DownloadNow(EntryId::Game(30)), cx));
+    cx.run_until_parked();
+    let list = bounds(cx, "downloads-list");
+    assert_eq!(bounds(cx, "swap-30").bottom(), list.bottom());
 }

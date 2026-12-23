@@ -10,6 +10,7 @@ use gpui::{
 };
 use romhop_gui::Ui;
 use romhop_gui::platform::NullPlatform;
+use romhop_gui::screens::downloads::Action;
 use romhop_gui::shell::Shell;
 use romhop_gui::theme::{Theme, load_fonts};
 use romhop_ui_model::events::{ActivityEvent, UpdateEvent};
@@ -18,8 +19,8 @@ use romhop_ui_model::services::DownloadService;
 use romhop_ui_model::services::{SettingsService as _, UpdateInfo};
 use romhop_ui_model::vm::conflict::{ConflictRequest, PullConflict};
 use romhop_ui_model::{
-    ActivityKind, AppEvent, Current, DialogRequest, DownloadsState, Error, Finished, Halt, Outcome, Phase, Problem,
-    QueueEntry, QueuedGame, Remaining, RomsRootIssue, Route,
+    ActivityKind, AppEvent, Current, DialogRequest, DownloadsState, EntryId, Error, Finished, Halt, Outcome, Phase,
+    Problem, QueueEntry, QueuedGame, Remaining, RomsRootIssue, Route,
 };
 
 #[path = "../examples/widgets/page.rs"]
@@ -806,6 +807,202 @@ fn downloads_screenshots() {
             }
         }
         cx.update(|cx| cx.set_global(Theme::moss_dark()));
+    }
+}
+
+/// A cover in one color with a band in another, so a doubled or missing one shows.
+fn cover(id: i64) -> Vec<u8> {
+    let color = |i: i64| {
+        image::Rgb([
+            (i * 83 % 200) as u8 + 30,
+            (i * 47 % 200) as u8 + 30,
+            (i * 131 % 200) as u8 + 30,
+        ])
+    };
+    let image = image::RgbImage::from_fn(150, 200, |_, y| color(if y < 60 { id + 3 } else { id }));
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// The mockup queue with more games, so the list scrolls.
+fn long_queue() -> DownloadsState {
+    let mut state = mockup_queue();
+    let mut waiting = state.waiting.to_vec();
+    let more = (110..118).map(|id| QueueEntry::Game(game(id, &format!("Another Game {id}"), "SNES", 4_000_000)));
+    waiting.extend(more);
+    state.waiting = waiting.into();
+    state.remaining.games = 14;
+    state
+}
+
+/// The two games changing places, and the card as drop target.
+#[test]
+#[ignore = "writes screenshots; needs a GPU"]
+fn swap_screenshots() {
+    let dir = PathBuf::from(std::env::var("ROMHOP_SHOTS").expect("set ROMHOP_SHOTS to an output folder"));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (width, height, suffix) in [(1280., 800., ""), (820., 600., "-min")] {
+        let text = gpui_platform::current_platform(true).text_system();
+        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
+        let (events, rx) = romhop_ui_model::channel();
+        let fake = Fakes::new();
+        fake.downloads.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        fake.library
+            .covers
+            .lock()
+            .unwrap()
+            .extend((100..118).map(|id| (id, cover(id))));
+        let ui = Ui {
+            services: fake.services(),
+            events,
+            platform: Arc::new(NullPlatform),
+        };
+        cx.update(|cx| {
+            load_fonts(cx);
+            romhop_gui::widgets::focus::bind_keys(cx);
+            cx.set_global(Theme::moss_dark());
+            cx.set_global(ui.clone());
+        });
+        let window = cx
+            .open_window(size(px(width), px(height)), |_, cx| {
+                cx.new(|cx| Shell::new(ui, rx, None, cx))
+            })
+            .unwrap();
+        let window: gpui::AnyWindowHandle = window.into();
+        let settle = |cx: &mut HeadlessAppContext| {
+            for _ in 0..6 {
+                cx.advance_clock(Duration::from_millis(100));
+                cx.run_until_parked();
+                cx.update_window(window, |_, window, _| window.refresh()).unwrap();
+            }
+        };
+        settle(&mut cx);
+        std::thread::sleep(Duration::from_millis(4100));
+        let show = |cx: &mut HeadlessAppContext, state: DownloadsState| {
+            fake.downloads.set_state(state);
+            cx.update_window(window, |root, window, cx| {
+                let shell = root.downcast::<Shell>().unwrap();
+                shell.update(cx, |shell, cx| {
+                    shell.navigate(Route::Downloads, cx);
+                    let event = AppEvent::Downloads(DownloadService::state(&*fake.downloads));
+                    shell.handle(event, Some(window), cx);
+                });
+            })
+            .unwrap();
+        };
+        // One frame `ms` after the last one.
+        let frame = |cx: &mut HeadlessAppContext, ms: u64, name: &str| {
+            cx.advance_clock(Duration::from_millis(ms));
+            cx.run_until_parked();
+            cx.update_window(window, |_, window, _| window.refresh()).unwrap();
+            cx.run_until_parked();
+            let image = cx.capture_screenshot(window).unwrap();
+            image.save(dir.join(format!("swap-{name}{suffix}.png"))).unwrap();
+        };
+        let act = |cx: &mut HeadlessAppContext, action: Action| {
+            cx.update_window(window, |root, _, cx| {
+                let view = root.downcast::<Shell>().unwrap().read(cx).downloads.clone();
+                view.update(cx, |v, cx| v.act(action, cx));
+            })
+            .unwrap();
+        };
+        // Row 4 of the queue.
+        let chosen = EntryId::Game(104);
+        let percents: &[u64] = if suffix.is_empty() {
+            &[0, 15, 30, 50, 70, 85, 100]
+        } else {
+            &[30, 70]
+        };
+        for &percent in percents {
+            show(&mut cx, long_queue());
+            settle(&mut cx);
+            act(&mut cx, Action::DownloadNow(chosen));
+            // The last frame of the movement is just before its end.
+            frame(&mut cx, (percent * 4).min(399), &format!("{percent:03}"));
+        }
+        frame(&mut cx, 200, "rest");
+
+        // Paused: "Move to top".
+        show(&mut cx, halted(Halt::Paused));
+        settle(&mut cx);
+        act(&mut cx, Action::MoveToTop(EntryId::Game(103)));
+        frame(&mut cx, 120, "paused-030");
+        frame(&mut cx, 400, "paused-rest");
+
+        // A second swap during the first.
+        show(&mut cx, long_queue());
+        settle(&mut cx);
+        act(&mut cx, Action::DownloadNow(chosen));
+        frame(&mut cx, 100, "second-000-before");
+        act(&mut cx, Action::DownloadNow(EntryId::Game(101)));
+        frame(&mut cx, 0, "second-000");
+        frame(&mut cx, 120, "second-030");
+
+        // Asked for while unpacking, and the rise when its turn comes.
+        let mut unpacking = long_queue();
+        unpacking.current.as_mut().unwrap().phase = Phase::Finishing;
+        show(&mut cx, unpacking.clone());
+        settle(&mut cx);
+        act(&mut cx, Action::DownloadNow(chosen));
+        frame(&mut cx, 500, "starts-next");
+        let mut after = long_queue();
+        let mut waiting = after.waiting.to_vec();
+        waiting.retain(|e| e.id() != chosen);
+        waiting.insert(0, QueueEntry::Game(game(104, "Quiet Orbit", "Nintendo 64", 33_554_432)));
+        after.waiting = waiting.into();
+        let done = Finished {
+            game: after.current.take().unwrap().game,
+            outcome: Outcome::Downloaded,
+            at: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_200),
+        };
+        after.finished = std::iter::once(done).chain(after.finished.iter().cloned()).collect();
+        show(&mut cx, after);
+        frame(&mut cx, 0, "rise-000");
+        frame(&mut cx, 100, "rise-025");
+        frame(&mut cx, 180, "rise-070");
+
+        // A row held over the card: its upper and its lower half.
+        for (name, y) in [("drop-upper", 180.), ("drop-lower", 255.)] {
+            show(&mut cx, long_queue());
+            settle(&mut cx);
+            cx.update_window(window, |_, window, _| window.activate_window())
+                .unwrap();
+            settle(&mut cx);
+            cx.update_window(window, |_, window, cx| drag(window, cx, (300., 427.), (330., y)))
+                .unwrap();
+            frame(&mut cx, 0, name);
+            if name == "drop-lower" {
+                cx.update_window(window, |_, window, cx| {
+                    let release = gpui::MouseUpEvent {
+                        position: gpui::point(px(330.), px(y)),
+                        ..Default::default()
+                    };
+                    window.dispatch_event(PlatformInput::MouseUp(release), cx);
+                })
+                .unwrap();
+                frame(&mut cx, 0, "dropped-000");
+                frame(&mut cx, 120, "dropped-030");
+            }
+            cx.update_window(window, |_, window, cx| {
+                window.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx);
+                let release = gpui::MouseUpEvent {
+                    position: gpui::point(px(5.), px(5.)),
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::MouseUp(release), cx);
+            })
+            .unwrap();
+            settle(&mut cx);
+        }
+
+        // The light theme.
+        cx.update(|cx| cx.set_global(Theme::moss_light()));
+        show(&mut cx, long_queue());
+        settle(&mut cx);
+        act(&mut cx, Action::DownloadNow(chosen));
+        frame(&mut cx, 120, "light-030");
+        frame(&mut cx, 160, "light-070");
     }
 }
 

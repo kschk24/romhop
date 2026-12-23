@@ -4,8 +4,12 @@
 //!
 //! Each section of the list is one tab stop. Rows of "Up next" are reordered by dragging or with keys;
 //! everything that is remembered about a row (focus, drag, hover, slide) goes by its key, never its place.
+//! A row dropped on the card starts that game at once; two games changing places there is [`swap`].
+mod swap;
+
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
@@ -13,14 +17,15 @@ use gpui::{
     point, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
-    Art, CLEAR, Card, CardAction, DOWNLOAD_NOW, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
+    Art, CLEAR, Card, CardAction, DOWNLOAD_NOW, DROP_HERE, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
     GO_TO_LIBRARY, MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest,
     pointed_row, reveal,
 };
 use romhop_ui_model::vm::gallery::{GridMove, grid_move};
-use romhop_ui_model::vm::motion::{self, Placed, QueueCause, Shift, Transition};
+use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition};
 use romhop_ui_model::{AppEvent, DownloadService, DownloadsState, EntryId, Rom, Route};
 
+use self::swap::{Flight, Layout, Part, Swap, pose_at};
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::screens::gallery::GalleryView;
@@ -75,6 +80,8 @@ struct Drag {
     grab: Point<Pixels>,
     /// The pointer, while it is over the list.
     pointer: Option<Point<Pixels>>,
+    /// While the pointer is over the card: it is in the upper half.
+    on_card: Option<bool>,
     /// When the list was last scrolled because the pointer is near its edge.
     ticked: Option<Instant>,
 }
@@ -151,8 +158,19 @@ fn cursor_from_nothing<K: Copy>(step: GridMove, keys: &[K]) -> Option<Cursor<K>>
 struct Slide {
     rows: Transition<RowKey>,
     start: Instant,
+    takes: Duration,
     /// The row which was acted on: painted above the others.
     acted: RowKey,
+}
+
+/// What was on screen before a command, for the swap it may start.
+struct Before {
+    card: Option<i64>,
+    card_pose: Option<Pose>,
+    /// Where the chosen game is.
+    up: Option<Pose>,
+    /// Where the games of a running swap are: the command which follows may end it.
+    flying: HashMap<i64, Pose>,
 }
 
 /// The Downloads screen (Route::Downloads). Handles `Downloads`; every click is one command of
@@ -172,6 +190,13 @@ pub struct DownloadsView {
     moving: Option<Slide>,
     /// Progress of the slide in this frame.
     slid: f32,
+    swap: Option<Swap>,
+    /// Progress of the swap in this frame, and how far the parts that fade in at its end are.
+    swapped: (f32, f32),
+    /// Where the parts of the card and the rows were laid out.
+    layout: Layout,
+    /// Where the moving games were drawn last: a second swap starts from there.
+    flying: HashMap<i64, Pose>,
     /// The two tab stops of the list, and the card's first button.
     up_focus: FocusHandle,
     done_focus: FocusHandle,
@@ -199,6 +224,10 @@ impl DownloadsView {
             drag: None,
             moving: None,
             slid: 1.,
+            swap: None,
+            swapped: (1., 1.),
+            layout: Layout::default(),
+            flying: HashMap::new(),
             up_focus: cx.focus_handle().tab_stop(true).tab_index(2),
             done_focus: cx.focus_handle().tab_stop(true).tab_index(4),
             card_focus: cx.focus_handle().tab_stop(true),
@@ -238,11 +267,30 @@ impl DownloadsView {
     }
 
     fn apply(&mut self, state: &Arc<DownloadsState>, cx: &mut Context<Self>) {
-        if self.vm.apply(state) {
+        // The game behind the one being unpacked rises to the card when its turn comes.
+        let next = self.vm.starts_next();
+        let before = next.map(|id| (id, self.before(id), self.positions(cx)));
+        let changed = self.vm.apply(state);
+        let card = self.card_game();
+        // The switch did not happen, or another game took the card meanwhile: show what is.
+        if self.swap.as_ref().is_some_and(|s| card != Some(s.up)) {
+            self.end_swap();
+            self.moving = None;
+        }
+        if changed {
             // The queue moved on: at once. (A click starts its slide after this.)
             self.moving = None;
             // A row that stays keeps its hover; GPUI reports the ones that move under the pointer.
             self.hovered = self.hovered.filter(|h| self.vm.slots().any(|(key, _)| key == *h));
+        }
+        if let Some((id, before, rows)) = before
+            && card == Some(id)
+            && before.card != card
+        {
+            self.begin_swap(id, before, cx);
+            if self.swap.is_some() {
+                self.slide(motion::Motion::Reorder, rows, RowKey::Waiting(EntryId::Game(id)), cx);
+            }
         }
         self.load_names(cx);
         cx.notify();
@@ -260,11 +308,65 @@ impl DownloadsView {
         }
     }
 
+    fn card_game(&self) -> Option<i64> {
+        self.vm.card().and_then(|c| c.game)
+    }
+
+    fn before(&self, up: i64) -> Before {
+        let entry = EntryId::Game(up);
+        let row = self.layout.row(up).or_else(|| {
+            let at = self.vm.row_of(entry)?;
+            self.layout.edge_row(self.slot(at + 1).1 < 0.)
+        });
+        Before {
+            card: self.card_game(),
+            card_pose: self.layout.card(),
+            up: self.flying.get(&up).copied().or(row),
+            flying: self.flying.clone(),
+        }
+    }
+
+    /// `up` took the card from what `before` shows.
+    fn begin_swap(&mut self, up: i64, before: Before, cx: &mut Context<Self>) {
+        let (Some(from), false) = (before.up, cx.reduce_motion()) else {
+            return;
+        };
+        let in_rows = |id| self.vm.row_of(EntryId::Game(id)).is_some();
+        // Games still on their way go on from where they are.
+        let mut moving = before.flying;
+        let flown = before.card.and_then(|id| moving.get(&id).copied());
+        moving.retain(|id, _| in_rows(*id));
+        moving.insert(up, from);
+        let mut old = None;
+        if let Some((down, card)) = before.card.zip(before.card_pose) {
+            let from = flown.unwrap_or(card);
+            if in_rows(down) {
+                moving.insert(down, from);
+            } else {
+                old = Some((down, from));
+            }
+        }
+        self.flying = moving.clone();
+        self.swap = Some(Swap {
+            start: cx.background_executor().now(),
+            up,
+            from: moving,
+            old,
+        });
+    }
+
+    fn end_swap(&mut self) {
+        self.swap = None;
+        self.flying.clear();
+    }
+
     /// Another screen takes its place.
     pub fn leave(&mut self) {
         self.hovered = None;
         self.moving = None;
         self.entered = false;
+        self.end_swap();
+        self.layout.clear();
         self.covers.cancel_passing();
     }
 
@@ -322,8 +424,8 @@ impl DownloadsView {
         self.refresh(cx);
     }
 
-    /// One command which moves or removes `entry`, with the slide its cause asks for. `released` is where
-    /// a dropped row was let go, from the top left corner of the rows.
+    /// One command which moves or removes `entry`, with the motion its cause asks for. `released` is the top
+    /// left corner of the dragged copy where it was let go.
     fn change(
         &mut self,
         cause: QueueCause,
@@ -333,21 +435,56 @@ impl DownloadsView {
         cx: &mut Context<Self>,
     ) {
         let was = self.vm.row_of(entry);
+        // Only these put another game on the card by the user's hand.
+        let swaps = cause == QueueCause::DownloadNow || cause == QueueCause::MoveToTop && self.vm.paused();
+        let before = match entry {
+            EntryId::Game(id) if swaps => Some((id, self.before(id))),
+            _ => None,
+        };
         let mut from = self.positions(cx);
         if let Some(at) = released {
+            let rows = self.scroll.0.borrow().base_handle.bounds().origin + point(px(SIDE), px(0.));
+            let at_rows = at - rows;
             for placed in from.iter_mut().filter(|p| p.id == RowKey::Waiting(entry)) {
-                (placed.x, placed.y) = (at.x.into(), at.y.into());
+                (placed.x, placed.y) = (at_rows.x.into(), at_rows.y.into());
             }
         }
         command(&*self.ui.services.downloads);
         self.refresh(cx);
-        if let Some(rows) = Transition::new(self.vm.motion_after(cause, entry, was), from)
+        if let Some((id, mut before)) = before
+            && self.card_game() == Some(id)
+            && before.card != Some(id)
+        {
+            // A drop on the card: the game starts where the copy was.
+            if let (Some(at), Some(row)) = (released, before.up) {
+                before.up = Some(row.at(at.x.into(), at.y.into()));
+            }
+            self.begin_swap(id, before, cx);
+        }
+        let motion = match cause {
+            // A swap moves the rows too, also when a key started it.
+            _ if self.swap.is_some() => motion::Motion::Reorder,
+            _ => self.vm.motion_after(cause, entry, was),
+        };
+        self.slide(motion, from, RowKey::Waiting(entry), cx);
+    }
+
+    /// Lets the rows go from `from` to where they are now. `acted` is painted above the others.
+    fn slide(&mut self, motion: motion::Motion, mut from: Vec<Placed<RowKey>>, acted: RowKey, cx: &mut Context<Self>) {
+        let mut takes = motion::DURATION;
+        if let Some(swap) = &self.swap {
+            takes = SWAP;
+            // A moving game's row is its target: it does not slide as well.
+            from.retain(|p| !matches!(p.id, RowKey::Waiting(EntryId::Game(id)) if swap.moves(id)));
+        }
+        if let Some(rows) = Transition::new(motion, from)
             && !cx.reduce_motion()
         {
             self.moving = Some(Slide {
                 rows,
                 start: cx.background_executor().now(),
-                acted: RowKey::Waiting(entry),
+                takes,
+                acted,
             });
         }
     }
@@ -386,16 +523,80 @@ impl DownloadsView {
         let now = cx.background_executor().now();
         self.moving
             .as_ref()
-            .map_or(1., |slide| motion::progress(now.duration_since(slide.start)))
+            .map_or(1., |slide| motion::eased(now.duration_since(slide.start), slide.takes))
     }
 
     fn step_motion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.slid = self.slide_progress(cx);
         if self.slid >= 1. {
             self.moving = None;
-        } else {
+        }
+        let now = cx.background_executor().now();
+        let elapsed = self.swap.as_ref().map_or(SWAP, |s| now.duration_since(s.start));
+        self.swapped = (motion::eased(elapsed, SWAP), motion::swap_fade(elapsed));
+        if elapsed >= SWAP {
+            self.end_swap();
+        }
+        if self.moving.is_some() || self.swap.is_some() {
             window.request_animation_frame();
         }
+    }
+
+    /// The moving games of this frame. Asked while it is laid out, after the card and the rows.
+    fn flights(&mut self) -> Vec<Flight> {
+        let Some(swap) = &self.swap else {
+            return Vec::new();
+        };
+        let (p, fade) = self.swapped;
+        let list = self.layout.get(Part::List);
+        let mut flights = Vec::new();
+        let mut covers = Vec::new();
+        let mut push = |id: i64, pose: Pose, bold: bool, panel: f32, edge: f32, opacity: f32| {
+            let Some((rom, name, platform)) = self.vm.game(id) else {
+                return;
+            };
+            covers.extend(rom.cloned());
+            flights.push(Flight {
+                id,
+                pose,
+                name: name.to_string(),
+                platform,
+                cover: CoverState::Missing,
+                bold,
+                panel,
+                edge,
+                opacity,
+            });
+        };
+        if let Some((id, pose)) = swap.old {
+            push(id, pose, true, 0., 0., 1. - p);
+        }
+        for (&id, &from) in swap.from.iter().filter(|(id, _)| **id != swap.up) {
+            // A row that is scrolled out of the list is aimed at its edge, and fades on the way there.
+            let row = self
+                .layout
+                .row(id)
+                .filter(|row| list.is_some_and(|l| row.panel.y + row.panel.h > l.y && row.panel.y < l.y + l.h));
+            let (to, opacity) = match (row, self.vm.row_of(EntryId::Game(id))) {
+                (Some(row), _) => (Some(row), 1.),
+                (None, Some(at)) => (self.layout.edge_row(self.slot(at + 1).1 < 0.), 1. - p),
+                (None, None) => continue,
+            };
+            push(id, pose_at(from, to, p, false), p < 0.5, 1. - fade, p, opacity);
+        }
+        // Last: above everything else.
+        if let Some(&from) = swap.from.get(&swap.up) {
+            let pose = pose_at(from, self.layout.card(), p, true);
+            push(swap.up, pose, p >= 0.5, 1. - fade, 1. - p, 1.);
+        }
+        for flight in &mut flights {
+            self.flying.insert(flight.id, flight.pose);
+            if let Some(rom) = covers.iter().find(|r| r.id == flight.id) {
+                self.covers.request_passing(rom);
+                flight.cover = self.covers.get(rom.id).unwrap_or(CoverState::Loading);
+            }
+        }
+        flights
     }
 
     /// Forgets an ended drag, and scrolls while the pointer of a running one is near an edge of the list.
@@ -450,15 +651,25 @@ impl DownloadsView {
         let Some(before) = self.vm.drop_target(entry, row, lower) else {
             return cx.notify();
         };
-        let bounds = self.scroll.0.borrow().base_handle.bounds();
-        let released = at - grab - bounds.origin - point(px(SIDE), px(0.));
         self.change(
             QueueCause::Drop,
             entry,
-            Some(released),
+            Some(at - grab),
             |d| d.move_before(entry, before),
             cx,
         );
+    }
+
+    /// A drop on the card is "Download now". A game that started or left meanwhile cannot be chosen.
+    fn drop_on_card(&mut self, entry: EntryId, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(Drag { grab, .. }) = self.drag.take() else {
+            return;
+        };
+        if !self.vm.can_download_now(entry) {
+            return cx.notify();
+        }
+        let now = |d: &dyn DownloadService| d.download_now(entry);
+        self.change(QueueCause::DownloadNow, entry, Some(at - grab), now, cx);
     }
 
     /// Keeps each section's cursor on its row. A focused row that is gone hands the focus to the next one,
@@ -559,7 +770,7 @@ impl DownloadsView {
                     // Not while held: each repeat would start another game.
                     if !ev.is_held && !self.entered && self.vm.can_download_now(entry) {
                         self.entered = true;
-                        self.change(QueueCause::Key, entry, None, |d| d.download_now(entry), cx);
+                        self.change(QueueCause::DownloadNow, entry, None, |d| d.download_now(entry), cx);
                     }
                 }
                 (false, "delete", _) => {
@@ -660,8 +871,17 @@ impl DownloadsView {
         )
     }
 
+    /// The card takes the dragged row; `true`: the pointer is in its upper half.
+    fn drop_offer(&self) -> Option<bool> {
+        let drag = self.drag.as_ref()?;
+        drag.on_card.filter(|_| self.vm.can_download_now(drag.entry))
+    }
+
     fn card(&self, card: &Card, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = theme(cx);
+        // The game which is drawn by the swap, and how much of the rest is there.
+        let arriving = self.swap.as_ref().is_some_and(|s| card.game == Some(s.up));
+        let (own, extras) = if arriving { (0., self.swapped.1) } else { (1., 1.) };
         let graph_w = if narrow { 200. } else { 380. };
         let art = match &card.art {
             Art::Cover(rom) => self.cover(rom.as_deref(), 75., 100., cx).into_any_element(),
@@ -676,6 +896,13 @@ impl DownloadsView {
                 .child(icon(Icon::Update, t.accent))
                 .into_any_element(),
         };
+        let art = div()
+            .absolute()
+            .left(px(12.))
+            .top(px(12.))
+            .opacity(own)
+            .child(art)
+            .child(self.layout.measure(Part::CardCover));
         let line = |top: f32| div().absolute().left_0().right_0().top(px(top));
         let small = |top: f32| line(top).h(px(16.)).flex().items_center().text_size(px(t.font_size_sm));
         let problem = card.problem.clone();
@@ -686,27 +913,39 @@ impl DownloadsView {
                 .flex()
                 .items_center()
                 .gap_3()
-                .child(truncated("card-title", title).font_weight(FontWeight::BOLD))
+                .opacity(own)
                 .child(
                     div()
+                        .relative()
+                        .min_w_0()
+                        .child(truncated("card-title", title).font_weight(FontWeight::BOLD))
+                        .child(self.layout.measure(Part::CardName)),
+                )
+                .child(
+                    div()
+                        .relative()
                         .flex_none()
                         .text_size(px(t.font_size_sm))
                         .text_color(t.text_dim)
-                        .child(card.platform.clone()),
+                        .child(card.platform.clone())
+                        .child(self.layout.measure(Part::CardPlatform)),
                 )
         });
         let bar = card.bar.map(|fraction| {
             let label = card.title.clone().unwrap_or_default();
-            line(38.).child(progress_bar("card-bar", label, fraction, 8., cx))
+            line(38.)
+                .opacity(extras)
+                .child(progress_bar("card-bar", label, fraction, 8., cx))
         });
         let status = card.line.clone().map(|text| {
-            small(54.).justify_between().child(text).children(
+            small(54.).justify_between().opacity(extras).child(text).children(
                 card.time_text(narrow)
                     .map(|time| div().text_color(t.text_dim).child(time)),
             )
         });
         let problem = problem.map(|text| {
             line(27.)
+                .opacity(extras)
                 .flex()
                 .items_start()
                 .gap(px(6.))
@@ -727,6 +966,7 @@ impl DownloadsView {
         });
         let note = card.note.clone().map(|text| {
             line(11.)
+                .opacity(extras)
                 .id("card-note")
                 .text_size(px(t.font_size_sm))
                 .line_height(px(18.))
@@ -759,13 +999,43 @@ impl DownloadsView {
         let graph = self.vm.graph(narrow);
         let (samples, peak) = self.vm.history();
         let dim = |top: f32| small(top).justify_between().text_color(t.text_dim);
+        let offer = self.drop_offer().map(|upper| {
+            // Away from the dragged copy, which is under the pointer.
+            div()
+                .debug_selector(|| "card-drop".into())
+                .absolute()
+                .inset_0()
+                .rounded(px(t.radius))
+                .border_2()
+                .border_color(t.accent)
+                .bg(t.raised)
+                .flex()
+                .flex_col()
+                .items_center()
+                .map(|s| if upper { s.justify_end() } else { s.justify_start() })
+                .py(px(14.))
+                .font_weight(FontWeight::BOLD)
+                .child(DROP_HERE)
+        });
         div()
+            .debug_selector(|| "card".into())
             .relative()
             .h(px(CARD_H))
             .w_full()
             .rounded(px(t.radius))
             .bg(t.raised)
-            .child(div().absolute().left(px(12.)).top(px(12.)).child(art))
+            .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Dragged>, _, cx| {
+                if let Some(drag) = &mut this.drag {
+                    let at = ev.event.position;
+                    drag.on_card = ev.bounds.contains(&at).then(|| at.y < ev.bounds.center().y);
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, dragged: &Dragged, window, cx| {
+                this.drop_on_card(dragged.0, window.mouse_position(), cx);
+            }))
+            .child(self.layout.measure(Part::Card))
+            .child(art)
             .child(
                 div()
                     .absolute()
@@ -773,17 +1043,22 @@ impl DownloadsView {
                     .right(px(SIDE + graph_w + 24.))
                     .top_0()
                     .bottom_0()
+                    .child(self.layout.measure(Part::CardText))
                     .children(title)
                     .children(bar)
                     .children(status)
                     .children(problem)
                     .children(note)
-                    .child(line(if stopped { 90. } else { 84. }).flex().gap_2().children(
-                        buttons.into_iter().zip(&card.buttons).map(|(button, b)| {
-                            let label = b.label;
-                            div().debug_selector(move || format!("card-{label}")).child(button)
-                        }),
-                    )),
+                    .child(
+                        line(if stopped { 90. } else { 84. })
+                            .opacity(extras)
+                            .flex()
+                            .gap_2()
+                            .children(buttons.into_iter().zip(&card.buttons).map(|(button, b)| {
+                                let label = b.label;
+                                div().debug_selector(move || format!("card-{label}")).child(button)
+                            })),
+                    ),
             )
             .child(
                 div()
@@ -806,6 +1081,7 @@ impl DownloadsView {
                     .child(line(35.).h(px(57.)).child(speed_graph(samples, peak, graph.aria, cx)))
                     .child(dim(98.).child(graph.average).child(graph.peak)),
             )
+            .children(offer)
     }
 
     /// `order` is the header button's place in the tab order, between the two lists.
@@ -885,12 +1161,14 @@ impl DownloadsView {
     }
 
     /// What a row of "Up next" shows. `lit`: on the hover fill, where the dim color gets the normal one.
+    /// `placed`: the row in the list, which reports where its parts are.
     fn waiting_content(
         &self,
         base: Stateful<Div>,
         row: &WaitingRow,
         cover: Option<&Rom>,
         lit: bool,
+        placed: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = theme(cx);
@@ -902,18 +1180,31 @@ impl DownloadsView {
                 .text_size(px(t.font_size_sm))
                 .text_color(if lit { t.text } else { t.text_dim })
         };
+        let rom_id = match entry {
+            EntryId::Game(id) => placed.then_some(id),
+            EntryId::Update => None,
+        };
+        let measure = |part: fn(i64) -> Part| rom_id.map(|id| self.layout.measure(part(id)));
+        // A moving game is drawn by the swap; the rest of its row fades in at the end.
+        let moving = rom_id.is_some_and(|id| self.swap.as_ref().is_some_and(|s| s.moves(id)));
+        let (own, extras) = if moving { (0., self.swapped.1) } else { (1., 1.) };
         let grip = div()
             .flex_none()
             .ml(px(4.5))
+            // A row that cannot be dragged has no cue for it.
+            .opacity(if row.locked { 0. } else { extras })
             .child(icon_stroked(Icon::Grip, t.text_dim, GRIP_STROKE));
         let remove = self
             .button(key("queue-remove"), REMOVE, Action::Remove(entry), cx)
             .ghost()
             .icon_only(Icon::Close);
-        let remove = Self::row_button(remove)
-            .mr(px(2.))
-            .debug_selector(move || format!("remove-{entry:?}"));
-        let now = div().flex_none().w(px(28.)).children(row.now.then(|| {
+        let remove = if row.locked {
+            div().flex_none().w(px(28.))
+        } else {
+            Self::row_button(remove).debug_selector(move || format!("remove-{entry:?}"))
+        };
+        let remove = remove.mr(px(2.)).opacity(extras);
+        let now = div().flex_none().w(px(28.)).opacity(extras).children(row.now.then(|| {
             let now = Button::new(key("queue-now"), DOWNLOAD_NOW)
                 .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
                     // The second click of a double click lands on the game that took this one's place.
@@ -925,13 +1216,17 @@ impl DownloadsView {
                 .icon_only(Icon::Play);
             Self::row_button(now).debug_selector(move || format!("now-{entry:?}"))
         }));
-        let top = div().flex_none().w(px(28.)).children(row.to_top.then(|| {
-            let top = self
-                .button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
-                .ghost()
-                .icon_only(Icon::ToTop);
-            Self::row_button(top).debug_selector(move || format!("top-{entry:?}"))
-        }));
+        let top = div()
+            .flex_none()
+            .w(px(28.))
+            .opacity(extras)
+            .children(row.to_top.then(|| {
+                let top = self
+                    .button(key("queue-top"), MOVE_TO_TOP, Action::MoveToTop(entry), cx)
+                    .ghost()
+                    .icon_only(Icon::ToTop);
+                Self::row_button(top).debug_selector(move || format!("top-{entry:?}"))
+            }));
         if entry == EntryId::Update {
             return base
                 .child(
@@ -957,29 +1252,45 @@ impl DownloadsView {
                 )
                 .child(remove);
         }
-        let cover = self.row_cover(cover, cx);
-        base.child(
-            div()
-                .flex_none()
-                .w(relative(0.52))
-                .flex()
-                .items_center()
-                .child(grip)
-                .child(div().flex_none().ml(px(7.5)).child(cover))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .ml(px(10.))
-                        .mr_3()
-                        .child(truncated(key("queue-name"), row.text.clone())),
-                ),
-        )
-        .child(dim().flex_1().min_w_0().truncate().child(row.platform.clone()))
-        .child(dim().flex_none().mx(px(14.)).child(row.size.clone()))
-        .child(now)
-        .child(top)
-        .child(remove)
+        let cover = self.row_cover(cover, cx).children(measure(Part::RowCover));
+        let size = match row.note {
+            Some(note) => div().text_size(px(t.font_size_sm)).child(note),
+            None => dim().child(row.size.clone()),
+        };
+        base.children(measure(Part::Row))
+            .child(
+                div()
+                    .flex_none()
+                    .w(relative(0.52))
+                    .flex()
+                    .items_center()
+                    .child(grip)
+                    .child(div().flex_none().ml(px(7.5)).opacity(own).child(cover))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .ml(px(10.))
+                            .mr_3()
+                            .opacity(own)
+                            .child(truncated(key("queue-name"), row.text.clone()))
+                            .children(measure(Part::RowName)),
+                    ),
+            )
+            .child(
+                dim()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .opacity(own)
+                    .child(div().truncate().child(row.platform.clone()))
+                    .children(measure(Part::RowPlatform)),
+            )
+            .child(size.flex_none().mx(px(14.)).opacity(extras))
+            .child(now)
+            .child(top)
+            .child(remove)
     }
 
     /// The copy under the pointer: the row as it looks on the hover fill.
@@ -994,7 +1305,7 @@ impl DownloadsView {
             .items_center()
             .rounded(px(t.radius_sm))
             .bg(t.control);
-        self.waiting_content(base, row, cover, true, cx)
+        self.waiting_content(base, row, cover, true, false, cx)
     }
 
     /// `ix` is the row's place in "Up next".
@@ -1010,13 +1321,17 @@ impl DownloadsView {
         let base = self
             .ringed(base, ringed, cx)
             .when(dragged, |s| s.bg(t.control))
-            .debug_selector(move || format!("row-{entry:?}"))
-            .on_drag(Dragged(entry), move |_, grab, _, cx| {
+            .debug_selector(move || format!("row-{entry:?}"));
+        let base = if row.locked {
+            base
+        } else {
+            base.on_drag(Dragged(entry), move |_, grab, _, cx| {
                 let width = view.update(cx, |this, cx| {
                     this.drag = Some(Drag {
                         entry,
                         grab,
                         pointer: None,
+                        on_card: None,
                         ticked: None,
                     });
                     cx.notify();
@@ -1028,9 +1343,10 @@ impl DownloadsView {
                     cover: cover.clone(),
                     width,
                 })
-            });
+            })
+        };
         let lit = dragged || self.hovered == Some(key);
-        self.waiting_content(base, row, self.vm.waiting_cover(row), lit, cx)
+        self.waiting_content(base, row, self.vm.waiting_cover(row), lit, true, cx)
             .into_any_element()
     }
 
@@ -1116,7 +1432,10 @@ impl DownloadsView {
         let item = if ix < upper {
             match ix.checked_sub(1) {
                 None => {
-                    let all = self.button("remove-all", REMOVE_ALL, Action::RemoveAll, cx);
+                    // During a switch it would drop the chosen game, which the card shows.
+                    let all = self
+                        .button("remove-all", REMOVE_ALL, Action::RemoveAll, cx)
+                        .disabled(self.vm.switching());
                     let hint = self.vm.drag_hint().map(Into::into);
                     self.section(UP_NEXT, hint, all, 1, cx).into_any_element()
                 }
@@ -1190,6 +1509,7 @@ impl Render for DownloadsView {
         let t = theme(cx);
         let narrow = f32::from(window.viewport_size().width) < NARROW_BELOW;
         self.drawn = 0;
+        self.layout.clear();
         self.follow_rows(window, cx);
         self.step_drag(window, cx);
         self.step_motion(window, cx);
@@ -1271,12 +1591,18 @@ impl Render for DownloadsView {
                     this.drop_at(dragged.0, window.mouse_position(), cx);
                 }))
                 .children(up)
+                .child(self.layout.measure(Part::List))
                 .child(list)
                 .children(done)
                 .child(Scrollbar::new("downloads-scrollbar", &self.scroll))
                 .into_any_element()
         };
+        let layer = self.swap.is_some().then(|| {
+            let view = cx.entity();
+            swap::layer(move |cx| view.update(cx, |this, _| this.flights()))
+        });
         div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -1290,5 +1616,6 @@ impl Render for DownloadsView {
             .child(title)
             .children(card)
             .child(body)
+            .children(layer)
     }
 }
