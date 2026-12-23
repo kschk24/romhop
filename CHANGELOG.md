@@ -16,6 +16,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - The setup wizard's last step now lists the States folder.
 - The platform filter is no longer cut off in a narrow window.
+- Windows: upgrading from the old app keeps you logged in.
 
 ## [v0.2.0-beta.3] — 2026-12-23
 

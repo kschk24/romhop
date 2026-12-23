@@ -97,6 +97,23 @@ jobs:
         run: cargo test --locked --workspace --exclude romhop-gui --exclude romhop-ui-model
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model -- -D warnings
+      - name: Token shared with v0.1.4
+        # An upgrade from the Python app keeps the login only if both use the same credential.
+        shell: bash
+        run: |
+          pip install keyring==25.7.0
+          py() { python -c "import keyring; $1"; }
+          # The grep fails the step when the name matches no test.
+          rust() {
+            cargo test --locked -p romhop-core --test token -- --ignored --exact "$1" | tee token-test.log
+            grep -q ' 1 passed' token-test.log
+          }
+          py 'keyring.set_password("romhop", "api_token", "rmm_from_python")'
+          rust reads_the_token_python_stored
+          # Delete first: overwriting would keep the user name Python set.
+          py 'keyring.delete_password("romhop", "api_token")'
+          rust stores_a_token_for_python
+          py 'got = keyring.get_password("romhop", "api_token"); assert got == "rmm_from_rust", got'
       - name: Settings path of v0.1.4
         # An upgrade from the Python app keeps its settings only if this path does not move.
         shell: bash

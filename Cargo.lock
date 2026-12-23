@@ -5361,6 +5361,7 @@ version = "0.2.0-beta.3"
 dependencies = [
  "chrono",
  "keyring",
+ "keyring-core",
  "log",
  "md5",
  "notify",

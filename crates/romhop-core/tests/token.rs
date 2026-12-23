@@ -82,3 +82,18 @@ fn real_keyring_round_trip() {
     romhop_core::token::set_token("romhop-test-token").unwrap();
     assert_eq!(romhop_core::token::get_token().as_deref(), Some("romhop-test-token"));
 }
+
+// The two halves of the round trip with Python keyring (.github/workflows/rust.yml).
+#[cfg(windows)]
+#[test]
+#[ignore = "needs the token Python stored: run by the Windows CI job"]
+fn reads_the_token_python_stored() {
+    assert_eq!(token::get_token().as_deref(), Some("rmm_from_python"));
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "overwrites the stored token: run by the Windows CI job"]
+fn stores_a_token_for_python() {
+    token::set_token("rmm_from_rust").unwrap();
+}
