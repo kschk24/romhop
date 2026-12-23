@@ -90,13 +90,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # GUI crates are Linux-only for now (spec §11: Windows deferred).
       - name: Build
-        run: cargo build --locked --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model
+        run: cargo build --locked --workspace --all-targets
       - name: Test
-        run: cargo test --locked --workspace --exclude romhop-gui --exclude romhop-ui-model
+        run: cargo test --locked --workspace
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets --exclude romhop-gui --exclude romhop-ui-model -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Token shared with v0.1.4
         # An upgrade from the Python app keeps the login only if both use the same credential.
         shell: bash
@@ -119,5 +118,5 @@ jobs:
         shell: bash
         run: |
           expected="$LOCALAPPDATA\\romhop\\romhop\\settings.ini"
-          actual="$(target/debug/romhop config path)"
+          actual="$(target/debug/romhop-console config path)"
           [ "$actual" = "$expected" ] || { echo "expected $expected, got $actual" >&2; exit 1; }
