@@ -857,7 +857,7 @@ fn nothing_runs_while_installing() {
     assert_eq!(state.halt, Halt::InstallingUpdate);
     assert_eq!(waiting(&state), [game(1), game(2), game(3)]);
     assert!(env.server.requested().is_empty());
-    // No card game here: "Remove all" takes every row.
+    // No card game here: "Clear queue" takes every row.
     env.manager.remove_waiting();
     assert!(env.manager.state().waiting.is_empty());
 }

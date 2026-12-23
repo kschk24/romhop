@@ -625,7 +625,7 @@ def finished_row(d, x0, x1, y, entry, state=""):
 
 def up_next(d, x0, x1, y):
     """The whole list; rows that do not fit above d.limit are left out."""
-    section(d, x0, x1, y, "Up next", "Drag to change the order", "Remove all")
+    section(d, x0, x1, y, "Up next", "Drag to change the order", "Clear queue")
     y += 22
     for i, game in enumerate(QUEUE):
         if y + 38 > d.limit:

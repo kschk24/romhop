@@ -16,9 +16,9 @@ use gpui::{
     deferred, div, point, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
-    Art, CLEAR, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow, GO_TO_LIBRARY,
-    MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest, pointed_row,
-    reveal,
+    Art, CLEAR, CLEAR_QUEUE, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
+    GO_TO_LIBRARY, MOVE_TO_TOP, REMOVE, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest,
+    pointed_row, reveal,
 };
 use romhop_ui_model::vm::gallery::{GridMove, grid_move};
 use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition, Way};
@@ -59,7 +59,7 @@ pub enum Action {
     Card(CardAction),
     MoveToTop(EntryId),
     Remove(EntryId),
-    RemoveAll,
+    ClearQueue,
     Retry(i64),
     Clear,
     GoToLibrary,
@@ -489,7 +489,7 @@ impl DownloadsView {
     pub fn act(&mut self, action: Action, cx: &mut Context<Self>) {
         let refused = match action {
             Action::MoveToTop(entry) => !self.vm.can_move_to_top(entry),
-            Action::RemoveAll => !self.vm.can_remove_all(),
+            Action::ClearQueue => !self.vm.can_clear_queue(),
             _ => false,
         };
         if refused || self.on_the_way(action, cx) {
@@ -510,7 +510,7 @@ impl DownloadsView {
             Action::Remove(entry) => {
                 return self.change(QueueCause::Remove, entry, None, |d| d.remove(entry), cx);
             }
-            Action::RemoveAll => downloads.remove_waiting(),
+            Action::ClearQueue => downloads.remove_waiting(),
             Action::Retry(id) => downloads.retry(id),
             Action::Clear => downloads.clear_finished(),
             Action::GoToLibrary => self.ui.events.emit(AppEvent::Navigate(Route::Library)),
@@ -1544,7 +1544,7 @@ impl DownloadsView {
         let item = if ix < upper {
             match ix.checked_sub(1) {
                 None => {
-                    let all = self.button("remove-all", REMOVE_ALL, Action::RemoveAll, cx);
+                    let all = self.button("clear-queue", CLEAR_QUEUE, Action::ClearQueue, cx);
                     let hint = self.vm.drag_hint().map(Into::into);
                     self.section(UP_NEXT, hint, all, 1, cx).into_any_element()
                 }

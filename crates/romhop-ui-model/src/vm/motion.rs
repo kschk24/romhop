@@ -95,7 +95,7 @@ pub enum QueueCause {
     Key,
 }
 
-/// Changes without a cause here never slide (the queue moving on, new rows, "Clear", "Remove all"): the
+/// Changes without a cause here never slide (the queue moving on, new rows, "Clear", "Clear queue"): the
 /// list would never rest.
 pub fn motion_for_queue(cause: QueueCause) -> Motion {
     match cause {

@@ -21,6 +21,9 @@ use crate::{human_size, human_speed};
 
 pub const TITLE: &str = "Downloads";
 pub const UP_NEXT: &str = "Up next";
+/// Empties "Up next".
+pub const CLEAR_QUEUE: &str = "Clear queue";
+/// On the card: removes the games of another address.
 pub const REMOVE_ALL: &str = "Remove all";
 pub const FINISHED: &str = "Finished";
 pub const CLEAR: &str = "Clear";
@@ -372,8 +375,8 @@ impl DownloadsVm {
         if self.paused() { DROP_PAUSED } else { DROP_HERE }
     }
 
-    /// Whether "Remove all" counts: during a switch it would drop the chosen game, which the card shows.
-    pub fn can_remove_all(&self) -> bool {
+    /// Whether "Clear queue" counts: during a switch it would drop the chosen game, which the card shows.
+    pub fn can_clear_queue(&self) -> bool {
         !self.switching()
     }
 

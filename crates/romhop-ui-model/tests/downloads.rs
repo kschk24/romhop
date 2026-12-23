@@ -538,9 +538,9 @@ fn during_a_switch_the_chosen_game_is_on_the_card() {
     assert_eq!(texts(&v), ["Game 1", "Game 3"]);
     let rows = v.waiting_rows();
     assert!(rows[0].locked && !rows[0].to_top);
-    // A second choice wins. "Remove all" would drop the chosen game.
+    // A second choice wins. "Clear queue" would drop the chosen game.
     assert!(!rows[1].locked && rows[1].to_top);
-    assert!(v.can_move_to_top(EntryId::Game(3)) && !v.can_remove_all());
+    assert!(v.can_move_to_top(EntryId::Game(3)) && !v.can_clear_queue());
     assert_eq!(v.waiting_cover(&rows[0]).map(|r| r.id), Some(1));
     assert_eq!(v.waiting_cover(&rows[1]).map(|r| r.id), Some(3));
     let id = EntryId::Game;
@@ -605,7 +605,7 @@ fn while_unpacking_the_chosen_row_starts_next() {
 #[test]
 fn only_move_to_top_swaps() {
     let running = vm(state(Some(Phase::Downloading), vec![entry(2), entry(3)], Halt::None));
-    assert!(running.swaps(QueueCause::MoveToTop) && running.can_remove_all());
+    assert!(running.swaps(QueueCause::MoveToTop) && running.can_clear_queue());
     for cause in [QueueCause::Drop, QueueCause::Remove, QueueCause::Key] {
         assert!(!running.swaps(cause));
     }

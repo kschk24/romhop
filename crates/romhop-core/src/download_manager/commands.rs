@@ -147,7 +147,7 @@ impl DownloadManager {
         });
     }
 
-    /// "Remove all": everything but the card's game.
+    /// "Clear queue": everything but the card's game.
     pub fn remove_waiting(&self) {
         self.drop_games(|inner| {
             // While the update installs, the card shows no game of the queue.
