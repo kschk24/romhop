@@ -5,7 +5,7 @@
 //! `slide_screenshots`. For `screenshots`, `ROMHOP_ONLY=settings-min,widgets` picks pictures by name.
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     App, AppContext as _, HeadlessAppContext, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, Window, px, size,
@@ -162,6 +162,64 @@ fn fakes(shot: &str) -> Fakes {
 /// `ROMHOP_ONLY` is unset or lists the picture.
 fn wanted(name: &str) -> bool {
     std::env::var("ROMHOP_ONLY").map_or(true, |only| only.split(',').any(|n| n.trim() == name))
+}
+
+/// Saves what the window shows, once no cover is loading any more. Covers load on real threads.
+fn save_picture(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, path: PathBuf) {
+    // Drawing is what asks for the covers.
+    cx.capture_screenshot(window).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    let loading = |cx: &mut HeadlessAppContext| {
+        cx.update_window(window, |root, _, cx| {
+            root.downcast::<Shell>()
+                .is_ok_and(|shell| shell.read(cx).downloads.read(cx).covers_loading())
+        })
+        .unwrap()
+    };
+    while loading(cx) && Instant::now() < until {
+        std::thread::yield_now();
+    }
+    cx.update_window(window, |_, window, _| window.refresh()).unwrap();
+    cx.run_until_parked();
+    cx.capture_screenshot(window).unwrap().save(path).unwrap();
+}
+
+/// A shell on the fake services with covers for the games of the queues, and `queue` already there.
+fn shell_window(
+    width: f32,
+    height: f32,
+    queue: Option<DownloadsState>,
+) -> (HeadlessAppContext, Fakes, gpui::AnyWindowHandle) {
+    let text = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
+    let (events, rx) = romhop_ui_model::channel();
+    let fake = Fakes::new();
+    fake.downloads.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+    fake.library
+        .covers
+        .lock()
+        .unwrap()
+        .extend((100..118).map(|id| (id, cover(id))));
+    if let Some(queue) = queue {
+        fake.downloads.set_state(queue);
+    }
+    let ui = Ui {
+        services: fake.services(),
+        events,
+        platform: Arc::new(NullPlatform),
+    };
+    cx.update(|cx| {
+        load_fonts(cx);
+        romhop_gui::widgets::focus::bind_keys(cx);
+        cx.set_global(Theme::moss_dark());
+        cx.set_global(ui.clone());
+    });
+    let window = cx
+        .open_window(size(px(width), px(height)), |_, cx| {
+            cx.new(|cx| Shell::new(ui, rx, None, cx))
+        })
+        .unwrap();
+    (cx, fake, window.into())
 }
 
 /// The start's toasts are not part of the pictures.
@@ -469,8 +527,7 @@ fn screenshots() {
             cx.update_window(window.into(), |_, window, _| window.refresh())
                 .unwrap();
         }
-        let image = cx.capture_screenshot(window.into()).unwrap();
-        image.save(dir.join(format!("{}.png", s.name))).unwrap();
+        save_picture(&mut cx, window.into(), dir.join(format!("{}.png", s.name)));
     }
     for (name, theme) in [("widgets", Theme::moss_dark()), ("widgets-light", Theme::moss_light())] {
         if !wanted(name) {
@@ -491,8 +548,7 @@ fn screenshots() {
             cx.update_window(window.into(), |_, window, _| window.refresh())
                 .unwrap();
         }
-        let image = cx.capture_screenshot(window.into()).unwrap();
-        image.save(dir.join(format!("{name}.png"))).unwrap();
+        save_picture(&mut cx, window.into(), dir.join(format!("{name}.png")));
     }
 }
 
@@ -750,8 +806,7 @@ fn downloads_screenshots() {
                 cx.run_until_parked();
                 cx.update_window(window, |_, window, _| window.refresh()).unwrap();
             }
-            let image = cx.capture_screenshot(window).unwrap();
-            image.save(dir.join(format!("downloads-{name}{suffix}.png"))).unwrap();
+            save_picture(cx, window, dir.join(format!("downloads-{name}{suffix}.png")));
         };
         for (name, state) in downloads_shots() {
             show(&mut cx, state, Route::Downloads, false);
@@ -880,33 +935,7 @@ fn swap_screenshots() {
     let dir = PathBuf::from(std::env::var("ROMHOP_SHOTS").expect("set ROMHOP_SHOTS to an output folder"));
     std::fs::create_dir_all(&dir).unwrap();
     for (width, height, suffix) in [(1280., 800., ""), (820., 600., "-min")] {
-        let text = gpui_platform::current_platform(true).text_system();
-        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
-        let (events, rx) = romhop_ui_model::channel();
-        let fake = Fakes::new();
-        fake.downloads.hold.store(true, std::sync::atomic::Ordering::SeqCst);
-        fake.library
-            .covers
-            .lock()
-            .unwrap()
-            .extend((100..118).map(|id| (id, cover(id))));
-        let ui = Ui {
-            services: fake.services(),
-            events,
-            platform: Arc::new(NullPlatform),
-        };
-        cx.update(|cx| {
-            load_fonts(cx);
-            romhop_gui::widgets::focus::bind_keys(cx);
-            cx.set_global(Theme::moss_dark());
-            cx.set_global(ui.clone());
-        });
-        let window = cx
-            .open_window(size(px(width), px(height)), |_, cx| {
-                cx.new(|cx| Shell::new(ui, rx, None, cx))
-            })
-            .unwrap();
-        let window: gpui::AnyWindowHandle = window.into();
+        let (mut cx, fake, window) = shell_window(width, height, None);
         let settle = |cx: &mut HeadlessAppContext| {
             for _ in 0..6 {
                 cx.advance_clock(Duration::from_millis(100));
@@ -934,8 +963,7 @@ fn swap_screenshots() {
             cx.run_until_parked();
             cx.update_window(window, |_, window, _| window.refresh()).unwrap();
             cx.run_until_parked();
-            let image = cx.capture_screenshot(window).unwrap();
-            image.save(dir.join(format!("swap-{name}{suffix}.png"))).unwrap();
+            save_picture(cx, window, dir.join(format!("swap-{name}{suffix}.png")));
         };
         let act = |cx: &mut HeadlessAppContext, action: Action| {
             cx.update_window(window, |root, _, cx| {
@@ -1125,34 +1153,7 @@ fn slide_screenshots() {
     let dir = PathBuf::from(std::env::var("ROMHOP_SHOTS").expect("set ROMHOP_SHOTS to an output folder"));
     std::fs::create_dir_all(&dir).unwrap();
     for (width, height, suffix) in [(1280., 800., ""), (820., 600., "-min")] {
-        let text = gpui_platform::current_platform(true).text_system();
-        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
-        let (events, rx) = romhop_ui_model::channel();
-        let fake = Fakes::new();
-        fake.downloads.hold.store(true, std::sync::atomic::Ordering::SeqCst);
-        fake.library
-            .covers
-            .lock()
-            .unwrap()
-            .extend((100..118).map(|id| (id, cover(id))));
-        fake.downloads.set_state(mockup_queue());
-        let ui = Ui {
-            services: fake.services(),
-            events,
-            platform: Arc::new(NullPlatform),
-        };
-        cx.update(|cx| {
-            load_fonts(cx);
-            romhop_gui::widgets::focus::bind_keys(cx);
-            cx.set_global(Theme::moss_dark());
-            cx.set_global(ui.clone());
-        });
-        let window = cx
-            .open_window(size(px(width), px(height)), |_, cx| {
-                cx.new(|cx| Shell::new(ui, rx, None, cx))
-            })
-            .unwrap();
-        let window: gpui::AnyWindowHandle = window.into();
+        let (mut cx, _, window) = shell_window(width, height, Some(mockup_queue()));
         let settle = |cx: &mut HeadlessAppContext| {
             for _ in 0..6 {
                 cx.advance_clock(Duration::from_millis(100));
@@ -1165,8 +1166,7 @@ fn slide_screenshots() {
             cx.run_until_parked();
             cx.update_window(window, |_, window, _| window.refresh()).unwrap();
             cx.run_until_parked();
-            let image = cx.capture_screenshot(window).unwrap();
-            image.save(dir.join(format!("slide-{name}{suffix}.png"))).unwrap();
+            save_picture(cx, window, dir.join(format!("slide-{name}{suffix}.png")));
         };
         let go = |cx: &mut HeadlessAppContext, route: Route| {
             cx.update_window(window, |root, _, cx| {
