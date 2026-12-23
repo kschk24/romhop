@@ -823,6 +823,7 @@ fn a_second_enter_does_not_undo_download_now(cx: &mut TestAppContext) {
     assert_eq!(calls(&fakes), ["download_now"]);
     // Game 3 is on the card; the focus is on another game, and after the swap Enter counts again.
     assert_eq!(focused(&view, cx), row(2));
+    after(cx, 200);
     press_enter(cx);
     assert_eq!(calls(&fakes), ["download_now", "download_now"]);
 }
@@ -854,12 +855,12 @@ fn download_now_swaps_by_click_and_by_enter(cx: &mut TestAppContext) {
     assert!(bounds(cx, "swap-1").top() < bounds(cx, "card").bottom());
     assert!(cx.debug_bounds("row-Game(3)").is_none(), "its row is gone");
     assert!(cx.debug_bounds("remove-Game(1)").is_none(), "no buttons on the way");
-    after(cx, 200);
+    after(cx, 300);
     let up = bounds(cx, "swap-cover-3").size.height;
     assert!(up > px(32.) && up < px(100.), "{up:?}");
     let midway = top(cx, "row-Game(2)");
     assert!(midway > start && midway < start + 40., "{midway}");
-    after(cx, 199);
+    after(cx, 299);
     // The last frame is the resting one.
     let card = bounds(cx, "card");
     let cover = bounds(cx, "swap-cover-3");
@@ -899,7 +900,7 @@ fn a_second_swap_starts_where_the_parts_are(cx: &mut TestAppContext) {
     assert_eq!(bounds(cx, "swap-3"), first);
     assert_eq!(bounds(cx, "swap-1"), second);
     assert!(cx.debug_bounds("swap-5").is_some());
-    after(cx, 450);
+    after(cx, 650);
     assert!(cx.debug_bounds("swap-5").is_none());
 }
 
@@ -952,7 +953,7 @@ fn a_game_chosen_while_unpacking_rises_when_its_turn_comes(cx: &mut TestAppConte
     cx.run_until_parked();
     assert!(cx.debug_bounds("swap-3").is_some(), "it rises");
     assert!(cx.debug_bounds("swap-1").is_some(), "the finished one fades");
-    after(cx, 200);
+    after(cx, 400);
     // The rows below the risen one slide up.
     let midway = top(cx, "row-Game(2)");
     assert!(midway < below && midway > below - 40., "{midway} {below}");

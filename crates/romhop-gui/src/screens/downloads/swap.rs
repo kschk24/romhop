@@ -9,7 +9,7 @@ use std::time::Instant;
 use gpui::{
     AnyElement, App, Bounds, FontWeight, IntoElement, Pixels, Window, canvas, div, point, prelude::*, px, size,
 };
-use romhop_ui_model::vm::motion::{Area, Pose, swap_step};
+use romhop_ui_model::vm::motion::{Area, Pose};
 
 use crate::covers::CoverState;
 use crate::theme::{text_root, theme};
@@ -129,11 +129,6 @@ pub(super) struct Flight {
     pub edge: f32,
     /// Opacity of everything.
     pub opacity: f32,
-}
-
-/// The pose on the way from `from`; `to` is missing while the target is not laid out.
-pub(super) fn pose_at(from: Pose, to: Option<Pose>, p: f32, rising: bool) -> Pose {
-    swap_step(from, to.unwrap_or(from), p, rising)
 }
 
 /// The element of one flight, to be laid out at the origin of its box.

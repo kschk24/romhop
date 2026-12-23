@@ -25,7 +25,7 @@ use romhop_ui_model::vm::gallery::{GridMove, grid_move};
 use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition};
 use romhop_ui_model::{AppEvent, DownloadService, DownloadsState, EntryId, Rom, Route};
 
-use self::swap::{Flight, Layout, Part, Swap, pose_at};
+use self::swap::{Flight, Layout, Part, Swap};
 use crate::Ui;
 use crate::covers::{CoverLoader, CoverState};
 use crate::screens::gallery::GalleryView;
@@ -593,11 +593,18 @@ impl DownloadsView {
                 (None, Some(at)) => (self.layout.edge_row(self.slot(at + 1).1 < 0.), 1. - p),
                 (None, None) => continue,
             };
-            push(id, pose_at(from, to, p, false), p < 0.5, 1. - fade, p, opacity);
+            push(
+                id,
+                motion::swap_step(from, to.unwrap_or(from), p),
+                p < 0.5,
+                1. - fade,
+                p,
+                opacity,
+            );
         }
         // Last: above everything else.
         if let Some(&from) = swap.from.get(&swap.up) {
-            let pose = pose_at(from, self.layout.card(), p, true);
+            let pose = motion::swap_step(from, self.layout.card().unwrap_or(from), p);
             push(swap.up, pose, p >= 0.5, 1. - fade, 1. - p, 1.);
         }
         for flight in &mut flights {

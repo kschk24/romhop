@@ -919,7 +919,7 @@ fn swap_screenshots() {
             settle(&mut cx);
             act(&mut cx, Action::DownloadNow(chosen));
             // The last frame of the movement is just before its end.
-            frame(&mut cx, (percent * 4).min(399), &format!("{percent:03}"));
+            frame(&mut cx, (percent * 6).min(599), &format!("{percent:03}"));
         }
         frame(&mut cx, 200, "rest");
 

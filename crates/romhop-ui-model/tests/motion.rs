@@ -70,11 +70,9 @@ fn pose(x: f32, y: f32, w: f32, h: f32) -> Pose {
 #[test]
 fn a_swapping_game_goes_from_one_pose_to_the_other_on_whole_pixels() {
     let (row, card) = (pose(10., 300., 24., 32.), pose(21., 50., 75., 100.));
-    for rising in [true, false] {
-        assert_eq!(swap_step(row, card, 0., rising), row);
-        assert_eq!(swap_step(row, card, 1., rising), card);
-    }
-    let half = swap_step(row, card, 0.5, true);
+    assert_eq!(swap_step(row, card, 0.), row);
+    assert_eq!(swap_step(row, card, 1.), card);
+    let half = swap_step(row, card, 0.5);
     assert_eq!(
         half.cover,
         Area {
@@ -84,24 +82,7 @@ fn a_swapping_game_goes_from_one_pose_to_the_other_on_whole_pixels() {
             h: 66.
         }
     );
-    assert_eq!((half.panel.y, half.panel.h), (175., 66.));
-}
-
-#[test]
-fn a_swapping_game_is_as_wide_as_the_card_while_level_with_it() {
-    let (row, card) = (pose(20., 300., 1000., 38.), pose(10., 50., 600., 124.));
-    // Rising: narrow well before it arrives.
-    let up = swap_step(row, card, 0.6, true);
-    assert_eq!(
-        (up.panel.x, up.panel.w, up.name.w, up.platform.x),
-        (10., 600., 600., 10.)
-    );
-    assert!(up.panel.y > 50.);
-    // Falling: widens only at the end, when it is below the card.
-    let down = swap_step(card, row, 0.75, false);
-    assert_eq!((down.panel.x, down.panel.w), (10., 600.));
-    assert!(down.panel.y > 174., "below the card");
-    assert_eq!(swap_step(card, row, 0.875, false).panel.w, 800.);
+    assert_eq!((half.panel.x, half.panel.y, half.panel.h), (16., 175., 66.));
 }
 
 #[test]
@@ -114,14 +95,14 @@ fn a_pose_moves_as_a_whole() {
 }
 
 #[test]
-fn the_swap_takes_400_ms_and_the_rest_fades_in_at_its_end() {
-    assert_eq!(SWAP, Duration::from_millis(400));
+fn the_swap_takes_600_ms_and_the_rest_fades_in_at_its_end() {
+    assert_eq!(SWAP, Duration::from_millis(600));
     assert_eq!(eased(Duration::ZERO, SWAP), 0.);
     assert!(eased(SWAP / 2, SWAP) > 0.5);
     assert_eq!(eased(SWAP, SWAP), 1.);
     let fade = |ms| swap_fade(Duration::from_millis(ms));
-    assert_eq!((fade(0), fade(250), fade(400), fade(900)), (0., 0., 1., 1.));
-    assert!((fade(325) - 0.5).abs() < 0.01);
+    assert_eq!((fade(0), fade(400), fade(600), fade(900)), (0., 0., 1., 1.));
+    assert!((fade(500) - 0.5).abs() < 0.01);
 }
 
 #[test]

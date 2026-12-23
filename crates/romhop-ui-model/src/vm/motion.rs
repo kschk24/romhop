@@ -51,9 +51,9 @@ impl PanelSlide {
 }
 
 /// Two games changing places between the download card and "Up next".
-pub const SWAP: Duration = Duration::from_millis(400);
+pub const SWAP: Duration = Duration::from_millis(600);
 /// The bar, numbers and buttons of the two fade in during this end of [`SWAP`].
-const SWAP_FADE: Duration = Duration::from_millis(150);
+const SWAP_FADE: Duration = Duration::from_millis(200);
 
 /// How far the detail panel travels in from the right.
 pub const PANEL_TRAVEL: f32 = 32.;
@@ -213,32 +213,20 @@ impl Pose {
     }
 }
 
-/// By this progress a rising game has its width on the card.
-const NARROW_BY: f32 = 0.6;
-/// From this progress on a falling game is below the card and widens to its row.
-const WIDEN_FROM: f32 = 0.75;
-
-/// The pose at progress `p` of a swapping game, on whole pixels so that text does not shimmer. Covers and
-/// heights follow `p`. A row is as wide as the list and the card ends at the speed graph, which stays visible:
-/// so a `rising` game takes the card's width early, and a falling one keeps it until it is below the card.
-pub fn swap_step(from: Pose, to: Pose, p: f32, rising: bool) -> Pose {
-    let across = if rising {
-        (p / NARROW_BY).min(1.)
-    } else {
-        ((p - WIDEN_FROM) / (1. - WIDEN_FROM)).max(0.)
-    };
-    let at = |a: f32, b: f32, p: f32| (a + (b - a) * p).round();
-    let area = |a: Area, b: Area, across: f32| Area {
-        x: at(a.x, b.x, across),
-        y: at(a.y, b.y, p),
-        w: at(a.w, b.w, across),
-        h: at(a.h, b.h, p),
+/// The pose at progress `p` of a swapping game, on whole pixels so that text does not shimmer.
+pub fn swap_step(from: Pose, to: Pose, p: f32) -> Pose {
+    let at = |a: f32, b: f32| (a + (b - a) * p).round();
+    let area = |a: Area, b: Area| Area {
+        x: at(a.x, b.x),
+        y: at(a.y, b.y),
+        w: at(a.w, b.w),
+        h: at(a.h, b.h),
     };
     Pose {
-        panel: area(from.panel, to.panel, across),
-        cover: area(from.cover, to.cover, p),
-        name: area(from.name, to.name, across),
-        platform: area(from.platform, to.platform, across),
+        panel: area(from.panel, to.panel),
+        cover: area(from.cover, to.cover),
+        name: area(from.name, to.name),
+        platform: area(from.platform, to.platform),
     }
 }
 
