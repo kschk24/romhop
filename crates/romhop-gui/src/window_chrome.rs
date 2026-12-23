@@ -1,4 +1,4 @@
-//! In-app window chrome (spec §5.3, TASK-073): decorations, window controls on the stripe ends,
+//! In-app window chrome (spec §5.3): decorations, window controls on the stripe ends,
 //! drag area, resize edges, corners.
 //!
 //! Linux draws all of it and asks the compositor to move and resize. Windows moves and resizes the

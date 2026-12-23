@@ -1,5 +1,4 @@
 //! The per-user installed copy on Linux: where it lives, what it leaves on the system, how it goes away.
-//! Port of `install_bootstrap.py` and the uninstall half of `gui/launcher_install.py`.
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -54,14 +53,15 @@ pub enum Installed {
 }
 
 /// The folder to install from, if `exe` runs out of an AppImage. Anything else (a cargo target
-/// folder, say) must not be copied wholesale.
+/// folder, say) MUST NOT be copied wholesale.
 pub fn bundle_dir(exe: &Path) -> Option<&Path> {
     exe.parent().filter(|dir| dir.ends_with("usr/bin/romhop"))
 }
 
 /// Replace [`install_dir`] with a copy of `bundle` and refresh the command, menu entries and icons.
-/// An error means the old copy is still in place. What fails after the swap is only logged: the new
-/// version is installed, and v0.1.4 would report a non-zero exit as a failed update.
+/// An error means the old copy is still in place.
+/// Failures after the swap are only logged: the new version is installed. v0.1.4 would count a non-zero exit as a
+/// failed update.
 pub fn install(home: &Path, bundle: &Path) -> Result<Installed> {
     let dest = install_dir(home);
     let launcher = dest.join("romhop");

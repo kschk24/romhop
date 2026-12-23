@@ -1,4 +1,4 @@
-//! Animated busy indicator: three moving dots plus a label (TASK-072.20). Animation lives here only.
+//! Animated busy indicator: three moving dots plus a label. Animation lives here only.
 use std::time::Duration;
 
 use gpui::{Animation, AnimationExt, AnyElement, App, ElementId, div, prelude::*, px};

@@ -66,7 +66,7 @@ fn core_override_takes_precedence() {
 
 #[test]
 fn default_tables_are_sorted_for_binary_search() {
-    // lookup() binary-searches; keep both tables sorted by key.
+    // Both tables MUST stay sorted by key: lookup() binary-searches.
     let src = include_str!("../src/platform_map.rs");
     for table in ["DEFAULT_PLATFORM_OVERRIDES", "CORE_TO_SYSTEM"] {
         let start = src.find(&format!("const {table}")).unwrap();

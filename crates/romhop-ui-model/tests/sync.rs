@@ -1,4 +1,3 @@
-//! Sync VM, ported from Python tests/test_gui_app.py sync parts + test_gui_tray.py.
 use std::path::PathBuf;
 
 use romhop_ui_model::vm::sync::{StatusClass, SyncVm, status_class};
@@ -29,7 +28,7 @@ fn toggle_on_then_off_follows_events() {
     assert!(vm.tooltip().contains("watching"));
     vm.set_enabled(false);
     assert_eq!(vm.class(), StatusClass::Off);
-    // A late event from the winding-down run must not turn the dot green again.
+    // A late event from the winding-down run MUST NOT turn the dot green again.
     vm.apply(&SyncEvent::State(SyncState::Watching));
     assert_eq!(vm.state(), SyncState::Off);
     vm.apply(&SyncEvent::Stopped { error: None });
@@ -76,7 +75,6 @@ fn loop_error_turns_red_with_message() {
     assert_eq!(vm.last_message(), Some("saves dir missing"));
     vm.set_enabled(true);
     assert_eq!(vm.state(), SyncState::Error, "already enabled: no-op");
-    // Toggle off+on restarts.
     vm.set_enabled(false);
     vm.set_enabled(true);
     assert_eq!(vm.state(), SyncState::Starting);
@@ -150,7 +148,7 @@ fn toggle_save_with_changed_dirs_does_not_cause_spurious_restart_later() {
     assert_eq!(vm.on_settings_saved(&s), SettingsAction::Start);
     vm.set_enabled(true);
     vm.apply(&SyncEvent::State(SyncState::Watching));
-    // The run started with the new folder; the next save of the same values must be a no-op.
+    // The run started with the new folder; the next save of the same values MUST be a no-op.
     assert_eq!(vm.on_settings_saved(&s), SettingsAction::Nothing);
     let mut t = s.clone();
     t.states_dir = PathBuf::from("/other/states");

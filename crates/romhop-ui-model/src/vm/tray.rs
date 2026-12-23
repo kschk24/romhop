@@ -1,4 +1,4 @@
-//! Tray menu entries, actions and tooltip (TASK-072.23). Text and state here; the Linux tray in
+//! Tray menu entries, actions and tooltip. Text and state here; the Linux tray in
 //! `romhop_gui::platform` only draws entries and calls [`action_events`] on a click.
 use romhop_core::download_manager::{DownloadsState, Halt, Phase};
 
@@ -70,8 +70,9 @@ impl TrayVm {
             entry(TrayAction::Quit, "Quit"),
         ]
     }
-    /// Hover text: "Downloading X 43% · 4 left" while a download runs, "Paused · 4 left" while the queue is
-    /// paused ("Downloads stopped · 4 left" after a problem), plus sync status; idle text otherwise.
+    /// Hover text. "Downloading X 43% · 4 left" while a download runs. "Paused · 4 left" while the queue is
+    /// paused ("Downloads stopped · 4 left" after a problem). The sync
+    /// status follows; without a download the first part is "idle".
     pub fn tooltip(&self) -> String {
         let sync = match self.sync.unwrap_or(SyncState::Off) {
             SyncState::Off => "sync off",

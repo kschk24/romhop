@@ -1,4 +1,4 @@
-//! Socket.IO quick scan and post-scan rom lookup on `RommClient` (port of `trigger_scan`, `find_roms_by_fs_names`).
+//! Socket.IO quick scan and post-scan rom lookup on `RommClient`.
 //! Core stays sync: speak engine.io v4 / socket.io v5 over a `tungstenite` websocket by hand (no async runtime).
 use std::collections::BTreeSet;
 use std::io::ErrorKind;

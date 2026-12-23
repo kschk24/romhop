@@ -1,4 +1,4 @@
-//! RomM connection lamp in the bottom bar (TASK-072.16). Logic: `romhop_ui_model::vm::connection`.
+//! RomM connection lamp in the bottom bar. Logic: `romhop_ui_model::vm::connection`.
 use gpui::{Context, IntoElement, Render, Role, Task, Window, div, prelude::*, px};
 use romhop_ui_model::vm::activity::url_host;
 use romhop_ui_model::vm::connection::{
@@ -14,15 +14,16 @@ use crate::widgets::focus::ring;
 use crate::widgets::glyph;
 use crate::widgets::tooltip::tooltip;
 
-/// Status glyph and text with host tooltip. Checks via
-/// `SettingsService::test_connection(url, "")` on the background executor at startup, on `SettingsSaved`,
-/// `ConnectionCheckRequested`, `LibraryFailed`, and every `POLL_INTERVAL` while the window is visible (`AppEvent::WindowVisible`
-/// from the shell: pause while hidden in the tray, re-check once on show). Emits `AppEvent::Connection(..)`
-/// and an activity line on class change. Click -> `Navigate(Route::Settings)`.
+/// Status glyph and text with host tooltip. Checks via `SettingsService::test_connection(url, "")` on
+/// the background executor. It checks at startup, on `SettingsSaved`, `ConnectionCheckRequested` and
+/// `LibraryFailed`, and every `POLL_INTERVAL` while the window is visible. `AppEvent::WindowVisible`
+/// from the shell pauses the poll while hidden in the tray and re-checks once on show.
+/// Emits `AppEvent::Connection(..)` and an activity line on class change.
+/// Click -> `Navigate(Route::Settings)`.
 pub struct ConnectionLamp {
     pub ui: Ui,
     state: ConnectionState,
-    /// Last state that was not `Checking`: the "old" side of activity lines, so a poll
+    /// Last state that was not `Checking`: the "old" side of activity lines. So a poll
     /// (settled -> Checking -> settled) logs only when the class really changed.
     settled: ConnectionState,
     romm_url: String,

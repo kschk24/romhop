@@ -1,4 +1,4 @@
-//! Settings form rules (spec §9), ported from Python test_gui_settings_view.py.
+//! Settings form rules (spec §9).
 use std::path::PathBuf;
 
 use romhop_core::config;
@@ -203,9 +203,7 @@ fn discard_drops_edits_and_sync_toggle_is_mirrored() {
 #[test]
 fn search_matches_label_help_and_group_and_tools_moves_into_the_form() {
     assert_eq!(labels("ROMS FOLDER", 1280.), ["ROMs folder"]);
-    // Help only.
     assert_eq!(labels("keyring", 1280.), ["API token"]);
-    // Group title.
     assert_eq!(
         labels("folders", 1280.),
         ["ROMs folder", "Saves folder", "States folder"]

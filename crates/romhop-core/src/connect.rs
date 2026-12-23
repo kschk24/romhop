@@ -24,7 +24,7 @@ pub fn check(url: &str, has_token: bool) -> Result<(), LoginMissing> {
 }
 
 /// Authenticated client. `token` is only called when a URL is set, so an unconfigured setup
-/// never touches the keyring.
+/// MUST NOT touch the keyring.
 pub fn connect(settings: &Settings, token: impl FnOnce() -> Option<String>) -> Result<RommClient, LoginMissing> {
     check(&settings.romm_url, true)?;
     let token = token().filter(|t| !t.is_empty());

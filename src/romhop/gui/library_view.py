@@ -126,7 +126,6 @@ class LibraryView(QWidget):
         self._cells: list[QWidget] = []
         self._cols = 0
         self._query = ""
-        # Filter state
         self._platform_filter: str | None = None
         self._downloaded_mode = "all"
         self._sort = "asc"
@@ -254,11 +253,9 @@ class LibraryView(QWidget):
         self._emit_selection()
 
     def _start_cover_load(self, roms: list[Rom]) -> None:
-        # Split into cache hits (pixmap already decoded) and misses.
         cached = [r for r in roms if r.id in self._pixmap_cache]
         misses = [r for r in roms if r.id not in self._pixmap_cache]
 
-        # Apply cached pixmaps synchronously — zero decode cost.
         for rom in cached:
             self._place_cover(rom.id, self._pixmap_cache[rom.id])
 
@@ -352,7 +349,6 @@ class LibraryView(QWidget):
         check.raise_()
 
     def _on_toggle(self, rom_id: int, checked: bool) -> None:
-        # Update the global set, then report the new cross-platform selection.
         if checked:
             self._selected_ids.add(rom_id)
         else:

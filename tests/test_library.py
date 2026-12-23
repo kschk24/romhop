@@ -105,7 +105,6 @@ def _rom(fs_name="Sonic.md", fs_name_no_ext="Sonic", platform_slug="genesis"):
 
 
 def test_local_game_dir_multi_disc(tmp_path):
-    # Multi-disc: game subdir exists
     system_dir = tmp_path / "genesis"
     game_dir = system_dir / "Sonic"
     game_dir.mkdir(parents=True)
@@ -114,7 +113,6 @@ def test_local_game_dir_multi_disc(tmp_path):
 
 
 def test_local_game_dir_single_file(tmp_path):
-    # Single-file: rom sits flat in system dir
     system_dir = tmp_path / "genesis"
     system_dir.mkdir(parents=True)
     (system_dir / "Sonic.md").touch()

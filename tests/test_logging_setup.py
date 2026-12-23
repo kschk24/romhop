@@ -11,7 +11,6 @@ from romhop.logging_setup import RedactionFilter, configure_logging
 
 @pytest.fixture(autouse=True)
 def clean_root_handlers():
-    """Remove romhop-managed handlers before/after each test."""
     root = logging.getLogger()
     yield
     for h in list(root.handlers):
@@ -72,8 +71,6 @@ def test_no_stderr_handler_by_default(tmp_path, monkeypatch):
     ]
     assert not stream_handlers
 
-
-# RedactionFilter tests
 
 def _make_record(msg: str, args=None) -> logging.LogRecord:
     r = logging.LogRecord("test", logging.INFO, "", 0, msg, args or (), None)

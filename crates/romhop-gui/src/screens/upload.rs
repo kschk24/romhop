@@ -284,7 +284,7 @@ impl Render for UploadDialog {
 }
 
 /// Uploads in the background. A failure arrives behind the service's own events, as a message and
-/// a finish, so the dialog needs no second way to learn about the end.
+/// a finish. So the dialog needs no second way to learn about the end.
 pub(super) fn spawn_batch(ui: &Ui, games: Vec<UploadCandidate>, cancel: CancelToken, cx: &App) {
     let (services, events) = (ui.services.clone(), ui.events.clone());
     cx.background_spawn(async move {

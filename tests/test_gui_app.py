@@ -9,7 +9,6 @@ def test_main_window_does_not_self_theme(qtbot):
     qtbot.addWidget(win)
     # Theme is applied at app level; MainWindow must not set its own stylesheet.
     assert win.styleSheet() == ""
-    # Bottom bar starts in the idle sync state.
     assert "idle" in win.sync_status_text().lower()
 
 
@@ -77,7 +76,6 @@ def test_load_library_populates_view(qtbot):
     win = MainWindow(settings=config.default_settings(), rom_provider=lambda: roms)
     qtbot.addWidget(win)
     win.load_library()
-    # Library should have populated with the Sonic rom (flat grid; no sidebar).
     assert any(rom.platform_slug == "genesis" for _, rom in win.library._checks.values())
 
 
@@ -107,7 +105,6 @@ def test_progress_slots_update_bottom_bar(qtbot):
 
     win = MainWindow(settings=config.default_settings())
     qtbot.addWidget(win)
-    # Idle: progress widgets hidden.
     assert win.progress_bar.isHidden()
     assert win.progress_label.isHidden()
 
@@ -210,11 +207,9 @@ def test_sync_button_dot_reflects_running_state(qtbot):
 
     # At rest the dot is grey ("off").
     assert win.sync_state() == "off"
-    # Running -> green dot.
     with qtbot.waitSignal(win._sync_status_changed, timeout=2000):
         win.sync_button.setChecked(True)
     qtbot.waitUntil(lambda: win.sync_state() == "running", timeout=2000)
-    # Stopped -> back to grey.
     win.sync_button.setChecked(False)
     qtbot.waitUntil(lambda: win.sync_state() == "off", timeout=2000)
 
@@ -248,7 +243,6 @@ def test_bottom_toggle_propagates_to_settings_menu(qtbot):
     assert win.sync_button.isChecked() is False
     assert win.settings_view.sync_check.isChecked() is False
 
-    # Flipping the bottom button must be reflected in the settings menu.
     win.sync_button.setChecked(True)
     win.show_settings()
     assert win.settings_view.sync_check.isChecked() is True
@@ -279,8 +273,8 @@ def test_settings_save_pushes_live_settings_to_apply_callback(qtbot, monkeypatch
                      apply_settings=lambda s: applied.append(s))
     qtbot.addWidget(win)
 
-    # Change the download limit in the form and save: the live settings (the ones
-    # download_action reads) must be refreshed, not just the in-window copy.
+    # Saving MUST refresh the live settings that download_action reads,
+    # not only the in-window copy.
     label = "Download limit (KB/s, 0 = unlimited)"
     win.settings_view._edits[label].setText("500")
     win.settings_view._on_save()
@@ -299,7 +293,7 @@ def test_token_save_applies_to_live_client_and_reloads(qtbot, monkeypatch):
                      rom_provider=lambda: loads.append(1) or [],
                      apply_token=lambda t: applied.append(t))
     qtbot.addWidget(win)
-    loads.clear()  # ignore any startup load
+    loads.clear()
 
     win.settings_view.token_edit.setText("rmm_new")
     win.settings_view._on_save()
@@ -391,10 +385,9 @@ def test_item_error_surfaces_in_download_area_not_sync(qtbot):
     win._on_item_started(1, 1, "Animal Crossing")
     win._on_item_error("Animal Crossing", "no downloadable files (id 1542) — rescan in RomM")
 
-    # The failure shows in the download progress label, with the rom + reason.
+    # The failure shows in the download progress label, not the sync indicator.
     assert "Animal Crossing" in win.progress_bar.format()
     assert "rescan" in win.progress_bar.format().lower()
-    # ...and must NOT hijack the sync indicator.
     assert win.sync_status_text() == sync_before
     assert "error" not in win.sync_status_text().lower()
 
@@ -408,11 +401,10 @@ def test_progress_bar_handles_files_larger_than_int32(qtbot):
     win._on_item_started(1, 1, "Bravely Default")
 
     big = 4294967295  # 2**32 - 1, beyond QProgressBar's 32-bit range
-    # Must not raise OverflowError (the bug: setMaximum(big) on a ~4GB file).
+    # setMaximum(big) on a ~4 GB file raised OverflowError; MUST NOT recur.
     win._on_item_progress(big // 2, big, 1024.0)
 
     assert win.progress_bar.maximum() > 0
-    # Value stays a valid fraction within the bar's range.
     assert 0 <= win.progress_bar.value() <= win.progress_bar.maximum()
     assert abs(win.progress_bar.value() / win.progress_bar.maximum() - 0.5) < 0.05
 
@@ -649,11 +641,9 @@ def test_sigint_handler_installed_and_fires_quit_app(qtbot, monkeypatch):
     handler = signal.getsignal(signal.SIGINT)
     assert callable(handler), "SIGINT handler must be set before app.exec()"
 
-    # Simulate Ctrl-C: handler schedules quit_app via QTimer.singleShot(0, ...)
+    # Simulated Ctrl-C: the handler schedules quit_app via QTimer.singleShot(0, ...).
     handler(signal.SIGINT, None)
     qtbot.waitUntil(lambda: quit_called == [True], timeout=1000)
-
-
 
 
 def test_dispatch_download_starts_worker(qtbot):

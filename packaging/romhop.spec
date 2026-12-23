@@ -1,10 +1,10 @@
-# packaging/romhop.spec  — build from repo root: pyinstaller packaging/romhop.spec
+# Build from repo root: pyinstaller packaging/romhop.spec
 # Produces dist/romhop/ (onedir). Single exe serves both frontends: bare launch
-# -> GUI, any args -> Typer CLI (see romhop.frozen_dispatch / entry.py). Built
-# console=False so double-click never flashes a terminal; CLI mode re-attaches
+# -> GUI, any args -> Typer CLI (see romhop.frozen_dispatch / entry.py).
+# console=False: double-click never flashes a terminal. CLI mode re-attaches
 # the parent console on Windows. PySide6's bundled PyInstaller hook collects the
-# Qt platform plugins (qxcb/qoffscreen/qwindows) automatically; the --smoke-exit
-# CI gate catches any that are missed.
+# Qt platform plugins (qxcb/qoffscreen/qwindows). The --smoke-exit CI gate
+# catches any that are missed.
 import os
 
 from PyInstaller.utils.hooks import collect_data_files
@@ -25,10 +25,10 @@ a = Analysis(
     excludes=["tkinter"],
     noarchive=False,
 )
-# Drop the bundled libxkbcommon: it must match the host's XKB keymap data (under
+# Drop the bundled libxkbcommon: it MUST match the host's XKB keymap data (under
 # /usr/share/X11/xkb). A copy collected from the build host cannot build a valid
-# xkb_state on a foreign distro, so xkb_state_key_get_layout dereferences garbage
-# and SIGSEGVs on the first keypress reaching a window/dialog (see TASK-025).
+# xkb_state on a foreign distro. xkb_state_key_get_layout then dereferences garbage
+# and SIGSEGVs on the first keypress reaching a window/dialog.
 # Excluding it lets the loader use the system lib (.so.0 ABI is stable) — the
 # standard Qt-on-Linux approach. No-op on Windows, which ships neither.
 #
@@ -40,7 +40,7 @@ a = Analysis(
 # Drop Qt's AT-SPI2 accessibility plugin: it dlopen's libatspi.so.0 from the
 # system; the SONAME version on Arch/Fedora differs from the Ubuntu 24.04 CI
 # build, causing a segfault on QApplication init. romhop ships no screen-reader
-# features so removing it is safe (see TASK-028).
+# features so removing it is safe.
 _EXCLUDED_PLUGINS = {"libqtiff.so", "libqjasper.so", "libqatspiplugin.so"}
 a.binaries = [
     b for b in a.binaries
@@ -54,8 +54,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="romhop",          # must match install_bootstrap.LAUNCHER_NAME
-    console=False,          # no terminal window on Windows
+    name="romhop",          # MUST match install_bootstrap.LAUNCHER_NAME
+    console=False,
     icon="../src/romhop/gui/assets/romhop.ico",
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="romhop")

@@ -247,9 +247,8 @@ def test_missing_file_returns_defaults(tmp_path):
 
 
 def test_migrates_legacy_json_when_ini_absent(tmp_path):
-    """Upgrading from the old settings.json format must not silently wipe a
-    user's RomM connection: when the ini is absent but a sibling settings.json
-    exists, load it and migrate."""
+    """Upgrading from settings.json MUST NOT silently wipe the RomM connection:
+    when the ini is absent but a sibling settings.json exists, load and migrate it."""
     from romhop import config
     (tmp_path / "settings.json").write_text(
         '{"romm_url": "http://romm.legacy", '

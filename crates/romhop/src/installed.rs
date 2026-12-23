@@ -11,7 +11,7 @@ use romhop_core::paths;
 use romhop_gui::platform::autostart_linux::{autostart_dir, entry_path};
 
 /// The exit code. Nothing is touched unless the GUI of this version starts on this system. A first
-/// install then starts the app; an upgrade must not (v0.1.4 restarts it itself).
+/// install then starts the app. An upgrade MUST NOT start it, since v0.1.4 restarts it itself.
 pub fn bootstrap() -> i32 {
     match try_bootstrap() {
         Ok(()) => 0,
@@ -94,7 +94,6 @@ pub fn uninstall() -> i32 {
     let remove = Rc::new(remove);
     match romhop_gui::startup::uninstall_dialog(settings.theme, settings.theme_mode, remove.clone()) {
         Ok(Some(result)) => report(result),
-        // Cancelled.
         Ok(None) => 0,
         Err(reason) => {
             eprintln!("romhop: {reason}; keeping settings and cache");

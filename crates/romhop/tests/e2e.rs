@@ -92,7 +92,7 @@ fn download_then_scan_seed_identical_entries() {
     assert_eq!(std::fs::read(&path).unwrap(), b"GBROMDATA");
     let downloaded = cache.entries();
 
-    // The scan on the same tree must produce the same cache entry as the download did.
+    // The scan on the same tree MUST produce the same cache entry as the download did.
     let local = index_local_library(&roms_root, &overrides, None);
     assert_eq!(match_to_roms(&local, &roms, &overrides).matched.len(), 1);
     let settings_path = dir.path().join("settings.ini");

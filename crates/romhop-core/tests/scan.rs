@@ -52,7 +52,6 @@ fn seeds_cache_for_matched_games_and_reports_unmatched() {
     assert_eq!(result.unmatched.len(), 1);
     assert_eq!(result.unmatched[0].game_name, "Unknown.md");
 
-    // Cache saved to disk, one entry for the match, system from platform map.
     let reloaded = MappingCache::load(&cache_path).unwrap();
     let entries = reloaded.entries();
     assert_eq!(entries.len(), 1);

@@ -31,7 +31,6 @@ def test_appimage_bootstrap_installs_when_absent(tmp_path, monkeypatch):
 
 
 def test_appimage_bootstrap_upgrades_headlessly_when_installed(tmp_path, monkeypatch):
-    """Upgrade path: always extracts new version, skips desktop shortcut and execv."""
     import sys
     import romhop.install_bootstrap as ib
     import romhop.gui.launcher_install as li
@@ -46,9 +45,9 @@ def test_appimage_bootstrap_upgrades_headlessly_when_installed(tmp_path, monkeyp
 
     handled = gui_app._maybe_bootstrap(["romhop", "--appimage-bootstrap"])
     assert handled is True
-    assert calls.get("extracted") is True   # always extracts on upgrade
-    assert "shortcut" not in calls          # no desktop shortcut on upgrade
-    assert "launched" not in calls          # no execv on upgrade; exits cleanly
+    assert calls.get("extracted") is True
+    assert "shortcut" not in calls
+    assert "launched" not in calls
 
 
 def test_no_flag_is_not_handled():

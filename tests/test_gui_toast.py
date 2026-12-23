@@ -14,8 +14,6 @@ def _error_event(message="Something went wrong"):
     return ActivityEvent(kind=ActivityKind.ERROR, message=message)
 
 
-# --- ToastWidget ---
-
 def test_toast_shows_message(qtbot):
     ev = _event(message="Synced save.sav")
     toast = ToastWidget(ev)
@@ -54,7 +52,7 @@ def test_toast_timer_fires_dismiss(qtbot):
     qtbot.addWidget(toast)
     toast._timer.setInterval(50)
     with qtbot.waitSignal(toast.closed, timeout=500):
-        pass  # timer fires on its own
+        pass
 
 
 def test_toast_error_sticky_no_auto_dismiss(qtbot):
@@ -67,20 +65,15 @@ def test_toast_error_sticky_no_auto_dismiss(qtbot):
     assert not fired
 
 
-# --- ToastManager ---
-
 class _FakeWindow:
-    """Minimal stand-in for MainWindow — just needs a parent-widget interface."""
-
     def __init__(self, qtbot):
         from PySide6.QtWidgets import QWidget
         self._w = QWidget()
         qtbot.addWidget(self._w)
         self._w.resize(600, 400)
-        # expose attributes ToastManager reads
-        self.bottom = self._w
+        self.bottom = self._w  # ToastManager reads it
 
-    # delegate enough QObject/QWidget interface for ToastManager
+    # ToastManager needs the rest of the QWidget interface too.
     def __getattr__(self, name):
         return getattr(self._w, name)
 

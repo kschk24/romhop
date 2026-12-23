@@ -69,7 +69,7 @@ fn existing_files_are_not_pushed_at_startup_only_new_ones_are() {
         let stopper = cancel.clone();
         let target = second.clone();
         s.spawn(move || {
-            // Let the watcher start and sit idle: the pre-existing `game.srm` must stay silent.
+            // Let the watcher start and sit idle: the pre-existing `game.srm` MUST stay silent.
             std::thread::sleep(Duration::from_millis(800));
             std::fs::write(&target, b"new").unwrap();
             std::thread::sleep(Duration::from_millis(1200));

@@ -1,5 +1,5 @@
-//! Port of `sync.watch_and_push` on the `notify` crate. Like Python, nothing is pushed at startup: only files that
-//! change while watching are uploaded.
+//! Watches the save and state dirs with the `notify` crate, and pushes changed files.
+//! Nothing is pushed at startup: only files that change while watching are uploaded.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Cheap clonable stop flag (replaces Python `threading.Event`). Checked between chunks/files.
+/// Cheap clonable stop flag. Checked between chunks and files.
 #[derive(Clone, Debug, Default)]
 pub struct CancelToken(Arc<AtomicBool>);
 

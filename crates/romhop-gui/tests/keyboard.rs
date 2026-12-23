@@ -63,7 +63,6 @@ fn tab_reaches_enabled_controls_and_enter_and_space_activate_them(cx: &mut TestA
     press(cx, "tab");
     press(cx, "space");
     press(cx, "enter");
-    // And Tab wraps back to the first control; Shift+Tab goes to the last one again.
     press(cx, "tab");
     press(cx, "enter");
     press(cx, "shift-tab");
@@ -156,18 +155,15 @@ fn dropdown_and_segmented_choice_work_by_keyboard(cx: &mut TestAppContext) {
     press(cx, "down");
     press(cx, "enter");
     assert!(!open(cx));
-    // Space opens, End then a letter move the highlight.
     press(cx, "space");
     press(cx, "end");
     press(cx, "n");
     press(cx, "space");
-    // Down opens too, Escape closes without picking and the focus stays on the trigger.
     press(cx, "down");
     press(cx, "escape");
     assert!(!open(cx));
     press(cx, "enter");
     assert!(open(cx));
-    // Tab closes the menu and moves on to the segmented choice.
     press(cx, "tab");
     assert!(!open(cx));
     press(cx, "right");
@@ -292,11 +288,11 @@ fn a_dialog_holds_the_focus_closes_on_escape_and_gives_the_focus_back(cx: &mut T
         cx.run_until_parked();
     };
 
-    press(cx, "tab"); // Library tab
+    press(cx, "tab");
     let opener = cx.update(|window, cx| window.focused(cx)).expect("a tab has the focus");
     shell.update(cx, |s, cx| {
         s.open_dialog(DialogRequest::Upload, cx);
-        s.open_dialog(DialogRequest::Upload, cx); // queued
+        s.open_dialog(DialogRequest::Upload, cx);
     });
     frame(cx);
     for _ in 0..12 {
@@ -307,7 +303,6 @@ fn a_dialog_holds_the_focus_closes_on_escape_and_gives_the_focus_back(cx: &mut T
         press(cx, "shift-tab");
         assert!(inside(cx), "Shift+Tab left the dialog");
     }
-    // A click on the backdrop does nothing.
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::none());
     cx.read(|cx| assert!(shell.read(cx).dialog.is_some()));
     assert!(inside(cx));
@@ -388,7 +383,6 @@ fn theme_cards_are_one_tab_stop_and_arrows_move(cx: &mut TestAppContext) {
     assert_eq!(set(cx), 2);
     press(cx, "left");
     assert_eq!(set(cx), 1);
-    // The next Tab leaves the group.
     press(cx, "tab");
     press(cx, "enter");
     assert_eq!(set(cx), 0);

@@ -154,8 +154,6 @@ fn wizard_library_selection_download_sync() {
     assert!(!sync.enabled());
 }
 
-// ---- rust-gui-p3: queue, remove, sort, busy, scan picker, lamp, tray (fakes + real view-models) ----
-
 use romhop_ui_model::vm::busy::{self, BusyState};
 use romhop_ui_model::vm::connection::lamp_class;
 use romhop_ui_model::vm::gallery::SortOrder;

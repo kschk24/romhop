@@ -1,5 +1,5 @@
 //! Two games changing places between the card and "Up next". While it runs, one layer above the card and the
-//! list draws the moving games, and the real card and rows leave out what is moving. Where everything is comes
+//! list draws the moving games. The real card and rows leave out what is moving. Where everything is comes
 //! from the layout of the current frame, which the parts report while it is laid out.
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -38,7 +38,7 @@ impl Layout {
         self.0.borrow_mut().clear();
     }
 
-    /// An unseen child that reports the bounds of its parent, which must be positioned.
+    /// An unseen child that reports the bounds of its parent, which MUST be positioned.
     pub fn measure(&self, part: Part) -> impl IntoElement + use<> {
         let layout = self.clone();
         canvas(
@@ -108,7 +108,6 @@ pub(super) struct Moving {
     pub cut: (Option<f32>, Option<f32>),
 }
 
-/// One running swap.
 pub(super) struct Swap {
     pub start: Instant,
     /// The game that rises to the card.
@@ -127,7 +126,6 @@ impl Swap {
     }
 }
 
-/// What one moving game looks like in this frame.
 pub(super) struct Flight {
     pub game: Moving,
     pub name: String,
@@ -147,7 +145,7 @@ fn flight(f: Flight, cx: &App) -> AnyElement {
             .w(px(a.w))
             .h(px(a.h))
     };
-    // One line, cut at the end: it never wraps on the way. A pixel more than measured, or a name that just
+    // One line, cut at the end: it MUST NOT wrap on the way. A pixel more than measured, or a name that just
     // fits would be cut.
     let text = |a: Area| at(Area { w: a.w + 1., ..a }).flex().flex_col().justify_center();
     let (mut bg, mut border) = (t.raised, t.border_strong);
@@ -199,7 +197,7 @@ fn flight(f: Flight, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The layer of the moving games. `flights` is asked after the card and the list were laid out, so it must
+/// The layer of the moving games. `flights` is asked after the card and the list were laid out. So it MUST
 /// stand behind them in the element tree; they are painted in its order.
 pub(super) fn layer(flights: impl FnOnce(&mut App) -> Vec<Flight> + 'static) -> impl IntoElement {
     canvas(

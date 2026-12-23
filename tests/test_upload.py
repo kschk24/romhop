@@ -23,9 +23,6 @@ def _game(system="snes", name="Mario.sfc", files=None) -> LocalGame:
     return LocalGame(system=system, game_name=name, file_names=files, match_key=name.lower())
 
 
-# --- upload.py unit tests ---
-
-
 def test_upload_game_skips_artifact_files(tmp_path):
     """Files with .m3u or .txt suffix are skipped; only real rom files are uploaded."""
     from romhop.upload import _is_real_rom_file
@@ -39,7 +36,6 @@ def test_upload_game_skips_artifact_files(tmp_path):
 
 
 def test_upload_game_flat_path_resolution(tmp_path):
-    """_file_path finds a flat file in the system dir."""
     from romhop.upload import _file_path
 
     system_dir = tmp_path / "snes"
@@ -52,7 +48,6 @@ def test_upload_game_flat_path_resolution(tmp_path):
 
 
 def test_upload_game_subfolder_path_fallback(tmp_path):
-    """_file_path falls back to game_name subfolder when flat path doesn't exist."""
     from romhop.upload import _file_path
 
     system_dir = tmp_path / "psx"
@@ -68,7 +63,6 @@ def test_upload_game_subfolder_path_fallback(tmp_path):
 
 
 def test_upload_game_uploads_and_seeds_cache(tmp_path):
-    """upload_game uploads files, triggers scan, finds roms, seeds cache."""
     from romhop.upload import upload_game
     from romhop.activity import ActivityKind
 
@@ -181,7 +175,6 @@ def test_upload_game_progress_is_cumulative_with_total(tmp_path):
 
 
 def test_upload_game_passes_chunk_size_to_client(tmp_path):
-    """chunk_size flows through to client.upload_rom (the upload-speed knob)."""
     from romhop.upload import upload_game
 
     rom = tmp_path / "snes" / "Mario.sfc"
@@ -243,7 +236,6 @@ def test_upload_game_dedup_skip(tmp_path):
 
 
 def test_upload_game_scan_connect_fallback(tmp_path):
-    """ScanConnectError → fallback=True, basic mapping entry seeded."""
     from romhop.upload import upload_game
     from romhop.romm_client import ScanConnectError
 
@@ -287,7 +279,6 @@ def test_upload_game_scan_connect_fallback(tmp_path):
 
 
 def test_upload_game_cancel(tmp_path):
-    """stop_event pre-set cancels before any upload, raises UploadCancelled."""
     from romhop.upload import upload_game
 
     rom_file = tmp_path / "snes" / "Mario.sfc"
@@ -321,7 +312,6 @@ def test_upload_game_cancel(tmp_path):
 
 
 def test_upload_game_no_real_files(tmp_path):
-    """Game with only artifact files → no upload, ERROR event."""
     from romhop.upload import upload_game
     from romhop.activity import ActivityKind
 
@@ -344,11 +334,7 @@ def test_upload_game_no_real_files(tmp_path):
     assert any(e.is_error for e in events)
 
 
-# --- upload_session tests ---
-
-
 def test_upload_session_recover_reaps_orphans(tmp_path, monkeypatch):
-    """recover() POSTs cancel for each active upload_id, reports dirty, clears file."""
     import json
     from romhop import upload_session
     from romhop.config import user_data_dir
@@ -380,7 +366,6 @@ def test_upload_session_recover_reaps_orphans(tmp_path, monkeypatch):
 
 
 def test_upload_session_recover_idempotent_on_missing(tmp_path, monkeypatch):
-    """recover() on missing or already-expired session is a no-op, not dirty."""
     from romhop import upload_session
 
     monkeypatch.setattr(upload_session, "_session_path",
@@ -419,7 +404,6 @@ def test_upload_session_recover_tolerates_expired_uid(tmp_path, monkeypatch):
 
 
 def test_run_upload_batch_session_lifecycle(tmp_path, monkeypatch):
-    """run_upload_batch sets in_progress at start and clears on clean finish."""
     import json
     from romhop.upload import run_upload_batch
     from romhop import upload_session
@@ -457,7 +441,6 @@ def test_run_upload_batch_session_lifecycle(tmp_path, monkeypatch):
 
 
 def test_run_upload_batch_session_adds_removes_upload_id(tmp_path, monkeypatch):
-    """Callbacks add upload_id after /start and remove after /complete."""
     import json
     from romhop.upload import run_upload_batch
     from romhop import upload_session
@@ -549,9 +532,6 @@ def test_run_upload_batch_cancelled_leaves_in_progress(tmp_path, monkeypatch):
     assert clean is False
 
 
-# --- discover_uploadable tests ---
-
-
 def _platform(slug: str, fs_slug: str | None = None, pid: int = 1) -> dict:
     return {"id": pid, "slug": slug, "fs_slug": fs_slug or slug}
 
@@ -579,7 +559,6 @@ def test_discover_uploadable_missing_platform():
     assert len(cats.missing_platform) == 1
     assert cats.missing_platform[0] == (game, "snes")
     assert cats.unresolvable == []
-
 
 
 def test_discover_uploadable_unresolvable_monkeypatched(monkeypatch):
@@ -614,7 +593,6 @@ def test_discover_uploadable_esde_diverges_from_slug():
 
 
 def test_discover_uploadable_three_categories_mixed():
-    """All three buckets populated in one call."""
     from romhop.upload import discover_uploadable
     import romhop.platform_resolve as pr
 

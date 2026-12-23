@@ -1,4 +1,4 @@
-//! `romhop sync` (port of cli.py `sync`): watch the saves/states dirs and push changes to RomM. Blocks until Ctrl-C.
+//! `romhop sync`: watches the saves and states dirs and pushes changes to RomM. Blocks until Ctrl-C.
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Mutex, Once};
@@ -15,7 +15,7 @@ use crate::{Ctx, http_error};
 #[derive(Args, Debug)]
 pub struct SyncArgs {}
 
-/// Port of cli.sync: needs login (`Not logged in...` exit 1), then watches until interrupted.
+/// Exits 1 when not logged in. Otherwise watches until interrupted.
 pub fn run(_args: SyncArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     let Some(client) = client_for(&settings) else {
@@ -25,7 +25,7 @@ pub fn run(_args: SyncArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write)
     watch_saves(&settings, &client, ctx, out, err)
 }
 
-/// Watch saves + states dirs and report events. Split from `run` so tests can pass a client pointed at a fake server.
+/// Split from `run` so tests can inject a client.
 /// Returns once no watchable dir exists (no banner-only hang); otherwise blocks until the process is interrupted.
 pub fn watch_saves(
     settings: &Settings,
@@ -55,9 +55,10 @@ fn install_ctrlc(cancel: &CancelToken) {
     });
 }
 
-/// Like `watch_saves` with a caller-owned stop token. A cancelled watch mirrors Python (click on
-/// KeyboardInterrupt): `Aborted!` on stderr, exit 1. The loop only checks the token between uploads,
-/// and the mapping cache is only read here (its `save` is atomic), so an interrupt cannot leave a partial write.
+/// Like `watch_saves`, with a caller-owned stop token.
+/// A cancelled watch prints `Aborted!` to stderr and exits 1, as Python does.
+/// The stop token is checked only between uploads.
+/// This function only reads the mapping cache, so an interrupt cannot leave a partial write.
 pub fn watch_saves_with(
     settings: &Settings,
     client: &RommClient,

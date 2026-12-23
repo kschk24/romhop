@@ -198,7 +198,7 @@ class SetupWizard(QWizard):
                  initial_settings=None, parent=None):
         super().__init__(parent)
         # Force ClassicStyle: Windows defaults to Aero/Modern, whose native
-        # header/footer bands ignore the dark QSS and render light (TASK-006).
+        # header/footer bands ignore the dark QSS and render light.
         self.setWizardStyle(QWizard.WizardStyle.ClassicStyle)
         self.setWindowTitle("romhop setup")
         self._detect_retroarch_fn = detect_retroarch_fn

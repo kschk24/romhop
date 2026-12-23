@@ -1,4 +1,4 @@
-//! API token in the OS keyring, service `romhop`, user `api_token` (spec §3; must read what Python keyring wrote).
+//! API token in the OS keyring, service `romhop`, user `api_token` (spec §3; MUST read what Python keyring wrote).
 use crate::error::{Error, Result};
 
 pub const KEYRING_SERVICE: &str = "romhop";

@@ -40,8 +40,8 @@ def _notify_uninstalled() -> None:
     """Confirm completion to the user after a Linux uninstall.
 
     The "Uninstall RomHop" launcher runs with ``Terminal=false``, so the
-    ``print`` below goes nowhere and the app just vanishes with no feedback
-    (TASK-019). Show a blocking QMessageBox so the click has a visible result.
+    ``print`` below goes nowhere and the app just vanishes with no feedback.
+    Show a blocking QMessageBox so the click has a visible result.
     Best-effort: a no-op if Qt is unavailable (the print still serves a shell).
     """
     try:
@@ -73,9 +73,9 @@ def _maybe_uninstall(argv) -> bool:
 
     if _prompt_purge_user_data():
         config.purge_user_data()  # config + app data; never the ROM library
-    li.uninstall_linux()          # remove .desktop entries + icons
-    ib.unlink_cli()               # remove the ~/.local/bin/romhop CLI symlink
-    ib.remove_install()           # remove the installed app dir
+    li.uninstall_linux()
+    ib.unlink_cli()
+    ib.remove_install()
     print("romhop uninstalled")
     _notify_uninstalled()         # visible feedback (Terminal=false launcher)
     _sys.exit(0)

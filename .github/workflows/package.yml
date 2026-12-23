@@ -1,7 +1,7 @@
 name: package
 on:
   push:
-    tags: ['v*']   # release only on version tags (e.g. v0.2.0), never on every push
+    tags: ['v*']
   workflow_dispatch: {}   # manual run: builds + uploads artifacts, publishes nothing
 
 permissions:
@@ -83,7 +83,7 @@ jobs:
   release:
     needs: [linux, upgrade]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push'   # publish only for tag pushes, never for a manual run
+    if: github.event_name == 'push'
     permissions:
       contents: write       # create the Release and upload assets
       id-token: write       # OIDC token for build-provenance attestation

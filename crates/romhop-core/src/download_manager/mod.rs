@@ -1,7 +1,8 @@
 //! The download queue and what works through it: [`DownloadManager`] is one long-lived object per app.
 //!
-//! Locks, always taken in this order: `files` → `saving` → `inner` → `outbox`. None is held while the listener
-//! runs, and `inner` is never held over network or disk work, with one exception: `run` deletes the partial file of
+//! Locks MUST be taken in this order: `files` → `saving` → `inner` → `outbox`.
+//! No lock is held while the listener runs.
+//! `inner` MUST NOT be held over network or disk work, except that `run` deletes the partial file of
 //! a cancelled game under it, so the file is gone when the game leaves the state.
 mod commands;
 mod queue_file;
@@ -40,7 +41,7 @@ pub struct ManagerDeps {
     /// The current settings, without the token.
     pub settings: Box<dyn Fn() -> Settings + Send + Sync>,
     pub rate_limit: RateLimitSource,
-    /// Time since a fixed point; never goes back.
+    /// Time since a fixed point. It MUST NOT go back.
     pub clock: Arc<dyn Fn() -> Duration + Send + Sync>,
 }
 

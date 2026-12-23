@@ -1,7 +1,7 @@
 //! Checkbox selection with shift-range support, shared by the gallery and the upload dialog.
 //! Plain click toggles one item and anchors there. Shift-click applies the clicked item's new state
-//! to every item between the anchor and the click (in the caller's visible `order`); the anchor
-//! stays fixed for the whole Shift hold. After [`RangeSelection::shift_released`] the next
+//! to every item between the anchor and the click (in the caller's visible `order`).
+//! The anchor stays fixed for the whole Shift hold. After [`RangeSelection::shift_released`] the next
 //! shift-click re-anchors (single toggle), so a new range can leave a gap.
 use std::collections::BTreeSet;
 

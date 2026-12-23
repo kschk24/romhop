@@ -1,4 +1,3 @@
-//! Update banner view-model (unit update, TASK-072.12). Checklist: Python tests/test_gui_update_flow.py.
 use romhop_core::download_manager::{DownloadsState, EntryId, Halt};
 
 use crate::events::UpdateEvent;
@@ -61,7 +60,7 @@ pub struct UpdateVm {
     holds_queue: bool,
     /// That install did not happen: the caller lets the queue go on.
     continue_due: bool,
-    /// Row reached with no remembered update (app restarted with a persisted row): the caller must
+    /// Row reached with no remembered update (app restarted with a persisted row). The caller MUST
     /// re-run the check; the next `Available` is then installed straight away.
     recheck_pending: bool,
     install_when_found: bool,
@@ -146,7 +145,7 @@ impl UpdateVm {
                 _ => None,
             };
         }
-        // Two checks can overlap: the later answer must not undo an install that started on the first.
+        // Two checks can overlap: the later answer MUST NOT undo an install that started on the first.
         let is_check = matches!(
             event,
             UpdateEvent::UpToDate | UpdateEvent::Available(_) | UpdateEvent::CheckFailed(_)
@@ -264,7 +263,7 @@ impl UpdateVm {
         if !matches!(self.state, BannerState::Available(_)) {
             return None;
         }
-        // A paused or stopped queue must not block updates, even one that holds the update row.
+        // A paused or stopped queue MUST NOT block updates, even one that holds the update row.
         Some(if !self.downloading && self.halted {
             UpdateAction::InstallNow
         } else if self.update_queued {

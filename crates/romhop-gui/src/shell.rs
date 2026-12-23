@@ -1,10 +1,11 @@
-//! App shell: one window in the stripe frame (`frame`), tabs (Library / Settings / Activity), main
-//! area per [`Route`], footer (download bar, lamp, sync), update banner in the header, toasts and
-//! the dialog host. Drains the event channel every 50 ms on the UI thread and
-//! hands each event to every screen's `on_event`; handles `OpenDialog`, `CloseDialog`, `Navigate`,
-//! `PullRequested` (`screens::conflict::start_pull`), `SettingsSaved` (re-resolves the theme),
-//! `ToggleDownloads`, `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the
-//! window quits.
+//! App shell: one window in the stripe frame (`frame`). It holds the tabs (Library / Settings /
+//! Activity) and the main area per [`Route`]. It also holds the footer (download bar, lamp, sync), the
+//! update banner in the header, the toasts and the dialog host.
+//!
+//! Drains the event channel every 50 ms on the UI thread and hands each event to every screen's
+//! `on_event`. The shell itself handles `OpenDialog`, `CloseDialog`, `Navigate`, `PullRequested`
+//! (`screens::conflict::start_pull`), `SettingsSaved` (re-resolves the theme), `ToggleDownloads`,
+//! `Sync(State)` (tray status), `ShowWindow` and `Quit`. Without a tray, closing the window quits.
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -119,10 +120,9 @@ pub struct Shell {
     pub activity_log: Entity<ActivityLogView>,
     pub toasts: Entity<ToastHost>,
     pub update: Entity<UpdateBanner>,
-    /// Open dialog, if any.
     pub dialog: Option<ActiveDialog>,
-    /// A closed dialog whose upload still runs: it keeps getting events and `Upload…` shows it
-    /// again, so there is never a second batch and it can always be stopped (spec §12.1).
+    /// A closed dialog whose upload still runs. It keeps getting events, and `Upload…` shows it again.
+    /// So no second batch starts, and this one can always be stopped (spec §12.1).
     pub running_upload: Option<ActiveDialog>,
     /// Focus scope of the dialog host: the focus stays inside it while a dialog is open.
     pub dialog_focus: FocusHandle,
@@ -214,7 +214,6 @@ impl Shell {
                 cx.propagate();
             }
         });
-        // Panel shows/hides: the main row re-lays out.
         cx.observe(&detail, |_, _, cx| cx.notify()).detach();
         cx.bind_keys([KeyBinding::new("escape", DialogCancel, Some("Dialog"))]);
         let settings = shell.ui.services.settings.load();
@@ -251,7 +250,7 @@ impl Shell {
             Ok(thread) => self.downloads_thread = Some(thread),
             Err(e) => log::error!("cannot start the download thread: {e}"),
         }
-        // Not waited for: a stalled download must not hold up the exit.
+        // Not waited for: a stalled download MUST NOT hold up the exit.
         cx.on_app_quit(|shell, _| {
             shell.downloads_quit.cancel();
             std::future::ready(())
@@ -269,7 +268,7 @@ impl Shell {
     /// Dispatch one event (shell's own handling first, then every screen).
     pub fn handle(&mut self, event: AppEvent, window: Option<&mut Window>, cx: &mut Context<Self>) {
         let _ = window;
-        // Events queue up: one sent before a click must not replace what the click did.
+        // Events queue up: one sent before a click MUST NOT replace what the click did.
         let event = match event {
             AppEvent::Downloads(_) => AppEvent::Downloads(self.ui.services.downloads.state()),
             other => other,
@@ -332,7 +331,6 @@ impl Shell {
             Some(ActiveDialog::Scan(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Conflict(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
             Some(ActiveDialog::Remove(e)) => e.update(cx, |v, cx| v.on_event(ev, cx)),
-            // Static text.
             Some(ActiveDialog::WhatsNew(_)) | None => {}
         }
         match &self.running_upload {
@@ -347,8 +345,8 @@ impl Shell {
                 cx.notify();
             }
         }
-        // The sync indicator's vm is the truth for sync state (it also folds in `Stopped`, restarts and
-        // toggles); the tray follows it for icon colour, tooltip and the Start/Stop menu entry.
+        // The sync indicator's vm is the truth for sync state: it also folds in `Stopped`, restarts and
+        // toggles. The tray follows it for icon colour, tooltip and the Start/Stop menu entry.
         let before = (self.tray_vm.sync_running(), self.tray_vm.tooltip());
         // Read first: `on_event` already stores the state of a sync event.
         let state_before = self.tray_vm.sync_state();
@@ -597,7 +595,7 @@ impl Render for Shell {
                 .overflow_hidden()
                 .child(self.update.clone()),
         );
-        // `occlude`: the active tab behind the panel must not get its clicks.
+        // `occlude`: the active tab behind the panel MUST NOT get its clicks.
         let main_panel = |view: AnyView| panel().flex_1().min_w_0().overflow_hidden().occlude().child(view);
         // How much of the main area the Downloads panel covers from below.
         let elapsed = self

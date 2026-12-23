@@ -1,5 +1,5 @@
-//! Pull conflict dialog view-model (unit conflict, TASK-072.07). Checklist: Python
-//! pull_conflict_dialog.py + tests that use it. Both times shown in the LOCAL timezone.
+//! Pull conflict dialog view-model.
+//! Both times are shown in the local timezone.
 use std::sync::mpsc;
 use std::time::SystemTime;
 
@@ -90,7 +90,7 @@ pub fn ask_blocking(events: &EventSink, conflict: &PullConflict) -> ConflictChoi
     answer.recv().unwrap_or(ConflictChoice::KeepLocal)
 }
 
-/// Activity line text for a finished pull, same wording as the Python "Pull complete" box.
+/// Activity line text for a finished pull. Wording MUST match the Python "Pull complete" box.
 /// `Missing on RomM` and `Failed` appear only when non-zero.
 pub fn summary_line(summary: &PullSummary) -> String {
     let mut text = format!(

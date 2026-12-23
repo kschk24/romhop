@@ -111,7 +111,7 @@ fn write_game_rejects_unsafe_game_name() {
         let err = write_game(tmp.path(), "psx", bad, &files(&[("a.bin", b"X")])).unwrap_err();
         assert!(matches!(err, Error::UnsafeName(_)), "{bad:?} -> {err:?}");
     }
-    assert!(!tmp.path().join("psx").exists()); // nothing written
+    assert!(!tmp.path().join("psx").exists());
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn write_game_rejects_file_keys_without_basename() {
         let err = write_game(tmp.path(), "psx", "Game", &files(&[(bad, b"X")])).unwrap_err();
         assert!(matches!(err, Error::UnsafeName(_)), "{bad:?} -> {err:?}");
     }
-    assert_eq!(fs::read_dir(tmp.path().join("psx")).unwrap().count(), 0); // nothing left behind
+    assert_eq!(fs::read_dir(tmp.path().join("psx")).unwrap().count(), 0);
 }
 
 #[test]
@@ -142,7 +142,6 @@ fn write_single_file_is_flat() {
     let p = write_single_file(tmp.path(), "gba", "Sonic Advance (USA).zip", b"ROM").unwrap();
     assert_eq!(p, tmp.path().join("gba").join("Sonic Advance (USA).zip"));
     assert_eq!(fs::read(&p).unwrap(), b"ROM");
-    // no subfolder, no m3u, no noload
     let entries: Vec<_> = fs::read_dir(tmp.path().join("gba"))
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -194,7 +193,6 @@ fn rom(fs_name: &str, fs_name_no_ext: &str, platform_slug: &str) -> Rom {
 
 #[test]
 fn local_game_dir_multi_disc() {
-    // Multi-disc: game subdir exists
     let tmp = tempdir().unwrap();
     let game_dir = tmp.path().join("genesis").join("Sonic");
     fs::create_dir_all(&game_dir).unwrap();
@@ -204,7 +202,6 @@ fn local_game_dir_multi_disc() {
 
 #[test]
 fn local_game_dir_single_file() {
-    // Single-file: rom sits flat in system dir
     let tmp = tempdir().unwrap();
     let system_dir = tmp.path().join("genesis");
     fs::create_dir_all(&system_dir).unwrap();

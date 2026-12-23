@@ -1,4 +1,4 @@
-//! Platform creation and chunked rom upload on `RommClient` (port of `create_platform`, `upload_rom`, `_cancel_upload`).
+//! Platform creation and chunked rom upload on `RommClient`.
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;

@@ -120,7 +120,6 @@ class SettingsView(QWidget):
         self._refresh_scan_enabled()
         self._refresh_upload_enabled()
 
-    # --- build helpers ---
     def _make_widget(self, spec) -> QWidget:
         # No text on the checkbox: the QFormLayout row already shows spec.label,
         # so a checkbox with its own text would double the label.
@@ -170,7 +169,6 @@ class SettingsView(QWidget):
         else:
             self.token_edit.setPlaceholderText("Not set")
 
-    # --- sync shims (bottom-bar indicator) ---
     def sync_enabled(self) -> bool:
         return self._settings.sync_enabled
 
@@ -190,11 +188,9 @@ class SettingsView(QWidget):
         if not available and hint:
             widget.setToolTip(hint)
 
-    # --- host integration ---
     def current_settings(self) -> Settings:
         return self._settings
 
-    # --- log actions ---
     def _on_open_log_folder(self) -> None:
         if self._open_log_dir_fn is not None:
             self._open_log_dir_fn()
@@ -212,7 +208,6 @@ class SettingsView(QWidget):
         if dest:
             self._export_logs_fn(Path(dest))
 
-    # --- scan / upload actions ---
     def _refresh_scan_enabled(self) -> None:
         self.scan_btn.setEnabled(config.roms_root_configured(self._settings))
 
@@ -235,7 +230,6 @@ class SettingsView(QWidget):
             self.upload_btn.setText("Upload local games to RomM")
             self._refresh_upload_enabled()
 
-    # --- search/filter ---
     def _widget_for(self, label: str) -> QWidget:
         # Token isn't in _edits (kept pure to SCHEMA), so resolve it here.
         return self.token_edit if label == TOKEN_LABEL else self._edits[label]
@@ -259,7 +253,6 @@ class SettingsView(QWidget):
     def is_field_visible(self, label: str) -> bool:
         return self._row_form[label].isRowVisible(self._widget_for(label))
 
-    # --- save / cancel ---
     def reset(self) -> None:
         self._populate()
         self._refresh_scan_enabled()

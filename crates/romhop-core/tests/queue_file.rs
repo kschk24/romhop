@@ -73,7 +73,7 @@ fn round_trip_keeps_order_paused_and_versions() {
             ],
         };
         file.save(&path).unwrap();
-        // Another current server and a library must not change what the file says.
+        // Another current server and a library MUST NOT change what the file says.
         let library = [rom(3, "From library")];
         assert_eq!(QueueFile::load(&path, "http://new.example.com", Some(&library)), file);
     }

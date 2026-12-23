@@ -60,7 +60,6 @@ def test_download_worker_reports_progress_with_speed(qtbot):
     with qtbot.waitSignal(w.finished, timeout=2000):
         w.start()
 
-    # First callback and the completion callback always surface.
     seen = {(d, t) for d, t, _ in progressed}
     assert (50, 100) in seen
     assert (100, 100) in seen
@@ -198,8 +197,6 @@ def test_download_worker_cancel_stops_batch_without_item_error(qtbot):
     assert w.was_cancelled() is True
     assert started == []                # cancelled before the first item ran
 
-
-# --- PullWorker ---
 
 def test_pull_worker_emits_done(qtbot):
     def pull_fn(on_conflict):

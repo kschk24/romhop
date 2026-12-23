@@ -627,7 +627,7 @@ fn a_partly_downloaded_row_shows_both_amounts_in_the_unit_of_the_total() {
     let sizes = |v: &DownloadsVm| v.waiting_rows().iter().map(|r| r.size.clone()).collect::<Vec<_>>();
     let mut v = vm(s.clone());
     assert_eq!(sizes(&v), ["24.2/46.0 MB", "0.0/2.0 GB", "13.0 MB"]);
-    // Never more than the total; with nothing there the size alone, as before.
+    // MUST NOT exceed the total; with nothing there the size alone, as before.
     let mut of = HashMap::from([(2, (50 * MB, Some(46 * MB))), (3, (0, None))]);
     of.insert(4, (100, Some(500)));
     s.partials = Arc::new(of);

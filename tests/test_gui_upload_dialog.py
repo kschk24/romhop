@@ -25,8 +25,6 @@ def _make_candidates(
     )
 
 
-# --- open / summary ---
-
 def test_dialog_opens_with_summary(qtbot):
     from romhop.gui.upload_dialog import UploadDialog
 
@@ -37,9 +35,7 @@ def test_dialog_opens_with_summary(qtbot):
     )
     dlg = UploadDialog(cands)
     qtbot.addWidget(dlg)
-    # 3 total, 1 ready, 1 missing, 1 unresolvable
     assert dlg.windowTitle() == "Upload local games to RomM"
-    # Three rows built
     assert len(dlg._rows) == 3
 
 
@@ -78,8 +74,6 @@ def test_dialog_missing_platform_row_disabled_with_create_btn(qtbot):
     assert row.create_btn is not None
     assert row.create_btn.isEnabled()
 
-
-# --- filter ---
 
 def test_platform_filter_all_shows_all_rows(qtbot):
     from romhop.gui.upload_dialog import UploadDialog
@@ -134,8 +128,6 @@ def test_platform_filter_hides_filtered_out_rows(qtbot):
     assert not nes_row.container.isHidden()
 
 
-# --- sort ---
-
 def test_sort_name_orders_alphabetically(qtbot):
     from romhop.gui.upload_dialog import UploadDialog, _SORT_NAME
 
@@ -172,8 +164,6 @@ def test_sort_platform_groups_by_system(qtbot):
     # nes rows grouped before snes rows
     assert systems == sorted(systems)
 
-
-# --- select all / none ---
 
 def test_select_all_checks_visible_enabled_rows(qtbot):
     from romhop.gui.upload_dialog import UploadDialog
@@ -230,10 +220,7 @@ def test_select_all_with_filter_only_affects_visible(qtbot):
     assert not nes_row.cb.isChecked()
 
 
-# --- upload_action called ---
-
 def test_upload_action_called_with_selected_games(qtbot):
-    """Only checked, enabled rows with a resolved platform become upload jobs."""
     from romhop.gui.upload_dialog import UploadDialog
 
     game_a = _local("snes", "A.sfc")
@@ -254,11 +241,9 @@ def test_upload_action_called_with_selected_games(qtbot):
     dlg = UploadDialog(cands, upload_action=fake_batch)
     qtbot.addWidget(dlg)
 
-    # Check only game_a
     snes_row = next(r for r in dlg._rows if r.game.system == "snes")
     snes_row.cb.setChecked(True)
 
-    # Trigger upload and wait for worker to finish
     dlg._on_upload_clicked()
     if dlg._upload_worker is not None:
         qtbot.waitSignal(dlg._upload_worker.finished, timeout=3000)

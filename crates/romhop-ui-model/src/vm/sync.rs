@@ -1,5 +1,3 @@
-//! Sync indicator view-model (unit gallery-sync, TASK-072.06). Checklist: Python tests/test_gui_app.py
-//! sync parts, test_gui_tray.py (status colors), main_window `_sync_state_class`.
 use crate::events::{SyncEvent, SyncState};
 use romhop_core::config::Settings;
 use std::path::PathBuf;
@@ -95,8 +93,8 @@ impl SyncVm {
             SettingsAction::Nothing
         }
     }
-    /// Mark that the view cancels the current run and starts a new one: the old run's final
-    /// `Stopped` event is ignored and the vm goes back to `Starting` with its message cleared.
+    /// Mark that the view cancels the current run and starts a new one. The old run's final
+    /// `Stopped` event is ignored. The vm goes back to `Starting` with its message cleared.
     pub fn begin_restart(&mut self) {
         if self.state != SyncState::Off {
             self.stale_stops += 1;

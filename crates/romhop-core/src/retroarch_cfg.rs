@@ -1,4 +1,4 @@
-//! RetroArch detection (port of `retroarch_cfg.py`): read the save/state folders and the per-core sort flags
+//! RetroArch detection: reads the save and state folders and the per-core sort flags
 //! from `retroarch.cfg`. Non-Windows reads the standard location, Windows reads `<install folder>/retroarch.cfg`.
 use std::path::{Path, PathBuf};
 

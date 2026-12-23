@@ -64,7 +64,6 @@ class UploadDialog(QDialog):
 
         layout = QVBoxLayout(self)
 
-        # Summary
         total = (len(candidates.resolvable)
                  + len(candidates.missing_platform)
                  + len(candidates.unresolvable))
@@ -75,7 +74,6 @@ class UploadDialog(QDialog):
                       if candidates.unresolvable else ""))
         layout.addWidget(QLabel(f"{total} unmatched games found. {summary}."))
 
-        # Filter + sort bar
         bar = QHBoxLayout()
         bar.addWidget(QLabel("Platform:"))
         self._platform_combo = QComboBox()
@@ -102,7 +100,6 @@ class UploadDialog(QDialog):
         bar.addStretch(1)
         layout.addLayout(bar)
 
-        # Game list
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll_inner = QWidget()
@@ -115,7 +112,6 @@ class UploadDialog(QDialog):
         self._build_rows(candidates)
         self._refresh_rows()
 
-        # Progress + log (hidden until upload starts)
         self._progress_bar = QProgressBar()
         self._progress_bar.setTextVisible(True)
         self._progress_bar.hide()
@@ -126,7 +122,6 @@ class UploadDialog(QDialog):
         layout.addWidget(self._progress_bar)
         layout.addWidget(self._log)
 
-        # Button row
         btn_row = QHBoxLayout()
         self._select_all_btn = QPushButton("Select all")
         self._select_all_btn.clicked.connect(self._select_all)
@@ -144,8 +139,6 @@ class UploadDialog(QDialog):
         layout.addLayout(btn_row)
 
         self.resize(560, 480)
-
-    # --- row construction ---
 
     def _make_container(self, cb: QCheckBox, create_btn: QPushButton | None) -> QWidget:
         container = QWidget(self._scroll_inner)
@@ -198,8 +191,6 @@ class UploadDialog(QDialog):
             )
             self._rows.append(row)
 
-    # --- display ---
-
     def _sorted_rows(self) -> list[_Row]:
         sort = self._sort_combo.currentText()
         if sort == _SORT_NAME:
@@ -225,8 +216,6 @@ class UploadDialog(QDialog):
             self._inner_layout.addWidget(row.container)
             row.container.show()
 
-    # --- select helpers ---
-
     def _visible_ok_rows(self) -> list[_Row]:
         """Rows currently shown that can be checked."""
         plat_filter = self._platform_combo.currentText()
@@ -244,8 +233,6 @@ class UploadDialog(QDialog):
     def _select_none(self) -> None:
         for row in self._visible_ok_rows():
             row.cb.setChecked(False)
-
-    # --- create platform ---
 
     def _on_create_platform(self, row: _Row) -> None:
         if self._create_platform_fn is None:
@@ -267,8 +254,6 @@ class UploadDialog(QDialog):
             row.create_btn.setText(f"✓ Created '{slug}'")
             row.create_btn.setEnabled(False)
         self._log_line(f"✓ Created platform '{slug}' (id {new_platform['id']})")
-
-    # --- upload ---
 
     def _on_upload_clicked(self) -> None:
         jobs = []
@@ -305,8 +290,6 @@ class UploadDialog(QDialog):
         worker.finished.connect(self._on_upload_finished)
         self._upload_worker = worker
         worker.start()
-
-    # --- worker signals ---
 
     _PROGRESS_SCALE = 1000
 

@@ -33,7 +33,7 @@ fn fake_sio(reply: Option<&'static str>) -> (String, std::thread::JoinHandle<(St
         .unwrap();
         assert_eq!(ws.read().unwrap().into_text().unwrap().as_str(), "40");
         ws.send(Message::text(r#"40{"sid":"y"}"#)).unwrap();
-        // a ping must be answered before the emit arrives
+        // a ping MUST be answered before the emit arrives
         ws.send(Message::text("2")).unwrap();
         let emit = loop {
             let t = ws.read().unwrap().into_text().unwrap().to_string();
@@ -45,7 +45,6 @@ fn fake_sio(reply: Option<&'static str>) -> (String, std::thread::JoinHandle<(St
         if let Some(r) = reply {
             ws.send(Message::text(r)).unwrap();
         }
-        // wait for the client to disconnect
         while let Ok(m) = ws.read() {
             if m.is_close() {
                 break;
@@ -73,7 +72,6 @@ fn trigger_scan_success_sends_quick_scan_with_auth() {
 
 #[test]
 fn trigger_scan_failures() {
-    // unreachable socket
     let dead = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", dead.local_addr().unwrap());
     drop(dead);
@@ -81,7 +79,6 @@ fn trigger_scan_failures() {
         .trigger_scan(7, Duration::from_secs(1))
         .unwrap_err();
     assert!(matches!(e, Error::ScanConnect(_)), "{e:?}");
-    // done_ko
     let (url, h) = fake_sio(Some(r#"42["scan:done_ko",{"err":"boom"}]"#));
     let e = RommClient::new(&url, "t")
         .trigger_scan(7, Duration::from_secs(5))
@@ -91,7 +88,6 @@ fn trigger_scan_failures() {
         "{e:?}"
     );
     h.join().unwrap();
-    // silence -> timeout
     let (url, h) = fake_sio(None);
     let e = RommClient::new(&url, "t")
         .trigger_scan(7, Duration::from_millis(100))

@@ -1,4 +1,3 @@
-//! Port of `upload_game` and `run_upload_batch`.
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;

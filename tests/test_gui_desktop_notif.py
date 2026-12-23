@@ -23,8 +23,6 @@ def _settings(**kwargs):
     return s
 
 
-# --- SettingsView toggle ---
-
 def test_desktop_notif_toggle_exists_in_settings(qtbot):
     from romhop.gui.settings_view import SettingsView, DESKTOP_NOTIF_LABEL
     sv = SettingsView(config.default_settings())
@@ -55,8 +53,6 @@ def test_desktop_notif_disabled_survives_reset(qtbot):
     sv.reset()
     assert not sv._edits[DESKTOP_NOTIF_LABEL].isEnabled()
 
-
-# --- MainWindow._on_activity_desktop_notify ---
 
 def _make_window_with_mock_tray(qtbot, settings=None):
     from romhop.gui.main_window import MainWindow

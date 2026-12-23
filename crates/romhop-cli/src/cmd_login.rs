@@ -16,13 +16,12 @@ pub struct LoginArgs {
     pub token: String,
 }
 
-/// Store token first (keyring), then url in settings; print `Saved RomM URL <url> and token.`
+/// Store the token before the URL. A failed store leaves the settings file untouched.
 pub fn run(args: LoginArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     login_with(args, ctx, token::set_token, out, err)
 }
 
 /// `run` with the token store injected, so tests never touch the real keyring.
-/// A failing store leaves the settings file untouched (no partial state).
 pub fn login_with(
     args: LoginArgs,
     ctx: &Ctx,

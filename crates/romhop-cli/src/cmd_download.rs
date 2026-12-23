@@ -20,8 +20,7 @@ pub struct DownloadArgs {
     pub name: Vec<String>,
 }
 
-/// Port of cli.download: roms_root checks (exit 1), login check (`Not logged in...` exit 1), resolve each term via
-/// `list_roms(Some(term))` (exact > substring, dedupe by id), then `download_rom` each with progress to `out`.
+/// Terms match exact names first, then substrings. Duplicates are dropped by id.
 pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     let settings = config::load_settings(&ctx.settings_path);
     if let Some(code) = check_roms_root(&settings, err)? {
@@ -34,7 +33,7 @@ pub fn run(args: DownloadArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Wri
     download_names(&args.name, &settings, &client, ctx, out, err)
 }
 
-/// roms_root must be set and usable. Returns `Some(1)` after printing the problem.
+/// The ROMs root MUST be set and usable. Otherwise prints the problem and returns `Some(1)`.
 pub fn check_roms_root(settings: &Settings, err: &mut dyn Write) -> anyhow::Result<Option<i32>> {
     match config::check_roms_root(settings) {
         Ok(()) => Ok(None),
@@ -55,8 +54,7 @@ pub(crate) fn roms_root_message(issue: &RomsRootIssue) -> String {
     }
 }
 
-/// Resolve the terms to a deduped batch of roms and download each one. Split from `run` so tests can pass a client
-/// pointed at a local fake server.
+/// Split from `run` so tests can inject a client pointed at a local fake server.
 pub fn download_names(
     names: &[String],
     settings: &Settings,

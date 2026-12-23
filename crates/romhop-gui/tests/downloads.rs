@@ -95,7 +95,6 @@ fn show_downloads_opens_and_escape_returns_to_the_previous_screen(cx: &mut TestA
     settle(cx);
     assert_eq!(route(&shell, cx), Route::Settings);
 
-    // "Hide downloads" does the same.
     for _ in 0..2 {
         ui.events.emit(AppEvent::ToggleDownloads);
         settle(cx);
@@ -234,7 +233,6 @@ fn a_click_across_a_change_does_not_hit_another_game(cx: &mut TestAppContext) {
     // The same for the card's Cancel: game 2 is on it, then game 3.
     click_across_a_change(cx, &fakes, "card-Cancel", downloading(3));
     assert_eq!(calls(), [""; 0]);
-    // And for the footer's.
     click_across_a_change(cx, &fakes, "footer-cancel", downloading(4));
     assert_eq!(calls(), [""; 0]);
     assert_eq!(route(&shell, cx), Route::Downloads);
@@ -291,7 +289,6 @@ fn calls(fakes: &Fakes) -> Vec<&'static str> {
     fakes.downloads.calls.lock().unwrap().clone()
 }
 
-/// The center of the element with this selector.
 fn center(cx: &mut VisualTestContext, selector: &str) -> Point<Pixels> {
     let selector: &'static str = selector.to_string().leak();
     cx.debug_bounds(selector).expect(selector).center()
@@ -345,7 +342,6 @@ fn alt_up_down_and_home_move_the_focused_row(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 5);
     tab_to(&view, cx, row(2));
-    // At the ends nothing happens.
     cx.simulate_keystrokes("alt-up");
     cx.simulate_keystrokes("end");
     cx.simulate_keystrokes("alt-down");
@@ -497,7 +493,6 @@ fn a_drop_after_the_game_started_does_nothing(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("drop-line").is_none());
     release(cx, below);
     assert_eq!(calls(&fakes), [""; 0]);
-    // Gone from the queue altogether.
     let below = edge_of(cx, 5, false);
     drag(cx, 3, below);
     fakes.downloads.set_state(running(4, 5));
@@ -909,7 +904,6 @@ fn a_game_chosen_while_unpacking_rises_when_its_turn_comes(cx: &mut TestAppConte
         assert_eq!(view.vm().starts_next(), Some(3));
         assert_eq!(view.vm().waiting_rows()[0].note, Some("Starts next"));
     });
-    // Game 1 is done.
     let mut next = paused(4);
     next.halt = Halt::None;
     let waiting = next.waiting.to_vec();

@@ -54,7 +54,7 @@ struct FiltersMenu {
     trigger: FocusHandle,
     /// The panel itself, when none of its dropdowns can take the focus.
     panel: FocusHandle,
-    /// Where the trigger was last painted: a press on it must not count as "outside".
+    /// Where the trigger was last painted: a press on it MUST NOT count as "outside".
     bounds: Bounds<Pixels>,
 }
 
@@ -1106,7 +1106,7 @@ impl GalleryView {
             .into_any_element()
     }
 
-    // `use<>`: the element owns its data, so tiles can be built in a loop (see spike).
+    // `use<>`: the element owns its data, so tiles can be built in a loop.
     fn tile(
         &mut self,
         idx: usize,

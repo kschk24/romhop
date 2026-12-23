@@ -102,7 +102,7 @@ impl QueueCause {
     }
 }
 
-/// Changes without a cause here never slide (the queue moving on, new rows, "Clear", "Clear queue"): the
+/// Changes without a cause here MUST NOT slide (the queue moving on, new rows, "Clear", "Clear queue"): the
 /// list would never rest.
 pub fn motion_for_queue(cause: QueueCause) -> Motion {
     match cause {
@@ -123,7 +123,7 @@ pub enum Motion {
     Reorder,
 }
 
-/// Every change slides for now, search keystrokes included (TASK-075).
+/// Every change slides for now, search keystrokes included.
 pub fn motion_for(_change: LayoutChange) -> Motion {
     Motion::Slide
 }
@@ -267,9 +267,9 @@ pub fn leaving_opacity(elapsed: Duration) -> f32 {
 }
 
 /// Above this y a game between the card and a row is not drawn. Only for a row which begins above the list.
-/// Beside the cards nothing is cut; on the way down from `cards_bottom` the cut grows to the list's top, which
-/// it reaches with the game in its row. `top` is where the game's box is now. For a row that begins beside the
-/// cards the cut grows only on the last stretch, twice as long as what of the row is hidden.
+/// Beside the cards nothing is cut. On the way down from `cards_bottom` the cut grows to the list's top.
+/// It reaches that top when the game reaches its row. `top` is where the game's box is now. For a row that
+/// begins beside the cards, the cut grows only on the last stretch. That stretch is twice the hidden part of the row.
 pub fn flight_cut(row_top: f32, list_top: f32, cards_bottom: f32, card_top: f32, top: f32) -> Option<f32> {
     let from = if row_top > cards_bottom {
         cards_bottom
@@ -283,9 +283,9 @@ pub fn flight_cut(row_top: f32, list_top: f32, cards_bottom: f32, card_top: f32,
 /// The share of a swap after which the box of a game dropped on the cards has the card's width.
 const DROPPED_NARROWS: f32 = 0.25;
 
-/// [`swap_step`] of a game, whose box is as wide as a row only below the cards, so that it does not cover the
-/// speed graph beside the card: going up it has the card's width when its top reaches `cards_bottom`, going down
-/// it widens from there, and not at all towards a row that begins beside the cards. Its cover and names go evenly.
+/// [`swap_step`] of a game whose box is as wide as a row only below the cards. So it does not cover the speed
+/// graph beside the card. Going up, it has the card's width when its top reaches `cards_bottom`. Going down,
+/// it widens from there. Towards a row that begins beside the cards it does not widen. Its cover and names go evenly.
 pub fn flight_pose(way: Way, from: Pose, to: Pose, cards_bottom: f32, p: f32) -> Pose {
     let mut pose = swap_step(from, to, p);
     let (from_y, to_y) = (from.panel.y, to.panel.y);

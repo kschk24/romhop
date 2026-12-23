@@ -37,9 +37,6 @@ def launch_command() -> list[str]:
     return [target, TRAY_FLAG]
 
 
-# --- Linux (XDG autostart) ----------------------------------------------
-
-
 def _config_home(home: Path) -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME")
     return Path(xdg) if xdg else home / ".config"
@@ -83,9 +80,6 @@ def is_enabled_linux(home: Path | None = None) -> bool:
     return linux_autostart_path(home).exists()
 
 
-# --- Windows (registry Run key) -----------------------------------------
-
-
 def enable_windows() -> None:
     import winreg
 
@@ -123,9 +117,6 @@ def is_enabled_windows() -> bool:
 
 def _quote_win(part: str) -> str:
     return f'"{part}"' if " " in part else part
-
-
-# --- dispatch ------------------------------------------------------------
 
 
 def is_enabled(home: Path | None = None) -> bool:

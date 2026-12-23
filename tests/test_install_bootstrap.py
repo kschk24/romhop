@@ -1,4 +1,3 @@
-# tests/test_install_bootstrap.py
 from __future__ import annotations
 
 import os

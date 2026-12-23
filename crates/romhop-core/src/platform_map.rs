@@ -1,7 +1,7 @@
 use crate::model::Overrides;
 
 /// RomM/IGDB platform slug -> ES-DE system dir, for the systems where the two
-/// conventions disagree. Ported from Python `platform_map.DEFAULT_PLATFORM_OVERRIDES`.
+/// conventions disagree.
 /// Slugs that already equal their ES-DE dir need no entry. Two RomM slugs merge
 /// platforms ES-DE splits (genesis-slash-megadrive, turbografx-16-slash-pc-engine-cd)
 /// and are left out: pick a side with `config set-platform`.

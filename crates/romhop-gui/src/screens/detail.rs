@@ -1,6 +1,5 @@
 //! Screen `detail`. Shape and rules: see `crate` docs. View-model: `romhop_ui_model::vm::detail`.
-//! Checklist: Python tests/test_gui_detail_panel.py. The cover header of the Python panel is not
-//! ported here (the covers unit owns image loading). Look: redesign spec §7.
+//! It has no cover header (`crate::covers` owns image loading). Look: redesign spec §7.
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

@@ -93,7 +93,7 @@ fn uploads_real_files_with_cumulative_progress_and_seeds_nothing_without_a_scan(
     let (client, log) = fake(&[], &[]);
     let mut e = env();
     let root = e.dir.path().join("roms");
-    // flat file, subfolder-disc file, and ES-DE artifacts that must never be uploaded.
+    // flat file, subfolder-disc file, and ES-DE artifacts that MUST NOT be uploaded.
     write(&root, "psx/Game/disc1.bin", b"12345678");
     write(&root, "psx/Game/Game.m3u", b"disc1.bin");
     write(&root, "psx/Game/noload.txt", b"");

@@ -41,11 +41,6 @@ _WIN_PATTERN = "-setup-"
 _LINUX_SUFFIX = ".AppImage"
 
 
-# ---------------------------------------------------------------------------
-# Data types
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class AssetInfo:
     name: str
@@ -60,11 +55,6 @@ class UpdateInfo:
     sha256sums_url: str   # URL to SHA256SUMS file in the same release
 
 
-# ---------------------------------------------------------------------------
-# Frozen-install gate
-# ---------------------------------------------------------------------------
-
-
 def is_update_supported() -> bool:
     """True only when running frozen and the install dir is writable."""
     if not getattr(sys, "frozen", False):
@@ -74,11 +64,6 @@ def is_update_supported() -> bool:
         return os.access(d, os.W_OK)
     except Exception:
         return False
-
-
-# ---------------------------------------------------------------------------
-# Version check
-# ---------------------------------------------------------------------------
 
 
 def _pick_asset(assets: list[dict]) -> AssetInfo | None:
@@ -171,11 +156,6 @@ def update_check(
     except Exception as exc:
         logger.warning("Update check failed: %s", exc)
         return None
-
-
-# ---------------------------------------------------------------------------
-# Download, verify, and apply
-# ---------------------------------------------------------------------------
 
 
 def _verify_sha256(digest: str, sha256sums_content: str, asset_name: str) -> None:
@@ -277,12 +257,9 @@ def download_and_apply(
         part_path = tmp / (info.asset.name + ".part")
         digest = stream_asset(info.asset.url, part_path, progress_cb)
 
-        # Rename .part → final
         final_path = tmp / info.asset.name
         part_path.rename(final_path)
 
-        # Verify using pre-computed digest (no full file re-read)
         _verify_sha256(digest, sha_content, info.asset.name)
 
-        # Apply
         apply_fn(final_path)

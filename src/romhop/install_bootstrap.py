@@ -7,9 +7,9 @@ itself into a per-user, writable location and a desktop shortcut is installed
 (see ``gui.launcher_install``), then the installed copy is launched. Subsequent
 runs just launch the installed copy.
 
-Per-user writable install is the invariant sub-project 2 (tufup auto-update)
-depends on: the app must overwrite its own files without admin rights. Hence
-``install_dir`` is OS-agnostic even though only Linux exercises it here.
+Per-user writable install is an invariant: auto-update MUST be able to
+overwrite the app's own files without admin rights. Hence ``install_dir`` is
+OS-agnostic even though only Linux exercises it here.
 """
 
 import os

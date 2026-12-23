@@ -1,4 +1,4 @@
-//! Port of `romm_client.py` (list/ping/platforms). Sync, `ureq` 3. Content streaming lives in `romm_content.rs`.
+//! List, ping and platforms of the RomM API. Sync, `ureq` 3. Content streaming lives in `romm_content.rs`.
 use std::time::Duration;
 
 use serde::Deserialize;

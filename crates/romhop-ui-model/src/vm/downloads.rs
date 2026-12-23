@@ -418,8 +418,8 @@ impl DownloadsVm {
         }
     }
 
-    /// The gap before which the dragged row would land (0 is above the first row) while the pointer is
-    /// over `row`; rows past the end mean below the last. `None`: the dragged entry left "Up next".
+    /// The gap before which the dragged row would land while the pointer is over `row`.
+    /// 0 is above the first row; rows past the end mean below the last. `None`: the dragged entry left "Up next".
     pub fn drop_gap(&self, dragged: EntryId, row: usize, lower_half: bool) -> Option<usize> {
         self.row_of(dragged)?;
         // Nothing lands above the interrupted game.

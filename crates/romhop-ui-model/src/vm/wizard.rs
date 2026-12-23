@@ -1,6 +1,7 @@
-//! Setup wizard view-model (unit wizard, TASK-072.10). Checklist: Python tests/test_gui_setup_wizard.py.
-//! Pages: Connection (url + token + Test; Next blocked until Test ok, editing url/token resets the
-//! test), Paths (roms root, saves, states; pre-filled from RetroArch detection), Finish (opt-in scan).
+//! Setup wizard pages:
+//! - Connection (url + token + Test). Next is blocked until Test is ok; editing url/token resets the test.
+//! - Paths (roms root, saves, states), pre-filled from RetroArch detection.
+//! - Finish (opt-in scan).
 use std::path::PathBuf;
 
 use romhop_core::config::Settings;
@@ -74,7 +75,7 @@ pub fn should_auto_launch(settings: &Settings, has_token: bool) -> bool {
     connect::check(&settings.romm_url, has_token).is_err()
 }
 
-/// Empty or the cwd placeholder `"."` (Python wizard skips it).
+/// Empty or the cwd placeholder `"."`. MUST match the Python wizard, which skips `"."`.
 fn is_unset(p: &std::path::Path) -> bool {
     let s = p.to_string_lossy();
     s.trim().is_empty() || s == "."
@@ -282,7 +283,7 @@ impl WizardVm {
             ("Saves", tilde(&self.saves_dir)),
         ]
     }
-    /// Startup detection: like `apply_detect` but never replaces a value already set or typed.
+    /// Startup detection: like `apply_detect` but MUST NOT replace a value already set or typed.
     pub fn apply_detect_if_unset(&mut self, d: RetroarchDetect) {
         if is_unset(&self.saves_dir) {
             self.saves_dir = d.saves_dir;
@@ -292,7 +293,7 @@ impl WizardVm {
         }
     }
     /// ES-DE's ROMs folder (`SettingsService::detect_roms_root`): fills `roms_root` only while it is
-    /// unset, never overwrites a user value. Returns whether it was filled.
+    /// unset, MUST NOT overwrite a user value. Returns whether it was filled.
     pub fn apply_esde_roms_root(&mut self, found: Option<PathBuf>) -> bool {
         match found {
             Some(p) if is_unset(&self.roms_root) && !is_unset(&p) => {

@@ -1,4 +1,4 @@
-//! `romhop pull` (port of cli.py `pull`). Restores saves/states from RomM into the local RetroArch layout.
+//! `romhop pull`: restores saves and states from RomM into the local RetroArch layout.
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -25,7 +25,7 @@ pub struct PullArgs {
     pub remote: bool,
 }
 
-/// Port of cli.pull: name-or-all check (exit 2), login check (exit 1), then `pull_entries` with a stdin prompt for conflicts.
+/// Exits 2 without a game name or `--all`, and 1 when not logged in. Conflicts prompt on stdin.
 pub fn run(args: PullArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     if args.name.is_none() && !args.all {
         writeln!(err, "Name a game or pass --all.")?;
@@ -39,8 +39,8 @@ pub fn run(args: PullArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) 
     pull_entries(&args, &settings, &client, ctx, out, err, &mut read_yes)
 }
 
-/// Pull the cached games selected by `args` (all, or by name). Split from `run` so tests can pass a client pointed at a
-/// local fake server and a scripted answer for conflict prompts (`ask_take_remote` -> true = take RomM's version).
+/// Split from `run` so tests can inject a client and scripted conflict answers.
+/// `ask_take_remote` returning true takes RomM's version.
 #[allow(clippy::too_many_arguments)]
 pub fn pull_entries(
     args: &PullArgs,

@@ -259,7 +259,7 @@ impl DownloadManager {
             return Err(Error::RomsRoot(problem));
         }
         let game = if running.needs_lookup {
-            // Bound first: the lock must be free again for the lookup.
+            // Bound first: the lock MUST be free again for the lookup.
             let unlisted = lock(&self.inner).unlisted.remove(&running.rom.id);
             if unlisted {
                 return Err(Error::NotOnServer);

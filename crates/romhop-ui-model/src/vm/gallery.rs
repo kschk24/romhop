@@ -1,6 +1,5 @@
-//! Gallery view-model (unit gallery-sync, TASK-072.02). Checklist: Python tests/test_gui_views.py,
-//! test_gui_filter_bar.py, test_gui_covers.py (state parts). Selection is global: it survives
-//! platform/filter switches and spans all platforms; `set_roms` clears it.
+//! Gallery view-model.
+//! Selection is global: it survives platform/filter switches and spans all platforms; `set_roms` clears it.
 use std::collections::BTreeSet;
 
 use romhop_core::Rom;
@@ -8,8 +7,8 @@ use romhop_core::Rom;
 use super::busy::BusyState;
 use super::selection::RangeSelection;
 
-/// Filter bar state. Empty `search` = no text filter (case-insensitive substring of the name);
-/// `platform` = RomM slug; `regions`/`languages` match any of the rom's values (empty = no filter).
+/// Filter bar state. `search` is a case-insensitive substring of the name (empty = no text filter).
+/// `platform` = RomM slug. `regions`/`languages` match any of the rom's values (empty = no filter).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GalleryFilter {
     pub search: String,
@@ -218,7 +217,7 @@ impl GalleryVm {
     pub fn toggle(&mut self, rom_id: i64) -> bool {
         self.click(rom_id, false)
     }
-    /// Checkbox click (Python `_on_toggle`), see [`RangeSelection::click`]. Ranges span the
+    /// Checkbox click, see [`RangeSelection::click`]. Ranges span the
     /// *visible* tiles only. Returns the new state of `rom_id`; unknown ids stay unselected.
     pub fn click(&mut self, rom_id: i64, shift: bool) -> bool {
         if !self.knows(rom_id) {

@@ -1,4 +1,4 @@
-//! Port of `pull.py`: restore saves/states from RomM into the local RetroArch layout.
+//! Restores saves and states from RomM into the local RetroArch layout.
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -181,7 +181,7 @@ pub fn pull_games(
                         }
                     }
                     Err(e) => {
-                        // One unwritable file must not abort the run.
+                        // One unwritable file MUST NOT abort the run.
                         summary.failed += 1;
                         log::warn!("pull could not write {}: {e}", target.display());
                         if let Some(cb) = opts.on_error.as_mut() {

@@ -116,7 +116,7 @@ fn zip_rom_stays_flat() {
 fn bundle_extracted_to_subfolder_with_own_m3u() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = MappingCache::load(&dir.path().join("c.json")).unwrap();
-    // RomM's bundled .m3u and noload.txt must be dropped; write_game rebuilds them.
+    // RomM's bundled .m3u and noload.txt MUST be dropped; write_game rebuilds them.
     let payload = zip_bytes(&[
         ("FF7.m3u", "x\n"),
         ("FF7/noload.txt", ""),
@@ -195,7 +195,6 @@ fn total(s: &Arc<Mutex<Vec<Duration>>>) -> f64 {
 
 #[test]
 fn rate_limiter_unlimited_sleeps_when_ahead_not_when_under_and_follows_live_cap() {
-    // unlimited never sleeps
     let (mut rl, _, slept) = limiter(Arc::new(Mutex::new(0)));
     rl.tick(10_000_000);
     assert!(slept.lock().unwrap().is_empty());
@@ -211,7 +210,6 @@ fn rate_limiter_unlimited_sleeps_when_ahead_not_when_under_and_follows_live_cap(
     rl.tick(100 * 1024);
     assert!(slept.lock().unwrap().is_empty());
 
-    // cap dropped mid-stream
     let cap = Arc::new(Mutex::new(0));
     let (mut rl, _, slept) = limiter(cap.clone());
     rl.tick(1_000_000);
@@ -254,8 +252,6 @@ fn rate_limit_is_re_read_during_download() {
     .unwrap();
     assert!(calls.load(Ordering::SeqCst) >= 3, "limit consulted once per chunk");
 }
-
-// ---- HTTP Range resume (TASK-072.26) ----
 
 /// (Range, If-Range) request headers.
 type RangeHeaders = (Option<String>, Option<String>);
@@ -374,7 +370,7 @@ fn part_with_matching_validator_resumes_with_206() {
 #[test]
 fn stale_validator_or_missing_range_support_restarts_from_zero() {
     let body: Vec<u8> = (0..100).collect();
-    // Stale validator: the server answers a plain 200 with the whole file; the old prefix must not be kept.
+    // Stale validator: the server answers a plain 200 with the whole file; the old prefix MUST NOT be kept.
     let dir = tempfile::tempdir().unwrap();
     let (base, rx) = serve_ranged(body.clone(), "\"e2\"", 1);
     put_part(dir.path(), "gba", "Big.gba", &[9u8; 40], "\"e1\"", 100);
@@ -514,8 +510,6 @@ fn corrupt_bundle_leaves_no_partial_game() {
 fn http_status_line_has_the_reason_phrase() {
     assert_eq!(Error::http_status_line(500), "500 Internal Server Error");
 }
-
-// ---- pause, keep rule, discard ----
 
 /// Answers a resume request with `status` and expects both partial files untouched.
 fn assert_resume_answer_keeps_the_part(status: u16) {

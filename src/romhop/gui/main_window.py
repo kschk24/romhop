@@ -78,7 +78,7 @@ def _sync_state_class(state: str) -> str:
 
 
 class MainWindow(QWidget):
-    """Layout A: top search row, library/settings stack, pinned bottom bar."""
+    """Top search row, library/settings stack, pinned bottom bar."""
 
     downloads_finished = Signal()
     # Fires whenever the sync indicator text changes; lets tests await state.
@@ -145,7 +145,6 @@ class MainWindow(QWidget):
         self._confirm_no_tray = confirm_no_tray or self._default_no_tray_notice
         self.setWindowTitle("romhop")
 
-        # Top row: search + settings gear.
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search…")
         gear = QPushButton("⚙")
@@ -154,10 +153,8 @@ class MainWindow(QWidget):
         top.addWidget(self.search, 1)
         top.addWidget(gear, 0)
 
-        # Stacked content: library + settings.
         self.library = LibraryView(cover_provider=cover_provider,
                                    platform_label=platform_label)
-        # Filter bar: platform, downloaded, sort. Wired to library setters.
         self.filter_bar = FilterBar()
         self.filter_bar.platform_changed.connect(self.library.set_platform_filter)
         self.filter_bar.downloaded_changed.connect(self.library.set_downloaded_filter)
@@ -184,7 +181,6 @@ class MainWindow(QWidget):
         self.stack.addWidget(self.settings_view)  # index 1
         self.stack.addWidget(self.activity_log)   # index 2
 
-        # Bottom bar: selection count + download + sync status.
         self.bottom = QFrame()
         self.bottom.setObjectName("BottomBar")
         self._sel_label = QLabel("0 selected")
@@ -205,7 +201,7 @@ class MainWindow(QWidget):
         self.progress_label.setObjectName("StatusDim")
         self.progress_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         # Don't let the fallback style's font metrics under-allocate width and
-        # clip the leading characters of the game name (frozen-build TASK-005).
+        # clip the leading characters of the game name (seen in frozen builds).
         self.progress_label.setSizePolicy(
             QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred
         )
@@ -235,7 +231,6 @@ class MainWindow(QWidget):
         bottom_row.addStretch(1)
         bottom_row.addWidget(self.activity_btn)
         bottom_row.addWidget(self.sync_button)
-        # Paint the dot grey for the initial idle state.
         self.set_sync_status(self._sync_state)
         # setChecked above fired no signal (it ran pre-connect), so a persisted
         # sync_enabled=True would leave the worker stopped and the dot grey
@@ -302,7 +297,6 @@ class MainWindow(QWidget):
         layout.addLayout(update_bar_row)
         layout.addWidget(self.bottom)
 
-    # --- search dispatch ---
     def _on_search_changed(self, query: str) -> None:
         # Route the query to whichever view is currently shown.
         if self.current_view_name() == "settings":
@@ -310,7 +304,6 @@ class MainWindow(QWidget):
         else:
             self.library.filter(query)
 
-    # --- view switching (named for testability) ---
     def show_settings(self) -> None:
         # Drop any stale edits from a previous visit before showing the form.
         self._disconnect_activity_log()
@@ -375,7 +368,6 @@ class MainWindow(QWidget):
             return "settings"
         return "activity"
 
-    # --- bottom bar state ---
     def sync_status_text(self) -> str:
         return f"Sync: {self._sync_state}"
 
@@ -394,7 +386,6 @@ class MainWindow(QWidget):
             self.tray.set_status(state, _sync_state_class(state))
         self._sync_status_changed.emit(state)
 
-    # --- window visibility / tray lifecycle ---
     def show_and_raise(self) -> None:
         # Restore + focus, used by the tray and by a second `romhop gui` launch.
         self.showNormal()
@@ -470,7 +461,6 @@ class MainWindow(QWidget):
                 worker.deleteLater()
                 setattr(self, attr, None)
 
-    # --- sync controls ---
     def _on_sync_toggled(self, enabled: bool) -> None:
         # Bottom-bar toggle: persist the intent (survives restart), keep the
         # settings menu in lockstep so the two never disagree, then reconcile.
@@ -543,7 +533,6 @@ class MainWindow(QWidget):
     def _on_selection(self, roms: list) -> None:
         self._sel_label.setText(f"{len(roms)} selected")
 
-    # --- library loading + downloads ---
     def load_library(self) -> None:
         if self._rom_provider is None:
             return
@@ -760,8 +749,6 @@ class MainWindow(QWidget):
     def _on_pull_failed(self, message: str) -> None:
         QMessageBox.critical(self, "Pull failed", message)
 
-    # --- progress bar ownership ---
-
     def _claim_progress(self, owner: str) -> None:
         self._progress_owner = owner
         self.progress_bar.show()
@@ -773,7 +760,6 @@ class MainWindow(QWidget):
         self.progress_bar.hide()
         self.progress_label.hide()
 
-    # --- download progress UI ---
     def _begin_progress(self) -> None:
         self._claim_progress("download")
         self.progress_bar.setMaximum(0)  # busy until the first byte count lands
@@ -847,8 +833,6 @@ class MainWindow(QWidget):
 
     def _end_progress(self) -> None:
         self._release_progress("download")
-
-    # --- update flow ---
 
     def check_for_updates(self) -> None:
         if self._update_check_fn is None:

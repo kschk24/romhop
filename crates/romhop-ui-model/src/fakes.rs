@@ -681,8 +681,8 @@ pub struct Fakes {
 }
 
 impl Fakes {
-    /// Library = `sample_roms()`, settings = `configured_settings()` with token "tok", ping ok,
-    /// retroarch detected at `/tmp/romhop-fake/ra/{saves,states}`, one upload candidate per platform,
+    /// Library = `sample_roms()`, settings = `configured_settings()` with token "tok", ping ok.
+    /// Also: retroarch detected at `/tmp/romhop-fake/ra/{saves,states}`, one upload candidate per platform,
     /// scan summary 4 matched / ["Unknown Game"] unmatched.
     pub fn new() -> Self {
         Self::build(configured_settings(), Some("tok"))

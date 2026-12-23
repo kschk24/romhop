@@ -43,7 +43,6 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// One menu row.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DropItem {
     pub label: SharedString,
@@ -102,7 +101,7 @@ pub struct Dropdown {
     highlighted: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
-    /// Where the trigger was last painted: a press on it must not count as "outside".
+    /// Where the trigger was last painted: a press on it MUST NOT count as "outside".
     trigger: Bounds<Pixels>,
 }
 

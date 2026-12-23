@@ -1,4 +1,4 @@
-//! Port of `config.py`. `settings.ini` format/keys must stay byte-compatible with Python (spec §3).
+//! `settings.ini` format and keys MUST stay byte-compatible with Python (spec §3).
 use std::path::{Path, PathBuf};
 
 use std::collections::HashMap;
@@ -30,7 +30,7 @@ pub struct Settings {
     pub upload_chunk_size_mb: i64,
 }
 
-/// One entry of the schema table (Python `FieldSpec`). `ty`: "str"|"path"|"int"|"float"|"bool"|"choice".
+/// One entry of the schema table. `ty`: "str"|"path"|"int"|"float"|"bool"|"choice".
 #[derive(Debug, Clone, Copy)]
 pub struct FieldSpec {
     pub key: &'static str,
@@ -196,7 +196,7 @@ fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
-/// Per-OS defaults (Python `default_settings`).
+/// Per-OS defaults.
 pub fn default_settings() -> Settings {
     let (saves_dir, states_dir) = if cfg!(windows) {
         let appdata = std::env::var_os("APPDATA")
@@ -321,7 +321,7 @@ pub fn render_field(s: &Settings, key: &str) -> String {
     }
 }
 
-/// ini text exactly as Python `format_ini`.
+/// Same layout as Python `format_ini`, so both read one file. Only Rust writes `theme`.
 pub fn format_ini(settings: &Settings) -> String {
     let mut lines: Vec<String> = Vec::new();
     for category in CATEGORY_ORDER {
@@ -536,7 +536,7 @@ pub enum RomsRootIssue {
     NotWritable { root: PathBuf, at: PathBuf },
 }
 
-/// `roms_root` must be set and usable.
+/// `roms_root` MUST be set and usable.
 pub fn check_roms_root(settings: &Settings) -> std::result::Result<(), RomsRootIssue> {
     if !roms_root_configured(settings) {
         return Err(RomsRootIssue::NotSet);

@@ -1,4 +1,3 @@
-//! Setup wizard VM, ported from Python tests/test_gui_setup_wizard.py.
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -252,7 +251,7 @@ fn esde_roms_root_fills_only_when_unset() {
     assert!(vm.apply_esde_roms_root(Some("/home/u/Games/Emulation".into())));
     assert_eq!(vm.roms_root(), &PathBuf::from("/home/u/Games/Emulation"));
 
-    // A typed or saved value is never overwritten.
+    // A typed or saved value MUST NOT be overwritten.
     assert!(!vm.apply_esde_roms_root(Some("/other".into())));
     assert_eq!(vm.roms_root(), &PathBuf::from("/home/u/Games/Emulation"));
     let mut s = default_settings();

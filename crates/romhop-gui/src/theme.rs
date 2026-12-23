@@ -21,7 +21,7 @@ pub struct Theme {
     pub text: Rgba,
     pub text_dim: Rgba,
     pub border: Rgba,
-    /// Secondary button, dropdown trigger, progress track. Text on it is `text`, never `text_dim`.
+    /// Secondary button, dropdown trigger, progress track. Text on it MUST be `text`, not `text_dim`.
     pub control: Rgba,
     pub control_hover: Rgba,
     /// Edges of inputs, checkboxes, menus and dialogs (3:1).
