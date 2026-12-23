@@ -611,7 +611,7 @@ fn mockup_queue() -> DownloadsState {
     });
     state.waiting = waiting.into();
     // Pixel Harbor was stopped half way once.
-    state.partials = Arc::new([(102, (629_145_600, Some(1_503_238_553)))].into());
+    state.partials = Arc::new([(102, (660_000_000, Some(1_503_238_553)))].into());
     state.finished = [
         done(201, "Owl Detective", Outcome::Downloaded, 1_800_000_120),
         done(202, "Copper Gears", Outcome::AlreadyLocal, 1_800_000_060),
@@ -801,7 +801,8 @@ fn downloads_screenshots() {
             .unwrap();
         };
         let capture = |cx: &mut HeadlessAppContext, name: &str| {
-            for _ in 0..3 {
+            // Past the panel's slide.
+            for _ in 0..4 {
                 cx.advance_clock(Duration::from_millis(100));
                 cx.run_until_parked();
                 cx.update_window(window, |_, window, _| window.refresh()).unwrap();
