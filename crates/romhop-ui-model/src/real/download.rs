@@ -94,9 +94,6 @@ impl DownloadService for RealDownloads {
     fn move_to_top(&self, entry: EntryId) {
         self.0.move_to_top(entry);
     }
-    fn download_now(&self, entry: EntryId) {
-        self.0.download_now(entry);
-    }
     fn remove(&self, entry: EntryId) {
         self.0.remove(entry);
     }

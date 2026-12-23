@@ -17,8 +17,6 @@ pub enum Icon {
     /// Six dots: the row can be dragged.
     Grip,
     ToTop,
-    /// A triangle: start this one now.
-    Play,
     List,
 }
 
@@ -95,7 +93,6 @@ fn ops(icon: Icon) -> Vec<Op> {
             Line(0., -2.),
             Line(3.5, 1.5),
         ],
-        Icon::Play => vec![Move(-3.5, -5.5), Line(5.5, 0.), Line(-3.5, 5.5), Close],
         Icon::List => [-4., 0., 4.]
             .into_iter()
             .flat_map(|y| [Move(-6.75, y), Line(-5.25, y), Move(-2., y), Line(6., y)])

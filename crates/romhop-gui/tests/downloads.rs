@@ -345,7 +345,6 @@ fn alt_up_down_and_home_move_the_focused_row(cx: &mut TestAppContext) {
     tab_to(&view, cx, row(2));
     // At the ends nothing happens.
     cx.simulate_keystrokes("alt-up");
-    cx.simulate_keystrokes("alt-home");
     cx.simulate_keystrokes("end");
     cx.simulate_keystrokes("alt-down");
     assert_eq!(calls(&fakes), [""; 0]);
@@ -361,7 +360,8 @@ fn alt_up_down_and_home_move_the_focused_row(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("alt-home");
     settle(cx);
     assert_eq!(waiting(&fakes), [5, 2, 3, 4]);
-    assert_eq!(focused(&view, cx), row(5));
+    // Game 5 left the list for the card; the focus is on the row in its place.
+    assert_eq!(focused(&view, cx), row(4));
     cx.simulate_keystrokes("down down up home end up");
     assert_eq!(focused(&view, cx), row(3));
     // A held Alt+Home moves nothing: each repeat would put another game on the card.
@@ -747,18 +747,19 @@ fn a_paused_queue_keeps_its_speed_current_while_the_screen_is_open(cx: &mut Test
 }
 
 #[gpui::test]
-fn download_now_by_click_reaches_the_service_with_the_rows_game(cx: &mut TestAppContext) {
+fn move_to_top_by_click_reaches_the_service_with_the_rows_game(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
-    let at = center(cx, "now-Game(3)");
-    cx.simulate_click(at, Modifiers::default());
+    // The first row leads onto the card too.
+    assert!(cx.debug_bounds("top-Game(2)").is_some());
+    click(cx, "top-Game(3)");
     settle(cx);
-    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
     assert_eq!(waiting(&fakes), [3, 2, 4]);
 }
 
 #[gpui::test]
-fn enter_downloads_the_focused_row_now_but_not_while_held(cx: &mut TestAppContext) {
+fn enter_moves_the_focused_row_to_the_top_but_not_while_held(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 4);
     tab_to(&view, cx, row(2));
@@ -772,7 +773,7 @@ fn enter_downloads_the_focused_row_now_but_not_while_held(cx: &mut TestAppContex
     assert_eq!(calls(&fakes), [""; 0]);
     cx.simulate_keystrokes("enter");
     settle(cx);
-    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
     assert_eq!(waiting(&fakes), [3, 2, 4]);
     // Game 3 left the list for the card.
     assert_eq!(focused(&view, cx), row(2));
@@ -784,33 +785,7 @@ fn press_enter(cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
-fn the_second_click_of_a_double_click_does_not_undo_download_now(cx: &mut TestAppContext) {
-    let fakes = Fakes::new();
-    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
-    fakes.downloads.set_state(paused(3));
-    settle(cx);
-    let at = center(cx, "now-Game(2)");
-    for click_count in [1, 2] {
-        cx.simulate_event(MouseDownEvent {
-            button: MouseButton::Left,
-            position: at,
-            modifiers: Modifiers::default(),
-            click_count,
-            first_mouse: false,
-        });
-        cx.simulate_event(MouseUpEvent {
-            button: MouseButton::Left,
-            position: at,
-            modifiers: Modifiers::default(),
-            click_count,
-        });
-        settle(cx);
-    }
-    assert_eq!(calls(&fakes), ["download_now"]);
-}
-
-#[gpui::test]
-fn a_second_enter_does_not_undo_download_now(cx: &mut TestAppContext) {
+fn a_second_enter_does_not_undo_the_choice(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 4);
     fakes.downloads.set_state(paused(3));
@@ -820,12 +795,12 @@ fn a_second_enter_does_not_undo_download_now(cx: &mut TestAppContext) {
     // The second one comes while the two games are still changing places.
     cx.simulate_keystrokes("enter enter");
     settle(cx);
-    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
     // Game 3 is on the card; the focus is on another game, and after the swap Enter counts again.
     assert_eq!(focused(&view, cx), row(2));
     after(cx, 200);
     press_enter(cx);
-    assert_eq!(calls(&fakes), ["download_now", "download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top", "move_to_top"]);
 }
 
 #[gpui::test]
@@ -843,12 +818,12 @@ fn a_held_delete_removes_one_row(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn download_now_swaps_by_click_and_by_enter(cx: &mut TestAppContext) {
+fn move_to_top_swaps_by_click_and_by_enter(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 4);
     let start = top(cx, "row-Game(2)");
     let row_cover = bounds(cx, "row-Game(3)");
-    let at = center(cx, "now-Game(3)");
+    let at = center(cx, "top-Game(3)");
     cx.simulate_click(at, Modifiers::default());
     // Both games are still where they were, drawn above everything else.
     assert_eq!(bounds(cx, "swap-3").origin, row_cover.origin);
@@ -893,10 +868,10 @@ fn click(cx: &mut VisualTestContext, selector: &str) {
 fn a_second_swap_starts_where_the_parts_are(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, _view, cx) = open_queue(cx, &fakes, 5);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     after(cx, 100);
     let (first, second) = (bounds(cx, "swap-3"), bounds(cx, "swap-1"));
-    click(cx, "now-Game(5)");
+    click(cx, "top-Game(5)");
     assert_eq!(bounds(cx, "swap-3"), first);
     assert_eq!(bounds(cx, "swap-1"), second);
     assert!(cx.debug_bounds("swap-5").is_some());
@@ -908,7 +883,7 @@ fn a_second_swap_starts_where_the_parts_are(cx: &mut TestAppContext) {
 fn a_swap_ends_at_once_when_it_does_not_happen(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 4);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     after(cx, 100);
     // The chosen game is removed: game 1 keeps the card.
     fakes.services().downloads.remove(EntryId::Game(3));
@@ -925,7 +900,7 @@ fn a_game_chosen_while_unpacking_rises_when_its_turn_comes(cx: &mut TestAppConte
     let (shell, view, cx) = open_queue(cx, &fakes, 4);
     fakes.downloads.set_state(state.clone());
     settle(cx);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     settle(cx);
     assert!(cx.debug_bounds("swap-3").is_none());
     cx.read_entity(&view, |view, _| {
@@ -962,20 +937,15 @@ fn a_game_chosen_while_unpacking_rises_when_its_turn_comes(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn only_a_move_to_top_on_a_paused_queue_swaps(cx: &mut TestAppContext) {
+fn alt_home_swaps_but_not_while_held_nor_twice_at_once(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 4);
-    click(cx, "top-Game(3)");
-    assert!(cx.debug_bounds("swap-3").is_none(), "the card does not change");
-    fakes.downloads.set_state(paused(4));
-    settle(cx);
-    click(cx, "top-Game(3)");
+    tab_to(&view, cx, row(2));
+    cx.simulate_keystrokes("down alt-home");
     assert!(cx.debug_bounds("swap-3").is_some() && cx.debug_bounds("swap-1").is_some());
-    settle(cx);
-    // By key it is at once.
-    tab_to(&view, cx, row(1));
     cx.simulate_keystrokes("end alt-home");
-    assert!(cx.debug_bounds("swap-4").is_none());
+    settle(cx);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
 }
 
 #[gpui::test]
@@ -984,13 +954,13 @@ fn reduced_motion_swaps_at_once(cx: &mut TestAppContext) {
     let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
     cx.update(|_, cx| cx.set_reduce_motion(true));
     let start = top(cx, "row-Game(2)");
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     assert!(cx.debug_bounds("swap-3").is_none() && cx.debug_bounds("swap-1").is_none());
     assert_eq!(top(cx, "row-Game(2)"), start + 40.);
 }
 
 #[gpui::test]
-fn a_row_dropped_on_the_card_downloads_now(cx: &mut TestAppContext) {
+fn a_row_dropped_on_the_card_moves_to_the_top(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
     let card = center(cx, "card");
@@ -999,7 +969,7 @@ fn a_row_dropped_on_the_card_downloads_now(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("drop-line").is_none());
     let copy = bounds(cx, "drag-copy");
     release(cx, card);
-    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
     assert_eq!(waiting(&fakes), [3, 2, 4]);
     assert_eq!(bounds(cx, "swap-3").origin, copy.origin, "from where it was let go");
     assert!(cx.debug_bounds("card-drop").is_none());
@@ -1014,7 +984,7 @@ fn a_paused_card_takes_a_drop_too(cx: &mut TestAppContext) {
     let card = center(cx, "card");
     drag(cx, 3, card);
     release(cx, card);
-    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
     assert_eq!(waiting(&fakes), [3, 1, 2, 4]);
 }
 
@@ -1053,7 +1023,7 @@ fn a_row_out_of_view_starts_at_the_edge_of_the_list(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (_shell, view, cx) = open_queue(cx, &fakes, 40);
     assert!(cx.debug_bounds("row-Game(30)").is_none());
-    cx.update_entity(&view, |view, cx| view.act(Action::DownloadNow(EntryId::Game(30)), cx));
+    cx.update_entity(&view, |view, cx| view.act(Action::MoveToTop(EntryId::Game(30)), cx));
     cx.run_until_parked();
     let list = bounds(cx, "downloads-list");
     assert_eq!(bounds(cx, "swap-30").bottom(), list.bottom());
@@ -1072,7 +1042,7 @@ fn a_game_falling_into_a_partly_scrolled_row_is_cut_where_the_list_begins(cx: &m
     });
     settle(cx);
     let card = bounds(cx, "card");
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     let cut = |cx: &mut VisualTestContext| cx.read_entity(&view, |view, _| view.cut_above(1)).map(px);
     assert_eq!(cut(cx), Some(card.top()), "on the card");
     after(cx, 599);
@@ -1125,7 +1095,7 @@ fn arrive(shell: &Entity<Shell>, fakes: &Fakes, cx: &mut VisualTestContext, stat
 fn the_real_state_arriving_in_the_middle_moves_nothing(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (shell, _view, cx) = open_queue(cx, &fakes, 4);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     after(cx, 200);
     let at = (bounds(cx, "swap-3"), bounds(cx, "swap-1"));
     arrive(&shell, &fakes, cx, queue_of(3, &[1, 2, 4], &[]));
@@ -1136,7 +1106,7 @@ fn the_real_state_arriving_in_the_middle_moves_nothing(cx: &mut TestAppContext) 
 fn a_chosen_game_that_finishes_on_the_way_swaps_back(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (shell, _view, cx) = open_queue(cx, &fakes, 4);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     after(cx, 100);
     let at = bounds(cx, "swap-1");
     arrive(&shell, &fakes, cx, queue_of(1, &[2, 4], &[3]));
@@ -1154,7 +1124,7 @@ fn a_chosen_game_that_finishes_on_the_way_swaps_back(cx: &mut TestAppContext) {
 fn an_interrupted_game_that_finishes_in_its_fall_fades_out(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (shell, _view, cx) = open_queue(cx, &fakes, 4);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     after(cx, 100);
     let at = bounds(cx, "swap-1");
     arrive(&shell, &fakes, cx, queue_of(3, &[2, 4], &[1]));
@@ -1168,7 +1138,7 @@ fn an_interrupted_game_that_finishes_in_its_fall_fades_out(cx: &mut TestAppConte
 fn nothing_on_a_moving_game_takes_a_click(cx: &mut TestAppContext) {
     let fakes = Fakes::new();
     let (shell, _view, cx) = open_queue(cx, &fakes, 4);
-    click(cx, "now-Game(3)");
+    click(cx, "top-Game(3)");
     arrive(&shell, &fakes, cx, queue_of(3, &[1, 2, 4], &[]));
     after(cx, 100);
     fakes.downloads.calls.lock().unwrap().clear();
@@ -1218,8 +1188,8 @@ fn without_motion_a_quick_second_enter_chooses_nothing(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("down");
     cx.simulate_keystrokes("enter enter");
     settle(cx);
-    assert_eq!(calls(&fakes), ["download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
     after(cx, 200);
     press_enter(cx);
-    assert_eq!(calls(&fakes), ["download_now", "download_now"]);
+    assert_eq!(calls(&fakes), ["move_to_top", "move_to_top"]);
 }

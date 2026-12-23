@@ -368,31 +368,18 @@ impl DownloadService for FakeDownloads {
         });
     }
     fn move_to_top(&self, entry: EntryId) {
-        self.edit_waiting("move_to_top", |waiting| {
-            if let Some(from) = waiting.iter().position(|e| e.id() == entry) {
-                waiting[..=from].rotate_right(1);
-            }
-        });
-    }
-    fn download_now(&self, entry: EntryId) {
-        self.command("download_now", |s| {
+        self.command("move_to_top", |s| {
             let EntryId::Game(chosen) = entry else { return };
-            if matches!(s.halt, Halt::Problem(_) | Halt::InstallingUpdate) {
-                return;
-            }
             let mut waiting = s.waiting.to_vec();
             let Some(from) = waiting.iter().position(|e| e.id() == entry) else {
                 return;
             };
             waiting[..=from].rotate_right(1);
             s.waiting = waiting.into();
-            s.halt = Halt::None;
-            if let Some(current) = &mut s.current
-                && !matches!(current.phase, Phase::Finishing | Phase::Cancelling)
-            {
-                current.phase = Phase::Switching;
-                s.chosen = Some(chosen);
-            } else if s.current.is_some() {
+            if let Some(current) = &mut s.current {
+                if s.halt == Halt::None && !matches!(current.phase, Phase::Finishing | Phase::Cancelling) {
+                    current.phase = Phase::Switching;
+                }
                 s.chosen = Some(chosen);
             }
         });

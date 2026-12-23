@@ -24,7 +24,6 @@ pub const UP_NEXT: &str = "Up next";
 pub const REMOVE_ALL: &str = "Remove all";
 pub const FINISHED: &str = "Finished";
 pub const CLEAR: &str = "Clear";
-pub const DOWNLOAD_NOW: &str = "Download now";
 pub const MOVE_TO_TOP: &str = "Move to top";
 pub const REMOVE: &str = "Remove from queue";
 pub const TRY_AGAIN: &str = "Try again";
@@ -36,8 +35,9 @@ const PAUSED: &str = "Paused";
 const STARTING: &str = "Starting\u{2026}";
 /// On the row of the game that follows the one being unpacked.
 const STARTS_NEXT: &str = "Starts next";
-/// On the card while a row is dragged over it.
+/// On the card while a row is dragged over it, and the same on a paused queue.
 pub const DROP_HERE: &str = "Drop to download now";
+pub const DROP_PAUSED: &str = "Drop to download first";
 const DRAG_HINT: &str = "Drag to change the order";
 const GRAPH_LABEL: &str = "Speed, last 5 minutes";
 /// How close to the top or bottom of the list a drag scrolls it, in px.
@@ -122,8 +122,6 @@ pub struct WaitingRow {
     pub text: String,
     pub platform: String,
     pub size: String,
-    /// The row has "Download now".
-    pub now: bool,
     /// The row has "Move to top".
     pub to_top: bool,
     /// The game which is making way for another: nothing can be done with its row.
@@ -187,7 +185,7 @@ struct Built {
     running: bool,
     /// The front entry is on the card.
     on_card: bool,
-    /// Nothing can start, not even on demand.
+    /// A problem or the installing update: the card takes no drop.
     blocked: bool,
     current: Option<i64>,
     chosen: Option<i64>,
@@ -359,15 +357,19 @@ impl DownloadsVm {
         self.waiting.iter().position(|r| r.id == entry)
     }
 
-    /// Whether the row of `entry` has "Download now".
-    pub fn can_download_now(&self, entry: EntryId) -> bool {
-        self.waiting.iter().any(|r| r.id == entry && r.now)
+    /// Whether the row of `entry` has "Move to top", which Enter and Alt+Home stand for.
+    pub fn can_move_to_top(&self, entry: EntryId) -> bool {
+        self.waiting.iter().any(|r| r.id == entry && r.to_top)
     }
 
-    /// Whether "Move to top" counts for `entry`: its row has it and no switch is pending, which it would take
-    /// the chosen game's place in.
-    pub fn can_move_to_top(&self, entry: EntryId) -> bool {
-        !self.switching() && self.waiting.iter().any(|r| r.id == entry && r.to_top)
+    /// Whether the card takes `entry` as a drop.
+    pub fn can_drop_on_card(&self, entry: EntryId) -> bool {
+        self.built.as_ref().is_some_and(|b| !b.blocked) && self.can_move_to_top(entry)
+    }
+
+    /// What the card says while a row is dragged over it.
+    pub fn drop_label(&self) -> &'static str {
+        if self.paused() { DROP_PAUSED } else { DROP_HERE }
     }
 
     /// Whether "Remove all" counts: during a switch it would drop the chosen game, which the card shows.
@@ -431,7 +433,7 @@ impl DownloadsVm {
 
     /// Whether `cause` puts another game on the card by the user's hand, which the two show by changing places.
     pub fn swaps(&self, cause: QueueCause) -> bool {
-        cause == QueueCause::DownloadNow || cause == QueueCause::MoveToTop && self.paused()
+        cause == QueueCause::MoveToTop
     }
 
     /// Whether the queue change which `cause` led to slides. `was` is the row of `entry` before it: an
@@ -522,7 +524,7 @@ impl DownloadsVm {
             return false;
         }
         let before: Vec<_> = self.slots().collect();
-        let (running, blocked, switching) = (now.running, now.blocked, now.switching);
+        let switching = now.switching;
         let starts_next = now.chosen.filter(|_| !switching).map(EntryId::Game);
         self.built = Some(now);
         // The interrupted game leads; the chosen one is on the card.
@@ -540,9 +542,7 @@ impl DownloadsVm {
                 QueueEntry::Game(game) => {
                     let next = starts_next == Some(entry.id());
                     WaitingRow {
-                        now: !blocked && !next,
-                        // While a game downloads the first row is next anyway.
-                        to_top: !next && !(running && at == 0),
+                        to_top: !next,
                         note: next.then_some(STARTS_NEXT),
                         ..self.game_row(game, Some(at))
                     }
@@ -552,7 +552,6 @@ impl DownloadsVm {
                     text: update_text(version.as_deref(), &state.waiting[at + 1..]),
                     platform: String::new(),
                     size: String::new(),
-                    now: false,
                     to_top: false,
                     locked: false,
                     note: None,
@@ -658,7 +657,6 @@ impl DownloadsVm {
             text: game.rom.name.clone(),
             platform: self.platform(&game.rom),
             size: game.rom.fs_size_bytes.map(human_size).unwrap_or_default(),
-            now: false,
             to_top: false,
             locked: false,
             note: None,

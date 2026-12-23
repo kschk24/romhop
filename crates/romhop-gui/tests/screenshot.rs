@@ -932,7 +932,7 @@ fn swap_screenshots() {
         for &percent in percents {
             show(&mut cx, long_queue());
             settle(&mut cx);
-            act(&mut cx, Action::DownloadNow(chosen));
+            act(&mut cx, Action::MoveToTop(chosen));
             // The last frame of the movement is just before its end.
             frame(&mut cx, (percent * 6).min(599), &format!("{percent:03}"));
         }
@@ -960,7 +960,7 @@ fn swap_screenshots() {
             settle(&mut cx);
             scroll(&mut cx, -60.);
             settle(&mut cx);
-            act(&mut cx, Action::DownloadNow(chosen));
+            act(&mut cx, Action::MoveToTop(chosen));
             frame(&mut cx, percent * 6, &format!("scrolled-{percent:03}"));
             settle(&mut cx);
             scroll(&mut cx, 60.);
@@ -969,7 +969,7 @@ fn swap_screenshots() {
         // The chosen game is done at once: the two go back.
         show(&mut cx, long_queue());
         settle(&mut cx);
-        act(&mut cx, Action::DownloadNow(chosen));
+        act(&mut cx, Action::MoveToTop(chosen));
         frame(&mut cx, 120, "back-before");
         let mut done = long_queue();
         let mut waiting = done.waiting.to_vec();
@@ -995,9 +995,9 @@ fn swap_screenshots() {
         // A second swap during the first.
         show(&mut cx, long_queue());
         settle(&mut cx);
-        act(&mut cx, Action::DownloadNow(chosen));
+        act(&mut cx, Action::MoveToTop(chosen));
         frame(&mut cx, 100, "second-000-before");
-        act(&mut cx, Action::DownloadNow(EntryId::Game(101)));
+        act(&mut cx, Action::MoveToTop(EntryId::Game(101)));
         frame(&mut cx, 0, "second-000");
         frame(&mut cx, 120, "second-030");
 
@@ -1006,7 +1006,7 @@ fn swap_screenshots() {
         unpacking.current.as_mut().unwrap().phase = Phase::Finishing;
         show(&mut cx, unpacking.clone());
         settle(&mut cx);
-        act(&mut cx, Action::DownloadNow(chosen));
+        act(&mut cx, Action::MoveToTop(chosen));
         frame(&mut cx, 500, "starts-next");
         let mut after = long_queue();
         let mut waiting = after.waiting.to_vec();
@@ -1062,7 +1062,7 @@ fn swap_screenshots() {
         cx.update(|cx| cx.set_global(Theme::moss_light()));
         show(&mut cx, long_queue());
         settle(&mut cx);
-        act(&mut cx, Action::DownloadNow(chosen));
+        act(&mut cx, Action::MoveToTop(chosen));
         frame(&mut cx, 120, "light-030");
         frame(&mut cx, 160, "light-070");
     }

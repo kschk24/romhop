@@ -23,9 +23,8 @@ fn a_move_during_a_download_changes_what_runs_next_not_what_runs() {
     env.manager.add(roms(&[1, 2, 3]));
     env.start();
     env.until_requested(1);
-    env.manager.move_to_top(game(3));
+    env.manager.move_before(game(3), Some(game(2)));
     env.manager.move_before(game(1), None);
-    env.manager.move_to_top(game(1));
     let state = env.manager.state();
     assert_eq!(current(&state), Some(1));
     assert_eq!(waiting(&state), [game(3), game(2)]);
@@ -826,7 +825,7 @@ fn update_row_is_reached_removed_and_moved() {
     env.manager.add(roms(&[2]));
     assert_eq!(waiting(&env.manager.state()), [game(1), EntryId::Update, game(2)]);
     assert!(matches!(&env.saved().entries[1], QueueEntry::Update { version: Some(v) } if v == "1.3.0"));
-    env.manager.move_to_top(EntryId::Update);
+    env.manager.move_before(EntryId::Update, Some(game(1)));
     assert_eq!(waiting(&env.manager.state()), [EntryId::Update, game(1), game(2)]);
     env.manager.move_before(EntryId::Update, Some(game(2)));
     assert_eq!(env.saved_ids(), [game(1), EntryId::Update, game(2)]);
@@ -1525,10 +1524,10 @@ fn range_of(env: &Env, request: usize) -> Option<String> {
 }
 
 #[test]
-fn download_now_stops_the_running_game_which_resumes_right_after() {
+fn move_to_top_stops_the_running_game_which_resumes_right_after() {
     let env = three_with_the_first_stalled();
     env.server.set(|b| b.hold.insert(3));
-    env.manager.download_now(game(3));
+    env.manager.move_to_top(game(3));
     let state = env.manager.state();
     assert_eq!(state.current.as_ref().unwrap().phase, Phase::Switching);
     assert_eq!((current(&state), waiting(&state)), (Some(1), vec![game(3), game(2)]));
@@ -1552,7 +1551,7 @@ fn download_now_stops_the_running_game_which_resumes_right_after() {
 }
 
 #[test]
-fn download_now_while_unpacking_runs_the_chosen_game_next() {
+fn move_to_top_while_unpacking_runs_the_chosen_game_next() {
     let mut env = Env::new();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let chosen = seen.clone();
@@ -1562,7 +1561,7 @@ fn download_now_while_unpacking_runs_the_chosen_game_next() {
             && current(state) == Some(1)
         {
             chosen.lock().unwrap().push(state.chosen);
-            manager.download_now(game(3));
+            manager.move_to_top(game(3));
         }
     }));
     env.manager.add(roms(&[1, 2, 3]));
@@ -1574,7 +1573,7 @@ fn download_now_while_unpacking_runs_the_chosen_game_next() {
 }
 
 #[test]
-fn download_now_while_cancelling_announces_the_chosen_game() {
+fn move_to_top_while_cancelling_announces_the_chosen_game() {
     let mut env = Env::new();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let chosen = seen.clone();
@@ -1584,7 +1583,7 @@ fn download_now_while_cancelling_announces_the_chosen_game() {
             && cancelling(state)
             && chosen.lock().unwrap().is_empty()
         {
-            manager.download_now(game(3));
+            manager.move_to_top(game(3));
             let state = manager.state();
             chosen.lock().unwrap().push((cancelling(&state), state.chosen));
         }
@@ -1603,39 +1602,54 @@ fn download_now_while_cancelling_announces_the_chosen_game() {
 #[test]
 fn the_chosen_game_is_the_one_that_will_take_the_card() {
     let env = three_with_the_first_stalled();
-    env.manager.download_now(game(2));
     env.manager.move_to_top(game(3));
-    assert_eq!(env.manager.state().chosen, Some(3), "moved above it");
+    env.manager.move_before(game(2), Some(game(3)));
+    assert_eq!(env.manager.state().chosen, Some(2), "moved above it");
     env.manager.pause();
-    assert_eq!(env.manager.state().chosen, Some(3), "paused, it still takes the card");
-    env.manager.remove(game(2));
+    assert_eq!(env.manager.state().chosen, Some(2), "paused, it still takes the card");
+    env.manager.remove(game(3));
     assert_eq!(env.manager.state().chosen, None, "the asked game left: no switch");
     env.server.release(1);
 }
 
 #[test]
-fn download_now_while_paused_resumes_with_the_chosen_game() {
+fn move_to_top_while_paused_does_not_resume() {
     let env = three_with_the_first_stalled();
     env.manager.pause();
     env.server.release(1);
     env.until_state("paused", |s| s.current.is_none());
-    env.server.set(|b| b.hold.insert(2));
-    env.manager.download_now(game(2));
-    env.until_requested(2);
+    env.manager.move_to_top(game(2));
     let state = env.manager.state();
-    assert_eq!((state.halt.clone(), current(&state)), (Halt::None, Some(2)));
-    assert_eq!(waiting(&state), [game(1), game(3)]);
-    assert!(!env.saved().paused);
-    env.server.release(2);
+    assert_eq!((state.halt.clone(), current(&state)), (Halt::Paused, None));
+    assert_eq!(waiting(&state), [game(2), game(1), game(3)]);
+    assert!(env.saved().paused);
+    assert!(env.part(1).exists());
+    env.manager.resume();
     env.until_done();
     assert_eq!(env.server.requested(), [1, 2, 1, 3]);
+    assert!(range_of(&env, 2).is_some(), "continued, not restarted");
 }
 
 #[test]
-fn the_later_of_two_download_nows_wins() {
+fn a_game_chosen_while_a_pause_is_on_its_way_ends_up_on_the_card_paused() {
     let env = three_with_the_first_stalled();
-    env.manager.download_now(game(2));
-    env.manager.download_now(game(3));
+    env.manager.pause();
+    env.manager.move_to_top(game(3));
+    let state = env.manager.state();
+    assert_eq!(state.current.as_ref().unwrap().phase, Phase::Pausing);
+    assert_eq!((state.halt.clone(), state.chosen), (Halt::Paused, Some(3)));
+    env.server.release(1);
+    let state = env.until_state("paused", |s| s.current.is_none());
+    assert_eq!(state.halt, Halt::Paused);
+    assert_eq!(waiting(&state), [game(3), game(1), game(2)]);
+    assert_eq!(env.server.requested(), [1]);
+}
+
+#[test]
+fn the_later_of_two_move_to_tops_wins() {
+    let env = three_with_the_first_stalled();
+    env.manager.move_to_top(game(2));
+    env.manager.move_to_top(game(3));
     env.server.release(1);
     env.until_done();
     assert_eq!(env.server.requested(), [1, 3, 1, 2]);
@@ -1644,7 +1658,7 @@ fn the_later_of_two_download_nows_wins() {
 #[test]
 fn a_pause_during_the_switch_stays_paused_on_the_chosen_game() {
     let env = three_with_the_first_stalled();
-    env.manager.download_now(game(3));
+    env.manager.move_to_top(game(3));
     env.manager.pause();
     assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Pausing);
     env.server.release(1);
@@ -1657,7 +1671,7 @@ fn a_pause_during_the_switch_stays_paused_on_the_chosen_game() {
 #[test]
 fn quitting_during_the_switch_keeps_both_games() {
     let mut env = three_with_the_first_stalled();
-    env.manager.download_now(game(3));
+    env.manager.move_to_top(game(3));
     env.quit();
     env.server.release(1);
     env.stop();
@@ -1668,7 +1682,7 @@ fn quitting_during_the_switch_keeps_both_games() {
 #[test]
 fn a_chosen_game_removed_during_the_switch_leaves_the_order_as_it_is() {
     let env = three_with_the_first_stalled();
-    env.manager.download_now(game(3));
+    env.manager.move_to_top(game(3));
     env.manager.remove(game(3));
     env.server.release(1);
     assert_eq!(env.until_done().run.downloaded, 2);
@@ -1678,7 +1692,7 @@ fn a_chosen_game_removed_during_the_switch_leaves_the_order_as_it_is() {
 #[test]
 fn cancel_still_works_during_the_switch() {
     let env = three_with_the_first_stalled();
-    env.manager.download_now(game(3));
+    env.manager.move_to_top(game(3));
     env.manager.cancel_current(1);
     env.server.release(1);
     let state = env.until_done();
@@ -1687,34 +1701,34 @@ fn cancel_still_works_during_the_switch() {
 }
 
 #[test]
-fn download_now_does_nothing_for_the_update_the_running_game_and_a_stopped_queue() {
+fn move_to_top_does_nothing_for_the_update_and_the_running_game() {
     let env = three_with_the_first_stalled();
     env.manager.add_update(None);
     let changes = env.changes();
-    env.manager.download_now(EntryId::Update);
-    env.manager.download_now(game(1));
-    env.manager.download_now(game(9));
+    env.manager.move_to_top(EntryId::Update);
+    env.manager.move_to_top(game(1));
+    env.manager.move_to_top(game(9));
     assert_eq!(env.changes(), changes);
     env.server.release(1);
     env.until_state("update", |s| s.halt == Halt::InstallingUpdate);
+    env.manager.add(roms(&[4, 5]));
+    env.manager.move_to_top(game(5));
+    let state = env.manager.state();
+    assert_eq!((state.halt.clone(), current(&state)), (Halt::InstallingUpdate, None));
+    assert_eq!(waiting(&state), [game(5), game(4)]);
+}
 
+#[test]
+fn move_to_top_does_not_resume_a_stopped_queue() {
     let mut env = Env::new();
     env.server.set(|b| b.down = true);
     env.manager.add(roms(&[1, 2]));
     env.start();
     env.until_state("unreachable", stopped_by(Problem::Unreachable));
-    env.manager.download_now(game(2));
-    assert_eq!(waiting(&env.manager.state()), [game(1), game(2)]);
-}
-
-#[test]
-fn a_game_moved_to_the_top_during_the_switch_runs_before_the_stopped_one() {
-    let env = three_with_the_first_stalled();
-    env.manager.download_now(game(2));
-    env.manager.move_to_top(game(3));
-    env.server.release(1);
-    env.until_done();
-    assert_eq!(env.server.requested(), [1, 3, 1, 2]);
+    env.manager.move_to_top(game(2));
+    let state = env.manager.state();
+    assert!(stopped_by(Problem::Unreachable)(&state));
+    assert_eq!(waiting(&state), [game(2), game(1)]);
 }
 
 #[test]
@@ -1785,7 +1799,7 @@ fn a_switch_whose_request_breaks_is_still_a_switch() {
         b.cut.insert(1);
         b.hold.insert(3);
     });
-    env.manager.download_now(game(3));
+    env.manager.move_to_top(game(3));
     env.server.release(1);
     env.until_requested(3);
     let state = env.manager.state();

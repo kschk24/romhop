@@ -77,7 +77,7 @@ struct Running {
     pause: CancelToken,
     /// Added again after its cancel: queued once more when that is through.
     again: bool,
-    /// The game of "Download now", which this one stops for, or which follows it when it is being unpacked.
+    /// The game of "Move to top", which this one stops for, or which follows it when it is being unpacked.
     switch_to: Option<EntryId>,
 }
 
@@ -356,7 +356,7 @@ impl Inner {
         usize::from(self.running.is_some())
     }
 
-    /// The game that takes the card for "Download now": the first one waiting, as long as the asked one is
+    /// The game that takes the card for "Move to top": the first one waiting, as long as the asked one is
     /// still queued. That is the asked one, or what was moved above it since.
     fn chosen(&self) -> Option<i64> {
         let running = self.running.as_ref()?;

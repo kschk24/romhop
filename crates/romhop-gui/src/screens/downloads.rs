@@ -16,9 +16,9 @@ use gpui::{
     deferred, div, point, prelude::*, px, relative, uniform_list,
 };
 use romhop_ui_model::vm::downloads::{
-    Art, CLEAR, Card, CardAction, DOWNLOAD_NOW, DROP_HERE, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow,
-    GO_TO_LIBRARY, MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest,
-    pointed_row, reveal,
+    Art, CLEAR, Card, CardAction, DownloadsVm, EMPTY_TEXT, EMPTY_TITLE, FINISHED, FinishedRow, GO_TO_LIBRARY,
+    MOVE_TO_TOP, REMOVE, REMOVE_ALL, RowKey, TITLE, TRY_AGAIN, UP_NEXT, WaitingRow, edge_speed, nearest, pointed_row,
+    reveal,
 };
 use romhop_ui_model::vm::gallery::{GridMove, grid_move};
 use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition, Way};
@@ -57,7 +57,6 @@ const LINE_H: f32 = 2.;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Card(CardAction),
-    DownloadNow(EntryId),
     MoveToTop(EntryId),
     Remove(EntryId),
     RemoveAll,
@@ -443,9 +442,7 @@ impl DownloadsView {
     fn on_the_way(&self, action: Action, cx: &mut Context<Self>) -> bool {
         let id = match action {
             Action::Card(_) => self.card_game(),
-            Action::DownloadNow(EntryId::Game(id))
-            | Action::MoveToTop(EntryId::Game(id))
-            | Action::Remove(EntryId::Game(id)) => Some(id),
+            Action::MoveToTop(EntryId::Game(id)) | Action::Remove(EntryId::Game(id)) => Some(id),
             _ => None,
         };
         id.is_some_and(|id| self.in_flight(id, cx))
@@ -507,9 +504,6 @@ impl DownloadsView {
             Action::Card(CardAction::OpenSettings) => self.ui.events.emit(AppEvent::Navigate(Route::Settings)),
             Action::Card(CardAction::Continue) => downloads.accept_server(),
             Action::Card(CardAction::RemoveOtherServer) => downloads.remove_other_server(),
-            Action::DownloadNow(entry) => {
-                return self.change(QueueCause::DownloadNow, entry, None, |d| d.download_now(entry), cx);
-            }
             Action::MoveToTop(entry) => {
                 return self.change(QueueCause::MoveToTop, entry, None, |d| d.move_to_top(entry), cx);
             }
@@ -787,16 +781,16 @@ impl DownloadsView {
         );
     }
 
-    /// A drop on the card is "Download now". A game that started or left meanwhile cannot be chosen.
+    /// A drop on the card is "Move to top". A game that started or left meanwhile cannot be chosen.
     fn drop_on_card(&mut self, entry: EntryId, at: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(Drag { grab, .. }) = self.drag.take() else {
             return;
         };
-        if !self.vm.can_download_now(entry) {
+        if !self.vm.can_drop_on_card(entry) {
             return cx.notify();
         }
-        let now = |d: &dyn DownloadService| d.download_now(entry);
-        self.change(QueueCause::DownloadNow, entry, Some(at - grab), now, cx);
+        let top = |d: &dyn DownloadService| d.move_to_top(entry);
+        self.change(QueueCause::MoveToTop, entry, Some(at - grab), top, cx);
     }
 
     /// Keeps each section's cursor on its row. A focused row that is gone hands the focus to the next one,
@@ -883,21 +877,14 @@ impl DownloadsView {
                         self.change(QueueCause::Key, entry, None, |d| d.move_before(entry, before), cx);
                     }
                 }
-                (true, "home", _) => {
-                    // As the button, which some rows do not have. Not while held: each repeat would put
-                    // another game on the card.
-                    if !ev.is_held && self.vm.can_move_to_top(entry) {
-                        self.change(QueueCause::Key, entry, None, |d| d.move_to_top(entry), cx);
-                    }
-                }
-                (false, "enter", _) => {
-                    // Not while held: each repeat would start another game. Nor right after one, whether
-                    // anything moves or not: the focus is on a row nobody chose.
+                (true, "home", _) | (false, "enter", _) => {
+                    // Not while held: each repeat would put another game on the card. Nor right after one,
+                    // whether anything moves or not: the focus is on a row nobody chose.
                     let now = cx.background_executor().now();
                     let just = self.chose.is_some_and(|at| now.duration_since(at) < SWAP);
                     let busy = just || self.vm.switching();
-                    if !ev.is_held && !busy && self.vm.can_download_now(entry) {
-                        self.change(QueueCause::DownloadNow, entry, None, |d| d.download_now(entry), cx);
+                    if !ev.is_held && !busy && self.vm.can_move_to_top(entry) {
+                        self.change(QueueCause::MoveToTop, entry, None, |d| d.move_to_top(entry), cx);
                     }
                 }
                 (false, "delete", _) => {
@@ -1001,7 +988,7 @@ impl DownloadsView {
     /// The card takes the dragged row; `true`: the pointer is in its upper half.
     fn drop_offer(&self) -> Option<bool> {
         let drag = self.drag.as_ref()?;
-        drag.on_card.filter(|_| self.vm.can_download_now(drag.entry))
+        drag.on_card.filter(|_| self.vm.can_drop_on_card(drag.entry))
     }
 
     fn card(&self, card: &Card, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1142,7 +1129,7 @@ impl DownloadsView {
                 .map(|s| if upper { s.justify_end() } else { s.justify_start() })
                 .py(px(14.))
                 .font_weight(FontWeight::BOLD)
-                .child(DROP_HERE)
+                .child(self.vm.drop_label())
         });
         let download = div()
             .debug_selector(|| "card".into())
@@ -1336,18 +1323,6 @@ impl DownloadsView {
             Self::row_button(remove).debug_selector(move || format!("remove-{entry:?}"))
         };
         let remove = remove.mr(px(2.)).opacity(extras);
-        let now = div().flex_none().w(px(28.)).opacity(extras).children(row.now.then(|| {
-            let now = Button::new(key("queue-now"), DOWNLOAD_NOW)
-                .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                    // The second click of a double click lands on the game that took this one's place.
-                    if ev.click_count() <= 1 {
-                        this.act(Action::DownloadNow(entry), cx);
-                    }
-                }))
-                .ghost()
-                .icon_only(Icon::Play);
-            Self::row_button(now).debug_selector(move || format!("now-{entry:?}"))
-        }));
         let top = div()
             .flex_none()
             .w(px(28.))
@@ -1355,7 +1330,7 @@ impl DownloadsView {
             .children(row.to_top.then(|| {
                 let top = Button::new(key("queue-top"), MOVE_TO_TOP)
                     .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                        // As "Download now": while paused it puts a game on the card too.
+                        // The second click of a double click lands on the game that took this one's place.
                         if ev.click_count() <= 1 {
                             this.act(Action::MoveToTop(entry), cx);
                         }
@@ -1425,7 +1400,6 @@ impl DownloadsView {
                     .children(measure(Part::RowPlatform)),
             )
             .child(size.flex_none().mx(px(14.)).opacity(extras))
-            .child(now)
             .child(top)
             .child(remove)
     }

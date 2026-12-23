@@ -87,13 +87,11 @@ pub enum LayoutChange {
 pub enum QueueCause {
     /// A row was dropped somewhere else.
     Drop,
-    /// A click on "Move to top".
+    /// "Move to top": a click, Enter, Alt+Home or a drop on the card.
     MoveToTop,
-    /// "Download now": a click, Enter or a drop on the card.
-    DownloadNow,
     /// A click on "Remove from queue".
     Remove,
-    /// Alt+Up, Alt+Down, Alt+Home or Delete. Held keys would lag behind a slide.
+    /// Alt+Up, Alt+Down or Delete. Held keys would lag behind a slide.
     Key,
 }
 
@@ -101,7 +99,7 @@ pub enum QueueCause {
 /// list would never rest.
 pub fn motion_for_queue(cause: QueueCause) -> Motion {
     match cause {
-        QueueCause::Drop | QueueCause::MoveToTop | QueueCause::DownloadNow | QueueCause::Remove => Motion::Reorder,
+        QueueCause::Drop | QueueCause::MoveToTop | QueueCause::Remove => Motion::Reorder,
         QueueCause::Key => Motion::Instant,
     }
 }

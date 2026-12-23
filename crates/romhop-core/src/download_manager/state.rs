@@ -52,7 +52,7 @@ pub enum Phase {
     Finishing,
     Pausing,
     Cancelling,
-    /// Stopping to let the game of "Download now" run.
+    /// Stopping to let the game of "Move to top" run.
     Switching,
 }
 
@@ -134,7 +134,7 @@ pub struct Remaining {
 #[derive(Debug, Clone)]
 pub struct DownloadsState {
     pub current: Option<Current>,
-    /// Rom id of the game that takes the card from `current` because of "Download now": once `current` has
+    /// Rom id of the game that takes the card from `current` because of "Move to top": once `current` has
     /// stopped, or after it when it is being unpacked or cancelled. It is the first of `waiting` then.
     pub chosen: Option<i64>,
     /// Without the current game. While paused or stopped, the front entry is the first one here.

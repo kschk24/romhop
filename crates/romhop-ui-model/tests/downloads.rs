@@ -102,9 +102,9 @@ fn card_while_downloading() {
     assert_eq!(card.time_text(false).as_deref(), Some("about 3 min left"));
     assert_eq!(card.time_text(true).as_deref(), Some("about 3 min"));
     assert_eq!(buttons(card), [(Pause, "Pause", true), (Cancel(1), "Cancel", true)]);
-    // The running game is next anyway.
+    // The first row too: it leads onto the card.
     let rows = v.waiting_rows();
-    assert_eq!(rows.iter().map(|r| r.to_top).collect::<Vec<_>>(), [false, true]);
+    assert_eq!(rows.iter().map(|r| r.to_top).collect::<Vec<_>>(), [true, true]);
     assert_eq!(
         (rows[0].platform.as_str(), rows[0].size.as_str()),
         ("PlayStation 2", "13.0 MB")
@@ -148,7 +148,6 @@ fn paused_card_shows_the_front_game_which_is_not_repeated() {
     assert_eq!((card.line.as_deref(), card.bar), (Some("Paused"), Some(Some(0.25))));
     assert_eq!(buttons(card), [(Resume, "Resume", true), (Cancel(1), "Cancel", true)]);
     assert_eq!(texts(&v), ["Game 2"]);
-    // Nothing downloads, so the first row can be moved up too.
     assert!(v.waiting_rows()[0].to_top);
 }
 
@@ -480,33 +479,41 @@ fn pause_is_disabled_once_an_unpacking_game_has_taken_it() {
 }
 
 #[test]
-fn download_now_is_on_every_game_row_unless_nothing_can_start() {
+fn move_to_top_is_on_every_game_row_and_not_on_the_update() {
     let rows = vec![entry(2), update(None), entry(3)];
-    let now = |phase, halt| {
-        let v = vm(state(phase, rows.clone(), halt));
-        let ids = [EntryId::Game(2), EntryId::Update, EntryId::Game(3)];
-        ids.map(|id| v.can_download_now(id))
-    };
-    // The first row of a running queue has it too, though not "Move to top".
-    assert_eq!(now(Some(Phase::Downloading), Halt::None), [true, false, true]);
-    assert_eq!(now(Some(Phase::Finishing), Halt::None), [true, false, true]);
-    assert_eq!(now(None, Halt::Problem(Problem::DiskFull)), [false; 3]);
-    assert_eq!(now(None, Halt::InstallingUpdate), [false; 3]);
+    let ids = [EntryId::Game(2), EntryId::Update, EntryId::Game(3)];
+    for (phase, halt) in [
+        (Some(Phase::Downloading), Halt::None),
+        (Some(Phase::Finishing), Halt::None),
+        (None, Halt::Problem(Problem::DiskFull)),
+        (None, Halt::InstallingUpdate),
+    ] {
+        let v = vm(state(phase, rows.clone(), halt.clone()));
+        // A stopped queue has game 2 on the card.
+        let second = !matches!(halt, Halt::Problem(_));
+        assert_eq!(ids.map(|id| v.can_move_to_top(id)), [second, false, true], "{halt:?}");
+    }
     let paused = vm(state(None, vec![entry(1), entry(2)], Halt::Paused));
     // Game 1 is on the card.
-    assert!(!paused.can_download_now(EntryId::Game(1)));
-    assert!(paused.can_download_now(EntryId::Game(2)));
+    assert!(!paused.can_move_to_top(EntryId::Game(1)));
+    assert!(paused.can_move_to_top(EntryId::Game(2)));
 }
 
 #[test]
-fn the_download_now_buttons_go_when_a_problem_stops_the_queue() {
+fn the_card_takes_no_drop_while_a_problem_or_the_update_holds_the_queue() {
     let mut s = state(None, vec![entry(1), entry(2)], Halt::Paused);
     let mut v = vm(s.clone());
-    assert!(v.can_download_now(EntryId::Game(2)));
+    assert!(v.can_drop_on_card(EntryId::Game(2)));
+    assert_eq!(v.drop_label(), "Drop to download first");
     // The same lists, another halt.
-    s.halt = Halt::Problem(Problem::Unreachable);
-    v.apply(&Arc::new(s));
-    assert!(!v.can_download_now(EntryId::Game(2)));
+    for halt in [Halt::Problem(Problem::Unreachable), Halt::InstallingUpdate] {
+        s.halt = halt;
+        v.apply(&Arc::new(s.clone()));
+        assert!(!v.can_drop_on_card(EntryId::Game(2)));
+    }
+    let running = vm(state(Some(Phase::Downloading), vec![entry(2)], Halt::None));
+    assert!(running.can_drop_on_card(EntryId::Game(2)));
+    assert_eq!(running.drop_label(), "Drop to download now");
 }
 
 /// Game 1 makes way for `chosen`, the first of `waiting`.
@@ -530,10 +537,10 @@ fn during_a_switch_the_chosen_game_is_on_the_card() {
     // The interrupted game is the first row, without anything to do with it.
     assert_eq!(texts(&v), ["Game 1", "Game 3"]);
     let rows = v.waiting_rows();
-    assert!(rows[0].locked && !rows[0].now && !rows[0].to_top);
-    // Drawn as it will be after the switch; a press on it counts for nothing until then.
-    assert!(!rows[1].locked && rows[1].now && rows[1].to_top);
-    assert!(!v.can_move_to_top(EntryId::Game(3)) && !v.can_remove_all());
+    assert!(rows[0].locked && !rows[0].to_top);
+    // A second choice wins. "Remove all" would drop the chosen game.
+    assert!(!rows[1].locked && rows[1].to_top);
+    assert!(v.can_move_to_top(EntryId::Game(3)) && !v.can_remove_all());
     assert_eq!(v.waiting_cover(&rows[0]).map(|r| r.id), Some(1));
     assert_eq!(v.waiting_cover(&rows[1]).map(|r| r.id), Some(3));
     let id = EntryId::Game;
@@ -589,17 +596,17 @@ fn while_unpacking_the_chosen_row_starts_next() {
     assert_eq!((card.game, card.line.as_deref()), (Some(1), Some("Finishing\u{2026}")));
     let rows = v.waiting_rows();
     assert_eq!(rows[0].note, Some("Starts next"));
-    assert!(!rows[0].now && !rows[0].to_top && !rows[0].locked);
-    assert_eq!((rows[1].note, rows[1].now), (None, true));
+    assert!(!rows[0].to_top && !rows[0].locked);
+    assert_eq!((rows[1].note, rows[1].to_top), (None, true));
     assert_eq!(v.starts_next(), Some(3));
     assert!(!v.switching());
 }
 
 #[test]
-fn only_a_choice_for_the_card_swaps() {
+fn only_move_to_top_swaps() {
     let running = vm(state(Some(Phase::Downloading), vec![entry(2), entry(3)], Halt::None));
-    assert!(running.swaps(QueueCause::DownloadNow) && running.can_remove_all());
-    assert!(!running.swaps(QueueCause::MoveToTop) && !running.swaps(QueueCause::Drop));
-    let paused = vm(state(None, vec![entry(1), entry(2)], Halt::Paused));
-    assert!(paused.swaps(QueueCause::MoveToTop) && !paused.swaps(QueueCause::Remove));
+    assert!(running.swaps(QueueCause::MoveToTop) && running.can_remove_all());
+    for cause in [QueueCause::Drop, QueueCause::Remove, QueueCause::Key] {
+        assert!(!running.swaps(cause));
+    }
 }

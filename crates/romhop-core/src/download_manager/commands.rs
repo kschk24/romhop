@@ -95,50 +95,37 @@ impl DownloadManager {
         });
     }
 
-    /// Makes `entry` run next; the running game is not interrupted.
+    /// The game `entry` takes the card: it runs at once. The running game stops like with a pause and goes on
+    /// right after it; while it is being unpacked or cancelled it is left to finish. A paused or stopped queue
+    /// stays so, with `entry` in front. The update row has no such command.
     pub fn move_to_top(&self, entry: EntryId) {
         self.command(|inner| {
             let fixed = inner.fixed();
-            let Some(from) = inner.position(entry).filter(|i| *i > fixed) else {
-                return false;
-            };
-            inner.entries[fixed..=from].rotate_right(1);
-            inner.queue_changed();
-            true
-        });
-    }
-
-    /// "Download now": `entry` runs at once, ending a pause. The running game stops like with a pause and goes
-    /// on right after it; while it is being unpacked or cancelled it is left to finish.
-    pub fn download_now(&self, entry: EntryId) {
-        self.command(|inner| {
-            // A problem would hit this game just the same.
-            if entry == EntryId::Update || inner.installing || (inner.problem.is_some() && !inner.paused) {
-                return false;
-            }
-            let fixed = inner.fixed();
-            let Some(from) = inner.position(entry).filter(|i| *i >= fixed) else {
+            let Some(from) = inner
+                .position(entry)
+                .filter(|i| *i >= fixed && entry != EntryId::Update)
+            else {
                 return false;
             };
             // Behind the running game, which stays in front until it has stopped: see `settle`.
             inner.entries[fixed..=from].rotate_right(1);
             let mut changed = from > fixed;
-            let resumed = std::mem::take(&mut inner.paused);
+            let paused = inner.paused;
             if let Some(running) = inner.running.as_mut()
-                && (resumed || running.switch_to != Some(entry))
+                && running.switch_to != Some(entry)
             {
                 running.switch_to = Some(entry);
-                // Unpacking and cancelling finish first.
-                if !matches!(running.phase, Phase::Finishing | Phase::Cancelling) {
+                // A pause on its way stays one. Unpacking and cancelling finish first.
+                if !paused && !matches!(running.phase, Phase::Finishing | Phase::Cancelling) {
                     running.pause.cancel();
                     running.phase = Phase::Switching;
                 }
                 changed = true;
             }
-            if changed || resumed {
+            if changed {
                 inner.queue_changed();
             }
-            changed || resumed
+            changed
         });
     }
 

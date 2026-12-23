@@ -56,6 +56,7 @@
 <text x="146" y="351.55" font-size="13" fill="#ede8d8" xml:space="preserve">Frog Quest (USA)</text>
 <text x="662.24" y="351.2" font-size="12" fill="#a69e8d" xml:space="preserve">Game Boy Advance</text>
 <text x="1124" y="351.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">8.2 MB</text>
+<path d="M1147 341.5h10M1152 353v-8m-3.5 3.5l3.5 -3.5l3.5 3.5" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1176 343l8 8m0 -8l-8 8" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="84" y="368" width="1112" height="38" rx="3" fill="#383b2e"/>
 <path d="M94.0 382v.01M94.0 387v.01M94.0 392v.01M99.0 382v.01M99.0 387v.01M99.0 392v.01" fill="none" stroke="#a69e8d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -123,7 +124,7 @@
 <text x="1188" y="711.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">14:31</text>
 <rect x="1202" y="288" width="6" height="421.8" rx="3" fill="#77786a"/>
 </g>
-<g inkscape:groupmode="layer" inkscape:label="footer" id="footer-121">
+<g inkscape:groupmode="layer" inkscape:label="footer" id="footer-122">
 <rect x="832.33" y="754" width="134" height="28" rx="3" fill="#383b2e"/>
 <path d="M852.83 768a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860.33" y="772.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
@@ -138,7 +139,7 @@
 <rect x="68" y="775" width="377.33" height="4" rx="2" fill="#383b2e"/>
 <rect x="68" y="775" width="233.945" height="4" rx="2" fill="#f7d145"/>
 </g>
-<g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-136">
+<g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-137">
 <circle cx="147.05" cy="24.74" r="20.29" fill="#f7d145"/>
 <path d="M49.3333 733.3333V52c0 -3.6819 2.9848 -6.6667 6.6667 -6.6667h262.6455" fill="none" stroke="#f58732" stroke-width="13.3333" stroke-linecap="round"/>
 <path d="M42.6667 733.3333V52C42.6667 44.6362 48.6362 38.6667 56 38.6667H214" fill="none" stroke="#f58732"/>

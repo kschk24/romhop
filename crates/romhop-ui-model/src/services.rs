@@ -79,7 +79,6 @@ pub trait DownloadService: Send + Sync {
     fn add_update(&self, version: Option<String>);
     fn move_before(&self, entry: EntryId, before: Option<EntryId>);
     fn move_to_top(&self, entry: EntryId);
-    fn download_now(&self, entry: EntryId);
     fn remove(&self, entry: EntryId);
     fn remove_waiting(&self);
     fn cancel_current(&self, rom_id: i64);

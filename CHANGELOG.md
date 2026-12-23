@@ -8,13 +8,13 @@ All notable changes to romhop are documented here. Format loosely follows
 ### Added
 
 - You can add more games while a download runs: select them and press "Download" at the bottom of the window.
-- A Downloads screen, opened with "Show downloads" at the bottom of the window: see the queue with progress, time left and a graph of the download speed over the last 5 minutes, pause and resume, drag games into the order you want (or use Alt and the arrow keys), start a game right away with "Download now" or by dragging it onto the current download (you see the two games change places), move a game to the top or remove it, and try failed games again. It replaces "Cancel all" and "Details".
+- A Downloads screen, opened with "Show downloads" at the bottom of the window: see the queue with progress, time left and a graph of the download speed over the last 5 minutes, pause and resume, drag games into the order you want (or use Alt and the arrow keys), put a game on the current download with "Move to top" or by dragging it there (you see the two games change places, and a paused queue stays paused), remove games, and try failed games again. It replaces "Cancel all" and "Details".
 
 ### Changed
 
 - Downloads wait when RomM is not reachable instead of failing. The same goes for a rejected API token, an unusable ROMs folder and a full disk.
 - A single-file download that fails because of a server error, a rejected API token or a full disk now continues where it stopped when you try again.
-- A game made of several files starts over when it continues, after a pause or after "Download now" on another game.
+- A game made of several files starts over when it continues, after a pause or after "Move to top" on another game.
 - After you change the RomM address, romhop asks before it downloads games that were queued with the old one.
 
 ## [v0.2.0-beta.2] — 2026-12-22

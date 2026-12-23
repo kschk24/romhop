@@ -470,7 +470,7 @@ impl DownloadManager {
                     }
                 },
             }
-            // "Download now": the game that stopped for it goes behind the first one waiting. That is the chosen
+            // "Move to top": the game that stopped for it goes behind the first one waiting. That is the chosen
             // one, or what was moved above it since. With the chosen game gone, the stopped one goes on.
             if inner.problem.is_none()
                 && switch_to.is_some_and(|chosen| inner.position(chosen).is_some())

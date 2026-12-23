@@ -585,8 +585,7 @@ def row_back(d, x0, x1, y, state):
     return "control", "text"
 
 
-def queue_row(d, x0, x1, y, game, state="", top=True):
-    """`top`: the row has "Move to top"."""
+def queue_row(d, x0, x1, y, game, state=""):
     name, plat, size, art = game
     cy, mid = y + 19, x0 + (x1 - x0) * .52
     bg, dim = row_back(d, x0, x1, y, state)
@@ -595,8 +594,7 @@ def queue_row(d, x0, x1, y, game, state="", top=True):
     d.text(x0 + 62, cy, name, bg=bg, w=mid - x0 - 74)
     d.text(mid, cy, plat, dim, bg, 12)
     d.text(x1 - 72, cy, size, dim, bg, 12, anchor="end")
-    if top:
-        d.icon("to_top", x1 - 44, cy, "text_dim", bg)
+    d.icon("to_top", x1 - 44, cy, "text_dim", bg)
     d.icon("x", x1 - 16, cy, "text_dim", bg)
 
 
@@ -635,7 +633,7 @@ def up_next(d, x0, x1, y):
         if game is None:
             update_row(d, x0, x1, y)
         else:
-            queue_row(d, x0, x1, y, game, "hover" if i == 1 else "", top=i > 0)
+            queue_row(d, x0, x1, y, game, "hover" if i == 1 else "")
         y += 40
     return y
 
@@ -726,8 +724,6 @@ def downloads_states(done):
     rows = [("Up next: default", lambda *a: queue_row(*a, pixel)),
             ("Up next: hover", lambda *a: queue_row(*a, pixel, "hover")),
             ("Up next: keyboard focus", lambda *a: queue_row(*a, pixel, "focus")),
-            ("Up next: first row while a game downloads", lambda *a: queue_row(*a, game, top=False)),
-            ("Up next: first row while nothing downloads", lambda *a: queue_row(*a, game)),
             ("Update row, games follow", lambda *a: update_row(*a)),
             ("Update row, last in the queue", lambda *a: update_row(*a, UPDATE)),
             ("Update row, version unknown", lambda *a: update_row(*a, "The romhop update installs here and restarts." + LATER)),
