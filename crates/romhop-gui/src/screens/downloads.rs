@@ -21,7 +21,7 @@ use romhop_ui_model::vm::downloads::{
     pointed_row, reveal,
 };
 use romhop_ui_model::vm::gallery::{GridMove, grid_move};
-use romhop_ui_model::vm::motion::{self, Placed, Pose, QueueCause, SWAP, Shift, Transition, Way};
+use romhop_ui_model::vm::motion::{self, FlightLook, Placed, Pose, QueueCause, SWAP, Shift, Transition, Way};
 use romhop_ui_model::{AppEvent, DownloadService, DownloadsState, EntryId, Rom, Route};
 
 use self::swap::{Flight, Layout, Moving, Part, Swap};
@@ -175,6 +175,14 @@ struct Before {
     flying: Vec<Moving>,
 }
 
+/// What to draw for the game's cover, asking for it if nobody has yet.
+fn cover_state(covers: &CoverLoader, rom: Option<&Rom>) -> CoverState {
+    rom.map_or(CoverState::Missing, |rom| {
+        covers.request_passing(rom);
+        covers.get(rom.id).unwrap_or(CoverState::Loading)
+    })
+}
+
 /// The Downloads screen (Route::Downloads). Handles `Downloads`; every click is one command of
 /// `services.downloads`.
 pub struct DownloadsView {
@@ -203,6 +211,8 @@ pub struct DownloadsView {
     flying: Vec<Moving>,
     /// Games that finished or failed on their way, fading out where they were since then.
     leaving: Vec<(Moving, Instant)>,
+    /// When the panel has slid open.
+    rests_at: Option<Instant>,
     /// When a game was last put on the card by the user's hand.
     chose: Option<Instant>,
     /// The two tab stops of the list, and the card's first button.
@@ -235,6 +245,7 @@ impl DownloadsView {
             layout: Layout::default(),
             flying: Vec::new(),
             leaving: Vec::new(),
+            rests_at: None,
             chose: None,
             up_focus: cx.focus_handle().tab_stop(true).tab_index(2),
             done_focus: cx.focus_handle().tab_stop(true).tab_index(4),
@@ -284,13 +295,14 @@ impl DownloadsView {
         let mut before = next.map(|id| (id, self.before(id)));
         let was = (self.card_game(), self.swap.as_ref().map(|s| s.up));
         let rows = (before.is_some() || was.1.is_some()).then(|| self.positions(cx));
+        let downloading = self.vm.downloading();
         let changed = self.vm.apply(state);
         let card = self.card_game();
         // Another game took the card from the one on its way.
         if let Some(up) = was.1.filter(|up| card != Some(*up)) {
-            // The chosen game is done already and one of the others follows: back from where they are.
-            let done = self.vm.finished_rows().iter().any(|r| r.rom_id == up);
-            match card.filter(|id| done && self.flying.iter().any(|m| m.id == *id)) {
+            // Back from where they are, or show what is.
+            let back = self.vm.swaps_back(up, downloading);
+            match card.filter(|id| back && self.flying.iter().any(|m| m.id == *id)) {
                 Some(id) => {
                     before = Some((
                         id,
@@ -300,7 +312,6 @@ impl DownloadsView {
                         },
                     ))
                 }
-                // The switch did not happen: show what is.
                 None => {
                     self.end_swap();
                     self.moving = None;
@@ -332,6 +343,7 @@ impl DownloadsView {
         self.refresh(cx);
         // Nothing moved while nobody looked.
         self.shown = true;
+        self.rests_at = Some(cx.background_executor().now() + motion::PANEL_OPEN);
         self.moving = None;
         self.end_swap();
         self.leaving.clear();
@@ -364,9 +376,12 @@ impl DownloadsView {
         }
     }
 
-    /// `up` took the card from what `before` shows.
+    /// `up` took the card from what `before` shows. Not while the panel is still opening: what was measured is
+    /// where the parts are in the window now, not where they will be.
     fn begin_swap(&mut self, up: i64, before: Before, cx: &mut Context<Self>) {
-        let (Some(from), false) = (before.up.filter(|_| self.shown), cx.reduce_motion()) else {
+        let now = cx.background_executor().now();
+        let resting = self.shown && self.rests_at.is_none_or(|at| now >= at);
+        let (Some(from), false) = (before.up.filter(|_| resting), cx.reduce_motion()) else {
             return;
         };
         let in_rows = |id| self.vm.row_of(EntryId::Game(id)).is_some();
@@ -379,13 +394,21 @@ impl DownloadsView {
         let fresh = |id, pose, way| Moving {
             id,
             pose,
-            look: motion::flight_look(way, 0., 0., 1.),
+            look: FlightLook::resting(way),
             cut: (None, None),
         };
         let from_row = before.in_row;
         let risen = take(&mut moving, up).map_or_else(|| fresh(up, from, Way::Up), |m| Moving { pose: from, ..m });
         let flown = before.card.and_then(|id| take(&mut moving, id));
-        moving.retain(|m| in_rows(m.id));
+        // A third game which ended on its way fades out where it is.
+        let now = cx.background_executor().now();
+        moving.retain(|m| {
+            let stays = in_rows(m.id);
+            if !stays {
+                self.leaving.push((*m, now));
+            }
+            stays
+        });
         let mut old = None;
         if let Some((down, card)) = before.card.zip(before.card_pose) {
             let flying = flown.is_some();
@@ -456,7 +479,16 @@ impl DownloadsView {
         self.end_swap();
         self.leaving.clear();
         self.layout.clear();
+    }
+
+    /// The panel is gone from view: its covers do not have to load any more.
+    pub fn cancel_covers(&self) {
         self.covers.cancel_passing();
+    }
+
+    /// Covers are still loading (tests).
+    pub fn covers_loading(&self) -> bool {
+        self.covers.busy()
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -661,7 +693,7 @@ impl DownloadsView {
         if let Some(swap) = &self.swap {
             let (p, fade) = self.swapped;
             if let Some((id, pose)) = swap.old {
-                let look = motion::flight_look(Way::Off, p, fade, 0.);
+                let look = motion::flight_look(Way::Off, p, fade, FlightLook::resting(Way::Off));
                 drawn.push(Moving {
                     id,
                     pose,
@@ -697,7 +729,7 @@ impl DownloadsView {
                 let game = Moving {
                     id,
                     pose,
-                    look: motion::flight_look(way, p, fade, look.panel),
+                    look: motion::flight_look(way, p, fade, look),
                     cut: match way {
                         // The chosen game rises out of the list: only its top is cut.
                         Way::Up => (cuts.and_then(|c| c.0), None),
@@ -713,10 +745,7 @@ impl DownloadsView {
             .into_iter()
             .filter_map(|game| {
                 let (rom, name, platform) = self.vm.game(game.id)?;
-                let cover = rom.map_or(CoverState::Missing, |rom| {
-                    self.covers.request_passing(rom);
-                    self.covers.get(rom.id).unwrap_or(CoverState::Loading)
-                });
+                let cover = cover_state(&self.covers, rom);
                 Some(Flight {
                     game,
                     name: name.to_string(),
@@ -970,11 +999,7 @@ impl DownloadsView {
 
     /// The cover in a box, or the gallery's placeholder.
     fn cover(&self, rom: Option<&Rom>, w: f32, h: f32, cx: &mut Context<Self>) -> Div {
-        let state = rom.map_or(CoverState::Missing, |rom| {
-            self.covers.request_passing(rom);
-            self.covers.get(rom.id).unwrap_or(CoverState::Loading)
-        });
-        cover_box(state, w, h, false, &theme(cx))
+        cover_box(cover_state(&self.covers, rom), w, h, false, &theme(cx))
     }
 
     /// The cover of a row. Its edge keeps the placeholder visible on the row's hover fill, which is the

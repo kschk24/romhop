@@ -375,6 +375,8 @@ impl Shell {
         if is && !was {
             self.before_downloads = self.route;
             self.downloads.update(cx, |d, cx| d.open(cx));
+            // Its menu is painted above everything, also above the panel which covers the Library.
+            self.gallery.update(cx, |g, cx| g.hide_filters(cx));
         }
         if was && !is {
             self.downloads.update(cx, |d, _| d.leave());
@@ -388,6 +390,9 @@ impl Shell {
                 _ => PanelSlide::new(is),
             };
             self.slide = (!cx.reduce_motion()).then_some((slide, now));
+            if !is && self.slide.is_none() {
+                self.downloads.update(cx, |d, _| d.cancel_covers());
+            }
         }
         self.route = route;
         let open = route == Route::Downloads;
@@ -600,6 +605,9 @@ impl Render for Shell {
             .map(|(_, start)| cx.background_executor().now().duration_since(start));
         if self.slide.zip(elapsed).is_some_and(|((slide, _), e)| slide.done(e)) {
             self.slide = None;
+            if self.route != Route::Downloads {
+                self.downloads.update(cx, |d, _| d.cancel_covers());
+            }
         }
         let open = self.route == Route::Downloads;
         let openness = match self.slide.zip(elapsed) {
@@ -634,7 +642,11 @@ impl Render for Shell {
                         }),
                     ),
                     Route::Settings => screen.child(main_panel(self.settings.clone().into())),
-                    Route::ActivityLog | Route::Downloads => screen.child(main_panel(self.activity_log.clone().into())),
+                    Route::ActivityLog => screen.child(main_panel(self.activity_log.clone().into())),
+                    Route::Downloads => {
+                        debug_assert!(under != Route::Downloads, "the panel is never its own background");
+                        screen
+                    }
                 };
             inert_if(open, screen)
         });

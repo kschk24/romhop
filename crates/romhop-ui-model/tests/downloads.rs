@@ -648,3 +648,17 @@ fn the_interrupted_row_shows_what_it_has_from_the_start() {
     v.apply(&Arc::new(s));
     assert_eq!(v.waiting_rows()[0].size, "13.0 MB");
 }
+
+#[test]
+fn two_games_swap_back_only_if_the_chosen_one_really_had_the_card() {
+    let mut switching = state(Some(Phase::Switching), vec![entry(2), entry(3)], Halt::None);
+    switching.chosen = Some(2);
+    // The switch has not happened: nothing is downloading, and cancelling the chosen game shows what is.
+    let v = vm(switching);
+    assert_eq!(v.downloading(), None);
+    assert!(!v.swaps_back(2, v.downloading()));
+    // The chosen game had the card when it was cancelled.
+    let v = vm(state(Some(Phase::Downloading), vec![entry(3)], Halt::None));
+    assert!(v.swaps_back(1, Some(1)));
+    assert!(!v.swaps_back(2, v.downloading()));
+}

@@ -132,7 +132,7 @@ fn a_reversed_panel_goes_on_from_where_it_is() {
 
 #[test]
 fn a_rising_game_gets_the_look_of_the_card_and_a_falling_one_that_of_a_row() {
-    let up = |p, fade| flight_look(Way::Up, p, fade, 1.);
+    let up = |p, fade| flight_look(Way::Up, p, fade, FlightLook::resting(Way::Up));
     assert_eq!(
         up(0., 0.),
         FlightLook {
@@ -151,7 +151,7 @@ fn a_rising_game_gets_the_look_of_the_card_and_a_falling_one_that_of_a_row() {
             opacity: 1.
         }
     );
-    let down = |p, fade| flight_look(Way::Down, p, fade, 1.);
+    let down = |p, fade| flight_look(Way::Down, p, fade, FlightLook::resting(Way::Down));
     assert_eq!(
         down(0., 0.),
         FlightLook {
@@ -170,15 +170,29 @@ fn a_rising_game_gets_the_look_of_the_card_and_a_falling_one_that_of_a_row() {
             opacity: 1.
         }
     );
-    assert_eq!(flight_look(Way::DownUnseen, 0.25, 0., 1.).opacity, 0.75);
-    let off = flight_look(Way::Off, 0.25, 0., 1.);
+    assert_eq!(
+        flight_look(Way::DownUnseen, 0.25, 0., FlightLook::resting(Way::Down)).opacity,
+        0.75
+    );
+    let off = flight_look(Way::Off, 0.25, 0., FlightLook::resting(Way::Off));
     assert_eq!((off.panel, off.edge, off.opacity), (0., 0., 0.75));
 }
 
 #[test]
-fn a_box_that_was_half_gone_does_not_jump_back() {
-    assert_eq!(flight_look(Way::Down, 0., 0., 0.4).panel, 0.4);
-    assert!((flight_look(Way::Down, 0.5, 0., 0.4).panel - 0.7).abs() < 0.001);
+fn a_game_that_turns_back_keeps_the_look_it_had() {
+    // Half way up, a fifth of its box already faded.
+    let had = FlightLook {
+        panel: 0.4,
+        edge: 0.3,
+        bold: true,
+        opacity: 1.,
+    };
+    let down = |p| flight_look(Way::Down, p, 0., had);
+    assert_eq!((down(0.).panel, down(0.).edge, down(0.).bold), (0.4, 0.3, true));
+    assert!((down(0.5).panel - 0.7).abs() < 0.001);
+    assert!((down(0.5).edge - 0.65).abs() < 0.001);
+    assert!(!down(0.5).bold);
+    assert_eq!(down(1.).edge, 1.);
 }
 
 #[test]
@@ -200,8 +214,9 @@ fn a_game_of_a_row_partly_above_the_list_is_cut_where_the_list_begins() {
         assert_eq!(cut(row, y), Some(y));
     }
     assert_eq!(cut(row, 185.), Some(192.5));
-    // A row that begins beside the cards: the cut goes down with the game.
+    // A row that begins beside the cards: the box keeps its top edge until shortly before it arrives.
     assert_eq!(cut(160., card), Some(card));
+    assert_eq!(cut(160., 80.), Some(80.));
     assert_eq!(cut(160., 160.), Some(list));
 }
 
@@ -225,6 +240,12 @@ fn only_below_the_cards_is_a_swapping_game_wider_than_the_card() {
                 last = step.panel.w;
             }
         }
+    }
+    // A first row scrolled partly out of the list begins beside the cards.
+    let hidden = pose(16., 170., 660., 38.);
+    for i in 0..=10 {
+        let step = flight_pose(Way::Down, card, hidden, bottom, i as f32 / 10.);
+        assert_eq!(step.panel.w, 400.);
     }
     // Dropped on the card: it lies over the graph already, and narrows at once.
     let dropped = pose(16., 90., 660., 38.);

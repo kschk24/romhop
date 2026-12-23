@@ -228,3 +228,61 @@ fn reduced_motion_changes_at_once(cx: &mut TestAppContext) {
     navigate(&shell, cx, Route::Library);
     assert_eq!(panel(cx), None);
 }
+
+#[gpui::test]
+fn the_focus_is_back_after_closing(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, cx) = open(cx, &fakes, paused());
+    let tile = center(cx, "tile-1");
+    click(cx, tile);
+    let before = cx.update(|window, cx| window.focused(cx));
+    assert!(before.is_some());
+    let bar = bar(cx);
+    click(cx, bar);
+    after(cx, 500);
+    assert_ne!(cx.update(|window, cx| window.focused(cx)), before);
+    cx.simulate_keystrokes("escape");
+    after(cx, 500);
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+}
+
+#[gpui::test]
+fn a_press_on_a_footer_button_released_on_the_bar_does_nothing(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, cx) = open(cx, &fakes, running());
+    let (cancel, bar) = (center(cx, "footer-cancel"), bar(cx));
+    cx.simulate_mouse_down(cancel, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(bar, gpui::MouseButton::Left, Modifiers::default());
+    after(cx, 100);
+    assert!(!fakes.downloads.calls.lock().unwrap().contains(&"cancel_current"));
+    assert_eq!(route(&shell, cx), Route::Library);
+}
+
+#[gpui::test]
+fn the_covered_screen_takes_no_click_while_the_panel_opens(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, cx) = open(cx, &fakes, paused());
+    let tile = center(cx, "tile-1");
+    navigate(&shell, cx, Route::Downloads);
+    after(cx, 20);
+    assert!(
+        panel(cx).is_some_and(|y| y > f32::from(tile.y)),
+        "not over the tile yet"
+    );
+    click(cx, tile);
+    assert!(!detail_open(&shell, cx));
+}
+
+#[gpui::test]
+fn the_filters_menu_closes_when_the_library_gets_covered(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, cx) = open(cx, &fakes, paused());
+    cx.simulate_resize(size(px(820.), px(600.)));
+    after(cx, 100);
+    let trigger = center(cx, "filters");
+    click(cx, trigger);
+    let gallery = cx.read_entity(&shell, |shell, _| shell.gallery.clone());
+    assert!(cx.read_entity(&gallery, |g, _| g.filters_open()));
+    navigate(&shell, cx, Route::Downloads);
+    assert!(!cx.read_entity(&gallery, |g, _| g.filters_open()));
+}

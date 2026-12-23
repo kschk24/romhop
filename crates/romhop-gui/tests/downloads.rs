@@ -1196,3 +1196,36 @@ fn without_motion_a_quick_second_enter_chooses_nothing(cx: &mut TestAppContext) 
     press_enter(cx);
     assert_eq!(calls(&fakes), ["move_to_top", "move_to_top"]);
 }
+
+#[gpui::test]
+fn a_chosen_game_cancelled_on_its_way_swaps_back(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 4);
+    click(cx, "top-Game(3)");
+    arrive(&shell, &fakes, cx, queue_of(3, &[1, 2, 4], &[]));
+    after(cx, 100);
+    let at = bounds(cx, "swap-1");
+    arrive(&shell, &fakes, cx, queue_of(1, &[2, 4], &[]));
+    assert_eq!(bounds(cx, "swap-1"), at, "from where it is");
+    after(cx, 300);
+    assert!(bounds(cx, "swap-1").top() < at.top(), "back up");
+}
+
+#[gpui::test]
+fn a_third_game_that_ended_fades_when_the_next_swap_begins(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (shell, _view, cx) = open_queue(cx, &fakes, 5);
+    click(cx, "top-Game(3)");
+    arrive(&shell, &fakes, cx, queue_of(3, &[1, 2, 4, 5], &[]));
+    after(cx, 700);
+    click(cx, "top-Game(4)");
+    arrive(&shell, &fakes, cx, queue_of(4, &[3, 1, 2, 5], &[]));
+    after(cx, 100);
+    // Game 3 is still falling; it fails while another one is chosen.
+    fakes.downloads.set_state_quietly(queue_of(4, &[1, 2, 5], &[3]));
+    click(cx, "top-Game(5)");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("swap-3").is_some(), "it fades");
+    after(cx, 210);
+    assert!(cx.debug_bounds("swap-3").is_none());
+}

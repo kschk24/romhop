@@ -649,6 +649,12 @@ impl GalleryView {
         cx.notify();
     }
 
+    /// Closes the "Filters" menu and leaves the focus where it is.
+    pub fn hide_filters(&mut self, cx: &mut Context<Self>) {
+        self.filters.open = false;
+        cx.notify();
+    }
+
     fn close_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.filters.open = false;
         window.focus(&self.filters.trigger, cx);
@@ -665,6 +671,7 @@ impl GalleryView {
         let this = cx.entity();
         let trigger = div()
             .id("filters")
+            .debug_selector(|| "filters".into())
             .track_focus(&self.filters.trigger)
             .w(px(VALUES_W))
             .h(px(28.))

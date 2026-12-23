@@ -9,7 +9,7 @@ use super::gallery::{GAP, Grid, PAD};
 pub const DURATION: Duration = Duration::from_millis(300);
 
 /// The Downloads panel sliding up out of the footer, and back into it.
-const OPEN: Duration = Duration::from_millis(350);
+pub const PANEL_OPEN: Duration = Duration::from_millis(350);
 const CLOSE: Duration = Duration::from_millis(250);
 
 /// One movement of the Downloads panel. Openness is the part of the main area it covers from below.
@@ -29,7 +29,7 @@ impl PanelSlide {
     }
 
     fn takes(self) -> Duration {
-        if self.opening { OPEN } else { CLOSE }
+        if self.opening { PANEL_OPEN } else { CLOSE }
     }
 
     pub fn openness(self, elapsed: Duration) -> f32 {
@@ -201,23 +201,48 @@ pub struct FlightLook {
     pub opacity: f32,
 }
 
-/// The look at progress `p` of a swap, with `fade` from [`swap_fade`]. `panel_from` is the opacity of the box
-/// when the game set out: 1, or what a swap which this one took over had left of it.
-pub fn flight_look(way: Way, p: f32, fade: f32, panel_from: f32) -> FlightLook {
-    let panel = (panel_from + (1. - panel_from) * p) * (1. - fade);
-    match way {
-        Way::Up => FlightLook {
-            panel,
-            edge: 1. - p,
-            bold: p >= 0.5,
+impl FlightLook {
+    /// How a game looks before it sets out: the chosen one in its row, the other on the card.
+    pub fn resting(way: Way) -> Self {
+        let in_row = way == Way::Up;
+        Self {
+            panel: 1.,
+            edge: if in_row { 1. } else { 0. },
+            bold: !in_row,
             opacity: 1.,
-        },
-        Way::Down | Way::DownUnseen => FlightLook {
-            panel,
-            edge: p,
-            bold: p < 0.5,
-            opacity: if way == Way::Down { 1. } else { 1. - p },
-        },
+        }
+    }
+}
+
+/// The look at progress `p` of a swap, with `fade` from [`swap_fade`]. `from` is the look when the game set out:
+/// [`FlightLook::resting`], or what a swap which this one took over had left of it.
+pub fn flight_look(way: Way, p: f32, fade: f32, from: FlightLook) -> FlightLook {
+    let panel = (from.panel + (1. - from.panel) * p) * (1. - fade);
+    let towards = |edge: f32, bold: bool| {
+        (
+            from.edge + (edge - from.edge) * p,
+            if p >= 0.5 { bold } else { from.bold },
+        )
+    };
+    match way {
+        Way::Up => {
+            let (edge, bold) = towards(0., true);
+            FlightLook {
+                panel,
+                edge,
+                bold,
+                opacity: 1.,
+            }
+        }
+        Way::Down | Way::DownUnseen => {
+            let (edge, bold) = towards(1., false);
+            FlightLook {
+                panel,
+                edge,
+                bold,
+                opacity: if way == Way::Down { 1. } else { 1. - p },
+            }
+        }
         Way::Off => FlightLook {
             panel: 0.,
             edge: 0.,
@@ -234,10 +259,14 @@ pub fn leaving_opacity(elapsed: Duration) -> f32 {
 
 /// Above this y a game between the card and a row is not drawn. Only for a row which begins above the list.
 /// Beside the cards nothing is cut; on the way down from `cards_bottom` the cut grows to the list's top, which
-/// it reaches with the game in its row. `top` is where the game's box is now. A row that begins beside the
-/// cards is cut on the whole way from the card instead.
+/// it reaches with the game in its row. `top` is where the game's box is now. For a row that begins beside the
+/// cards the cut grows only on the last stretch, twice as long as what of the row is hidden.
 pub fn flight_cut(row_top: f32, list_top: f32, cards_bottom: f32, card_top: f32, top: f32) -> Option<f32> {
-    let from = if row_top > cards_bottom { cards_bottom } else { card_top };
+    let from = if row_top > cards_bottom {
+        cards_bottom
+    } else {
+        (row_top - 2. * (list_top - row_top)).max(card_top)
+    };
     let share = ((top - from) / (row_top - from)).clamp(0., 1.);
     (row_top < list_top).then_some(top + (list_top - top) * share)
 }
@@ -247,7 +276,7 @@ const DROPPED_NARROWS: f32 = 0.25;
 
 /// [`swap_step`] of a game, whose box is as wide as a row only below the cards, so that it does not cover the
 /// speed graph beside the card: going up it has the card's width when its top reaches `cards_bottom`, going down
-/// it widens from there. Its cover and names go evenly.
+/// it widens from there, and not at all towards a row that begins beside the cards. Its cover and names go evenly.
 pub fn flight_pose(way: Way, from: Pose, to: Pose, cards_bottom: f32, p: f32) -> Pose {
     let mut pose = swap_step(from, to, p);
     let (from_y, to_y) = (from.panel.y, to.panel.y);
@@ -258,6 +287,9 @@ pub fn flight_pose(way: Way, from: Pose, to: Pose, cards_bottom: f32, p: f32) ->
         let arrives = crosses.unwrap_or(DROPPED_NARROWS);
         let left = 1. - (p / arrives).min(1.);
         1. - left * left
+    } else if to_y <= cards_bottom {
+        // A row that begins beside the cards: the box keeps the card's width and fades with it.
+        0.
     } else {
         let leaves = crosses.unwrap_or(0.);
         let q = ((p - leaves) / (1. - leaves)).clamp(0., 1.);

@@ -314,6 +314,10 @@ impl CoverLoader {
             !drop
         });
     }
+    /// Loads are queued or running.
+    pub fn busy(&self) -> bool {
+        !lock(&self.shared).pending.is_empty()
+    }
     /// The first cover failure of this session (once), for the Activity log.
     pub fn take_first_error(&self) -> Option<String> {
         lock(&self.shared).first_error.take()

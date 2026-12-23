@@ -330,6 +330,17 @@ impl DownloadsVm {
         self.built.as_ref().is_some_and(|b| b.switching)
     }
 
+    /// The rom id of the game which is downloading; `None` while another takes the card from it.
+    pub fn downloading(&self) -> Option<i64> {
+        self.built.as_ref().filter(|b| !b.switching).and_then(|b| b.current)
+    }
+
+    /// The card was taken from `up` while it was on its way there; `was` is [`downloading`](Self::downloading)
+    /// before that. `true`: `up` really had the card, so the two swap back. `false`: the switch never happened.
+    pub fn swaps_back(&self, up: i64, was: Option<i64>) -> bool {
+        was == Some(up) || self.finished.iter().any(|r| r.rom_id == up)
+    }
+
     /// The rom id of the game whose row says "Starts next".
     pub fn starts_next(&self) -> Option<i64> {
         self.built.as_ref().filter(|b| !b.switching).and_then(|b| b.chosen)
