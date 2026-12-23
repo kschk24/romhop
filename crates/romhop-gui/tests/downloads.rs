@@ -817,13 +817,12 @@ fn a_second_enter_does_not_undo_download_now(cx: &mut TestAppContext) {
     settle(cx);
     tab_to(&view, cx, row(2));
     cx.simulate_keystrokes("down");
-    press_enter(cx);
-    // Game 3 is on the card; the focus is on another game.
-    assert_eq!(focused(&view, cx), row(2));
-    press_enter(cx);
+    // The second one comes while the two games are still changing places.
+    cx.simulate_keystrokes("enter enter");
+    settle(cx);
     assert_eq!(calls(&fakes), ["download_now"]);
-    // Chosen again with a key in between, it counts.
-    cx.simulate_keystrokes("home");
+    // Game 3 is on the card; the focus is on another game, and after the swap Enter counts again.
+    assert_eq!(focused(&view, cx), row(2));
     press_enter(cx);
     assert_eq!(calls(&fakes), ["download_now", "download_now"]);
 }

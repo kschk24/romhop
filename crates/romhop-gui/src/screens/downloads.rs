@@ -202,9 +202,6 @@ pub struct DownloadsView {
     done_focus: FocusHandle,
     card_focus: FocusHandle,
     up_cursor: Option<Cursor<EntryId>>,
-    /// Enter just started a game, and the focus moved to a row nobody chose: a second Enter would start that
-    /// one, or undo the first. Any other key or a press on a row ends this.
-    entered: bool,
     done_cursor: Option<Cursor<RowKey>>,
     /// The stops that had the focus in the last frame.
     had_focus: (bool, bool),
@@ -232,7 +229,6 @@ impl DownloadsView {
             done_focus: cx.focus_handle().tab_stop(true).tab_index(4),
             card_focus: cx.focus_handle().tab_stop(true),
             up_cursor: None,
-            entered: false,
             done_cursor: None,
             had_focus: (false, false),
             reveal: false,
@@ -360,11 +356,16 @@ impl DownloadsView {
         self.flying.clear();
     }
 
+    /// A swap runs: what was chosen is still on its way.
+    fn swapping(&self, cx: &mut Context<Self>) -> bool {
+        let now = cx.background_executor().now();
+        self.swap.as_ref().is_some_and(|s| now.duration_since(s.start) < SWAP)
+    }
+
     /// Another screen takes its place.
     pub fn leave(&mut self) {
         self.hovered = None;
         self.moving = None;
-        self.entered = false;
         self.end_swap();
         self.layout.clear();
         self.covers.cancel_passing();
@@ -734,9 +735,6 @@ impl DownloadsView {
             return false;
         }
         let key = ev.keystroke.key.as_str();
-        if key != "enter" {
-            self.entered = false;
-        }
         let step = match key {
             "up" => Some(GridMove::Up),
             "down" => Some(GridMove::Down),
@@ -767,9 +765,10 @@ impl DownloadsView {
                     }
                 }
                 (false, "enter", _) => {
-                    // Not while held: each repeat would start another game.
-                    if !ev.is_held && !self.entered && self.vm.can_download_now(entry) {
-                        self.entered = true;
+                    // Not while held: each repeat would start another game. Nor while the last one is on its
+                    // way: the focus moved to a row nobody chose.
+                    let busy = self.swapping(cx) || self.vm.switching();
+                    if !ev.is_held && !busy && self.vm.can_download_now(entry) {
                         self.change(QueueCause::DownloadNow, entry, None, |d| d.download_now(entry), cx);
                     }
                 }
@@ -1123,7 +1122,6 @@ impl DownloadsView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
-                    this.entered = false;
                     let stop = if let RowKey::Waiting(entry) = key {
                         this.up_cursor = Some(Cursor { key: entry, at });
                         &this.up_focus
