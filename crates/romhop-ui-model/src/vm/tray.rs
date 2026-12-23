@@ -2,6 +2,7 @@
 //! `romhop_gui::platform` only draws entries and calls [`action_events`] on a click.
 use romhop_core::download_manager::{DownloadsState, Halt, Phase};
 
+use super::download::switching_to;
 use crate::events::{AppEvent, Route, SyncEvent, SyncState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,18 +99,20 @@ fn download_text(state: &DownloadsState) -> Option<String> {
         Halt::Problem(_) => Some("Downloads stopped"),
         _ => None,
     };
+    let chosen = switching_to(state);
     match &state.current {
         Some(current) if !(paused && current.phase == Phase::Pausing) => {
             let percent = current
                 .total
-                .filter(|t| *t > 0 && current.phase != Phase::Connecting)
+                .filter(|t| *t > 0 && current.phase != Phase::Connecting && chosen.is_none())
                 .map(|t| format!(" {}%", (u128::from(current.done) * 100 / u128::from(t)).min(100)))
                 .unwrap_or_default();
             let left = match games {
                 0 | 1 => String::new(),
                 n => format!(" \u{b7} {n} left"),
             };
-            Some(format!("Downloading {}{percent}{left}", current.game.rom.name))
+            let name = &chosen.unwrap_or(&current.game).rom.name;
+            Some(format!("Downloading {name}{percent}{left}"))
         }
         _ => halted.map(|word| match games {
             0 => word.into(),

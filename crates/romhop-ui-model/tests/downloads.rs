@@ -130,7 +130,8 @@ fn card_in_the_other_phases() {
         (Phase::Finishing, "Finishing\u{2026}", 1., true, false),
         (Phase::Pausing, "Pausing\u{2026}", 13. / 21., false, false),
         (Phase::Cancelling, "Cancelling\u{2026}", 13. / 21., false, false),
-        (Phase::Switching, "Switching\u{2026}", 13. / 21., true, true),
+        // Without a chosen game the switch is off, and this one asks again.
+        (Phase::Switching, "Connecting\u{2026}", 13. / 21., true, true),
     ] {
         let card = card(state(Some(phase), vec![], Halt::None));
         assert_eq!((card.line.as_deref(), card.bar), (Some(line), Some(Some(bar))));
@@ -506,4 +507,80 @@ fn the_download_now_buttons_go_when_a_problem_stops_the_queue() {
     s.halt = Halt::Problem(Problem::Unreachable);
     v.apply(&Arc::new(s));
     assert!(!v.can_download_now(EntryId::Game(2)));
+}
+
+/// Game 1 makes way for `chosen`, the first of `waiting`.
+fn switch(phase: Phase, chosen: i64, waiting: &[i64], halt: Halt) -> DownloadsState {
+    let mut s = state(Some(phase), waiting.iter().map(|&id| entry(id)).collect(), halt);
+    s.chosen = Some(chosen);
+    s
+}
+
+#[test]
+fn during_a_switch_the_chosen_game_is_on_the_card() {
+    let v = vm(switch(Phase::Switching, 2, &[2, 3], Halt::None));
+    let card = v.card().unwrap();
+    assert_eq!((card.game, card.title.as_deref()), (Some(2), Some("Game 2")));
+    assert_eq!(
+        (card.line.as_deref(), card.bar),
+        (Some("Starting\u{2026}"), Some(Some(0.)))
+    );
+    assert_eq!(card.time_text(false), None);
+    assert_eq!(buttons(card), [(Pause, "Pause", false), (Cancel(2), "Cancel", false)]);
+    // The interrupted game is the first row, without anything to do with it.
+    assert_eq!(texts(&v), ["Game 1", "Game 3"]);
+    let rows = v.waiting_rows();
+    assert!(rows[0].locked && !rows[0].now && !rows[0].to_top);
+    assert!(!rows[1].locked && rows[1].now && !rows[1].to_top);
+    assert_eq!(v.waiting_cover(&rows[0]).map(|r| r.id), Some(1));
+    assert_eq!(v.waiting_cover(&rows[1]).map(|r| r.id), Some(3));
+    let id = EntryId::Game;
+    assert!(v.switching() && !v.can_remove(id(1)) && v.can_remove(id(3)));
+    // Nothing lands above the interrupted game.
+    assert_eq!(v.drop_gap(id(3), 0, false), Some(1));
+    assert_eq!(v.step_target(id(3), true), None);
+}
+
+#[test]
+fn a_second_switch_keeps_the_interrupted_game_first() {
+    let v = vm(switch(Phase::Switching, 3, &[3, 2, 4], Halt::None));
+    assert_eq!(v.card().unwrap().game, Some(3));
+    assert_eq!(texts(&v), ["Game 1", "Game 2", "Game 4"]);
+    assert_eq!(v.drop_target(EntryId::Game(4), 0, false), Some(Some(EntryId::Game(2))));
+}
+
+#[test]
+fn a_switch_that_does_not_happen_shows_the_queue_as_it_is() {
+    let mut v = vm(switch(Phase::Switching, 2, &[2, 3], Halt::None));
+    // The chosen game was removed.
+    v.apply(&Arc::new(state(Some(Phase::Switching), vec![entry(3)], Halt::None)));
+    assert_eq!(v.card().unwrap().game, Some(1));
+    assert_eq!(texts(&v), ["Game 3"]);
+    assert!(!v.switching() && !v.waiting_rows()[0].locked);
+    // A problem stopped the queue.
+    let problem = Halt::Problem(Problem::DiskFull);
+    v.apply(&Arc::new(state(None, vec![entry(1), entry(2)], problem)));
+    assert_eq!(v.card().unwrap().game, Some(1));
+    assert_eq!(texts(&v), ["Game 2"]);
+}
+
+#[test]
+fn a_switch_on_a_paused_queue_reads_as_paused() {
+    let v = vm(switch(Phase::Pausing, 2, &[2], Halt::Paused));
+    let card = v.card().unwrap();
+    assert_eq!((card.game, card.line.as_deref()), (Some(2), Some("Paused")));
+    assert_eq!(buttons(card), [(Resume, "Resume", false), (Cancel(2), "Cancel", false)]);
+}
+
+#[test]
+fn while_unpacking_the_chosen_row_starts_next() {
+    let v = vm(switch(Phase::Finishing, 3, &[3, 2], Halt::None));
+    let card = v.card().unwrap();
+    assert_eq!((card.game, card.line.as_deref()), (Some(1), Some("Finishing\u{2026}")));
+    let rows = v.waiting_rows();
+    assert_eq!(rows[0].note, Some("Starts next"));
+    assert!(!rows[0].now && !rows[0].to_top && !rows[0].locked);
+    assert_eq!((rows[1].note, rows[1].now), (None, true));
+    assert_eq!(v.starts_next(), Some(3));
+    assert!(!v.switching());
 }

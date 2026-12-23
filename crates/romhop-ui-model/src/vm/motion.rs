@@ -8,6 +8,11 @@ use super::gallery::{GAP, Grid, PAD};
 
 pub const DURATION: Duration = Duration::from_millis(300);
 
+/// Two games changing places between the download card and "Up next".
+pub const SWAP: Duration = Duration::from_millis(400);
+/// The bar, numbers and buttons of the two fade in during this end of [`SWAP`].
+const SWAP_FADE: Duration = Duration::from_millis(150);
+
 /// How far the detail panel travels in from the right.
 pub const PANEL_TRAVEL: f32 = 32.;
 
@@ -42,11 +47,11 @@ pub enum QueueCause {
     Drop,
     /// A click on "Move to top".
     MoveToTop,
-    /// A click on "Download now".
+    /// "Download now": a click, Enter or a drop on the card.
     DownloadNow,
     /// A click on "Remove from queue".
     Remove,
-    /// Alt+Up, Alt+Down, Alt+Home, Enter or Delete. Held keys would lag behind a slide.
+    /// Alt+Up, Alt+Down, Alt+Home or Delete. Held keys would lag behind a slide.
     Key,
 }
 
@@ -116,8 +121,83 @@ pub fn visible(len: usize, grid: Grid, scrolled: f32, height: f32) -> std::ops::
 
 /// Eased progress (ease-out cubic) after `elapsed`; `1.0` means done.
 pub fn progress(elapsed: Duration) -> f32 {
-    let left = 1. - (elapsed.as_secs_f32() / DURATION.as_secs_f32()).min(1.);
+    eased(elapsed, DURATION)
+}
+
+/// [`progress`] of a movement that takes `total`.
+pub fn eased(elapsed: Duration, total: Duration) -> f32 {
+    let left = 1. - (elapsed.as_secs_f32() / total.as_secs_f32()).min(1.);
     1. - left * left * left
+}
+
+/// How much of the parts that fade in at the end of a swap is there, `elapsed` after it began.
+pub fn swap_fade(elapsed: Duration) -> f32 {
+    (elapsed.saturating_sub(SWAP - SWAP_FADE).as_secs_f32() / SWAP_FADE.as_secs_f32()).min(1.)
+}
+
+/// A rectangle in px.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Area {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// Where the parts of one game are: its box, cover, name and platform. A row and the card each have one.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Pose {
+    pub panel: Area,
+    pub cover: Area,
+    pub name: Area,
+    pub platform: Area,
+}
+
+impl Pose {
+    /// The same pose with the top left corner of its box at `(x, y)`.
+    pub fn at(self, x: f32, y: f32) -> Pose {
+        let (dx, dy) = (x - self.panel.x, y - self.panel.y);
+        let moved = |a: Area| Area {
+            x: a.x + dx,
+            y: a.y + dy,
+            ..a
+        };
+        Pose {
+            panel: moved(self.panel),
+            cover: moved(self.cover),
+            name: moved(self.name),
+            platform: moved(self.platform),
+        }
+    }
+}
+
+/// By this progress a rising game has its width on the card.
+const NARROW_BY: f32 = 0.6;
+/// From this progress on a falling game is below the card and widens to its row.
+const WIDEN_FROM: f32 = 0.75;
+
+/// The pose at progress `p` of a swapping game, on whole pixels so that text does not shimmer. Covers and
+/// heights follow `p`. A row is as wide as the list and the card ends at the speed graph, which stays visible:
+/// so a `rising` game takes the card's width early, and a falling one keeps it until it is below the card.
+pub fn swap_step(from: Pose, to: Pose, p: f32, rising: bool) -> Pose {
+    let across = if rising {
+        (p / NARROW_BY).min(1.)
+    } else {
+        ((p - WIDEN_FROM) / (1. - WIDEN_FROM)).max(0.)
+    };
+    let at = |a: f32, b: f32, p: f32| (a + (b - a) * p).round();
+    let area = |a: Area, b: Area, across: f32| Area {
+        x: at(a.x, b.x, across),
+        y: at(a.y, b.y, p),
+        w: at(a.w, b.w, across),
+        h: at(a.h, b.h, p),
+    };
+    Pose {
+        panel: area(from.panel, to.panel, across),
+        cover: area(from.cover, to.cover, p),
+        name: area(from.name, to.name, across),
+        platform: area(from.platform, to.platform, across),
+    }
 }
 
 /// One running change. `from` is what was on screen when it started, including tiles that were still

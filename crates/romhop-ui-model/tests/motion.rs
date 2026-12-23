@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use romhop_ui_model::vm::gallery::Grid;
 use romhop_ui_model::vm::motion::{
-    DURATION, Motion, PANEL_TRAVEL, Placed, Shift, Transition, panel_enter, progress, slot, visible,
+    Area, DURATION, Motion, PANEL_TRAVEL, Placed, Pose, SWAP, Shift, Transition, eased, panel_enter, progress, slot,
+    swap_fade, swap_step, visible,
 };
 
 const G: Grid = Grid { cols: 4, tile_w: 150. };
@@ -54,4 +55,71 @@ fn the_panel_comes_in_from_the_right_and_settles() {
     let start = panel_enter(Duration::ZERO);
     assert_eq!((start.dx, start.opacity), (PANEL_TRAVEL, 0.));
     assert_eq!(panel_enter(DURATION), Shift::NONE);
+}
+
+fn pose(x: f32, y: f32, w: f32, h: f32) -> Pose {
+    let area = Area { x, y, w, h };
+    Pose {
+        panel: area,
+        cover: area,
+        name: area,
+        platform: area,
+    }
+}
+
+#[test]
+fn a_swapping_game_goes_from_one_pose_to_the_other_on_whole_pixels() {
+    let (row, card) = (pose(10., 300., 24., 32.), pose(21., 50., 75., 100.));
+    for rising in [true, false] {
+        assert_eq!(swap_step(row, card, 0., rising), row);
+        assert_eq!(swap_step(row, card, 1., rising), card);
+    }
+    let half = swap_step(row, card, 0.5, true);
+    assert_eq!(
+        half.cover,
+        Area {
+            x: 16.,
+            y: 175.,
+            w: 50.,
+            h: 66.
+        }
+    );
+    assert_eq!((half.panel.y, half.panel.h), (175., 66.));
+}
+
+#[test]
+fn a_swapping_game_is_as_wide_as_the_card_while_level_with_it() {
+    let (row, card) = (pose(20., 300., 1000., 38.), pose(10., 50., 600., 124.));
+    // Rising: narrow well before it arrives.
+    let up = swap_step(row, card, 0.6, true);
+    assert_eq!(
+        (up.panel.x, up.panel.w, up.name.w, up.platform.x),
+        (10., 600., 600., 10.)
+    );
+    assert!(up.panel.y > 50.);
+    // Falling: widens only at the end, when it is below the card.
+    let down = swap_step(card, row, 0.75, false);
+    assert_eq!((down.panel.x, down.panel.w), (10., 600.));
+    assert!(down.panel.y > 174., "below the card");
+    assert_eq!(swap_step(card, row, 0.875, false).panel.w, 800.);
+}
+
+#[test]
+fn a_pose_moves_as_a_whole() {
+    let mut p = pose(10., 300., 24., 32.);
+    p.cover.x = 40.;
+    let moved = p.at(12., 200.);
+    assert_eq!((moved.panel.x, moved.panel.y), (12., 200.));
+    assert_eq!((moved.cover.x, moved.cover.y, moved.name.x), (42., 200., 12.));
+}
+
+#[test]
+fn the_swap_takes_400_ms_and_the_rest_fades_in_at_its_end() {
+    assert_eq!(SWAP, Duration::from_millis(400));
+    assert_eq!(eased(Duration::ZERO, SWAP), 0.);
+    assert!(eased(SWAP / 2, SWAP) > 0.5);
+    assert_eq!(eased(SWAP, SWAP), 1.);
+    let fade = |ms| swap_fade(Duration::from_millis(ms));
+    assert_eq!((fade(0), fade(250), fade(400), fade(900)), (0., 0., 1., 1.));
+    assert!((fade(325) - 0.5).abs() < 0.01);
 }

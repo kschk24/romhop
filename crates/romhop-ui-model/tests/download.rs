@@ -417,3 +417,20 @@ fn an_unpacking_game_is_at_100_percent() {
     let finishing = vm(state(Some(current(62, Some(100), Phase::Finishing)), &[], Halt::None));
     assert_eq!(numbers(&finishing, 1280.), "100% \u{b7} 4.0 MB/s");
 }
+
+#[test]
+fn during_a_switch_the_footer_shows_the_chosen_game_and_cancels_nothing() {
+    let mut s = running(Phase::Switching);
+    let mut chosen = queued_game(rom(2));
+    chosen.rom.name = "Frog Quest".into();
+    s.waiting = [QueueEntry::Game(chosen)].into();
+    s.remaining.games = 2;
+    s.chosen = Some(2);
+    let vm = vm(s);
+    let progress = vm.footer().progress.unwrap();
+    assert_eq!(progress.label, "2 left \u{b7} Frog Quest");
+    assert_eq!(progress.fraction, Some(0.));
+    assert_eq!(shown(&vm), (vec![], None, vec![off(Cancel, "Cancel")]));
+    assert_eq!(numbers(&vm, WIDTHS[0]), "");
+    assert_eq!(vm.card_game(), Some(2));
+}

@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use romhop_core::Rom;
-use romhop_core::download_manager::{DownloadsState, EntryId, Halt, Outcome, Phase, Problem, QueueEntry};
+use romhop_core::download_manager::{DownloadsState, EntryId, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame};
 
 use super::failure;
 use crate::events::ActivityKind;
@@ -166,7 +166,7 @@ impl DownloadVm {
     pub fn card_game(&self) -> Option<i64> {
         let state = self.state.as_ref()?;
         match &state.current {
-            Some(current) => Some(current.game.rom.id),
+            Some(current) => Some(switching_to(state).map_or(current.game.rom.id, |g| g.rom.id)),
             None if state.halt != Halt::None => match front_entry(state)?.id() {
                 EntryId::Game(id) => Some(id),
                 EntryId::Update => None,
@@ -176,11 +176,13 @@ impl DownloadVm {
     }
 
     fn running_footer(&self, state: &DownloadsState, selection: Vec<FooterButton>) -> Footer {
-        let current = state.current.as_ref();
-        let label = match current {
-            Some(current) => match state.remaining.games {
-                0 | 1 => current.game.rom.name.clone(),
-                left => format!("{left} left \u{b7} {}", current.game.rom.name),
+        // During a switch the chosen game is shown, which has nothing to report yet.
+        let chosen = switching_to(state);
+        let current = state.current.as_ref().filter(|_| chosen.is_none());
+        let label = match chosen.or(current.map(|c| &*c.game)) {
+            Some(game) => match state.remaining.games {
+                0 | 1 => game.rom.name.clone(),
+                left => format!("{left} left \u{b7} {}", game.rom.name),
             },
             None => "Starting download\u{2026}".into(),
         };
@@ -250,7 +252,8 @@ impl DownloadVm {
         let Some(state) = self.state.as_deref() else {
             return String::new();
         };
-        let Some(current) = state.current.as_ref().filter(|c| c.phase != Phase::Connecting) else {
+        let current = state.current.as_ref().filter(|c| c.phase != Phase::Connecting);
+        let Some(current) = current.filter(|_| switching_to(state).is_none()) else {
             return String::new();
         };
         let label = self.footer().progress.map_or(0, |p| p.label.chars().count());
@@ -354,6 +357,16 @@ pub(super) fn front_entry(state: &DownloadsState) -> Option<&QueueEntry> {
         Halt::InstallingUpdate => false,
     };
     (state.current.is_none() && shown).then_some(front)
+}
+
+/// The game shown in place of the current one, which is stopping to make way for it. Every surface that names
+/// the current game asks this first.
+pub(super) fn switching_to(state: &DownloadsState) -> Option<&QueuedGame> {
+    let current = state.current.as_ref()?;
+    match state.waiting.first()? {
+        QueueEntry::Game(game) if current.phase != Phase::Finishing && state.chosen == Some(game.rom.id) => Some(game),
+        _ => None,
+    }
 }
 
 /// The activity line of a game that is done with.

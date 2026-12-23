@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use romhop_ui_model::fakes::{downloads_state, queued_game};
 use romhop_ui_model::vm::tray::{TrayAction, TrayVm, action_events};
-use romhop_ui_model::{AppEvent, Current, Halt, Phase, Problem, Rom, Route, SyncEvent, SyncState};
+use romhop_ui_model::{AppEvent, Current, Halt, Phase, Problem, QueueEntry, Rom, Route, SyncEvent, SyncState};
 
 fn labels(vm: &TrayVm) -> Vec<String> {
     vm.entries().into_iter().map(|e| e.label).collect()
@@ -133,4 +133,22 @@ fn set_sync_state_drives_menu_tooltip_and_reports_change() {
             .any(|e| e.action == TrayAction::ToggleSync && e.label == "Start sync")
     );
     assert!(vm.tooltip().contains("sync off"));
+}
+
+#[test]
+fn tooltip_names_the_chosen_game_during_a_switch() {
+    let AppEvent::Downloads(state) = downloading(43, 2, Phase::Switching, Halt::None) else {
+        unreachable!()
+    };
+    let mut state = (*state).clone();
+    state.waiting = [QueueEntry::Game(queued_game(Rom {
+        id: 2,
+        name: "Metroid".into(),
+        ..Rom::default()
+    }))]
+    .into();
+    state.chosen = Some(2);
+    let mut vm = TrayVm::new();
+    vm.on_event(&AppEvent::Downloads(Arc::new(state)));
+    assert_eq!(vm.tooltip(), "romhop: Downloading Metroid \u{b7} 2 left - sync off");
 }

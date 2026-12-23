@@ -14,7 +14,7 @@ use romhop_core::download_manager::{
     Current, DownloadsState, EntryId, Finished, Halt, Outcome, Phase, Problem, QueueEntry, QueuedGame, SPEED_SAMPLES,
 };
 
-use super::download::front_entry;
+use super::download::{front_entry, switching_to};
 use super::failure;
 use super::motion::{Motion, QueueCause, motion_for_queue};
 use crate::{human_size, human_speed};
@@ -33,6 +33,11 @@ pub const EMPTY_TEXT: &str = "Select games in the library to download them.";
 pub const GO_TO_LIBRARY: &str = "Go to library";
 const INSTALLING: &str = "Installing the update\u{2026}";
 const PAUSED: &str = "Paused";
+const STARTING: &str = "Starting\u{2026}";
+/// On the row of the game that follows the one being unpacked.
+const STARTS_NEXT: &str = "Starts next";
+/// On the card while a row is dragged over it.
+pub const DROP_HERE: &str = "Drop to download now";
 const DRAG_HINT: &str = "Drag to change the order";
 const GRAPH_LABEL: &str = "Speed, last 5 minutes";
 /// How close to the top or bottom of the list a drag scrolls it, in px.
@@ -121,7 +126,12 @@ pub struct WaitingRow {
     pub now: bool,
     /// The row has "Move to top".
     pub to_top: bool,
-    at: usize,
+    /// The game which is making way for another: nothing can be done with its row.
+    pub locked: bool,
+    /// Stands where the size does: the game follows the one being unpacked.
+    pub note: Option<&'static str>,
+    /// Its place in the waiting list; `None` for the current game.
+    at: Option<usize>,
 }
 
 /// A row of "Finished".
@@ -179,6 +189,9 @@ struct Built {
     on_card: bool,
     /// Nothing can start, not even on demand.
     blocked: bool,
+    current: Option<i64>,
+    chosen: Option<i64>,
+    switching: bool,
 }
 
 impl DownloadsVm {
@@ -295,13 +308,51 @@ impl DownloadsVm {
 
     /// The game whose cover a row shows; `None` for the update and while only the name is known.
     pub fn waiting_cover(&self, row: &WaitingRow) -> Option<&Rom> {
-        let entry = self.state.as_ref()?.waiting.get(row.at)?;
-        game(entry).filter(|g| !g.needs_lookup).map(|g| &g.rom)
+        let state = self.state.as_ref()?;
+        let game = match row.at {
+            Some(at) => game(state.waiting.get(at)?)?,
+            None => &state.current.as_ref()?.game,
+        };
+        (!game.needs_lookup).then_some(&game.rom)
     }
 
     pub fn finished_cover(&self, row: &FinishedRow) -> Option<&Rom> {
         let game = &self.state.as_ref()?.finished.get(row.at)?.game;
         (!game.needs_lookup).then_some(&game.rom)
+    }
+
+    /// Another game takes the card from the running one, which has not stopped yet.
+    pub fn switching(&self) -> bool {
+        self.built.as_ref().is_some_and(|b| b.switching)
+    }
+
+    /// The rom id of the game whose row says "Starts next".
+    pub fn starts_next(&self) -> Option<i64> {
+        self.built.as_ref().filter(|b| !b.switching).and_then(|b| b.chosen)
+    }
+
+    pub fn paused(&self) -> bool {
+        self.state.as_ref().is_some_and(|s| s.halt == Halt::Paused)
+    }
+
+    /// The game's cover and names for drawing it apart from the card and the rows.
+    pub fn game(&self, rom_id: i64) -> Option<(Option<&Rom>, &str, String)> {
+        let state = self.state.as_ref()?;
+        let waiting = state.waiting.iter().filter_map(game);
+        let found = state
+            .current
+            .iter()
+            .map(|c| &*c.game)
+            .chain(waiting)
+            .chain(state.finished.iter().map(|f| &*f.game))
+            .find(|g| g.rom.id == rom_id)?;
+        let cover = (!found.needs_lookup).then_some(&found.rom);
+        Some((cover, &found.rom.name, self.platform(&found.rom)))
+    }
+
+    /// Whether the row of `entry` can be removed or moved.
+    pub fn can_remove(&self, entry: EntryId) -> bool {
+        self.waiting.iter().any(|r| r.id == entry && !r.locked)
     }
 
     pub fn drag_hint(&self) -> Option<&'static str> {
@@ -344,7 +395,12 @@ impl DownloadsVm {
     /// over `row`; rows past the end mean below the last. `None`: the dragged entry left "Up next".
     pub fn drop_gap(&self, dragged: EntryId, row: usize, lower_half: bool) -> Option<usize> {
         self.row_of(dragged)?;
-        Some(row.saturating_add(usize::from(lower_half)).min(self.waiting.len()))
+        // Nothing lands above the interrupted game.
+        let first = usize::from(self.waiting.first().is_some_and(|r| r.locked));
+        Some(
+            row.saturating_add(usize::from(lower_half))
+                .clamp(first, self.waiting.len()),
+        )
     }
 
     /// What a drop does, for [`move_before`](crate::DownloadService::move_before): `None` is no move,
@@ -421,48 +477,71 @@ impl DownloadsVm {
         };
         let front = self.front_card(&state);
         let on_card = front.is_some();
+        let switching = switching_to(&state);
         self.card = match (&state.current, &state.halt) {
-            (Some(current), _) => Some(self.current_card(&state, current)),
+            (Some(current), _) => Some(match switching {
+                Some(chosen) => self.starting_card(chosen, state.halt == Halt::Paused),
+                None => self.current_card(&state, current),
+            }),
             (None, Halt::InstallingUpdate) => Some(Card {
                 title: Some(INSTALLING.into()),
                 ..blank(Art::Update)
             }),
             (None, _) => front,
         };
-        let running = state.current.is_some();
-        let blocked = matches!(state.halt, Halt::Problem(_) | Halt::InstallingUpdate);
+        let now = Built {
+            waiting: state.waiting.clone(),
+            finished: state.finished.clone(),
+            running: state.current.is_some(),
+            on_card,
+            blocked: matches!(state.halt, Halt::Problem(_) | Halt::InstallingUpdate),
+            current: state.current.as_ref().map(|c| c.game.rom.id),
+            chosen: state.chosen,
+            switching: switching.is_some(),
+        };
         let same = self.built.as_ref().is_some_and(|b| {
-            Arc::ptr_eq(&b.waiting, &state.waiting)
-                && Arc::ptr_eq(&b.finished, &state.finished)
-                && (b.running, b.on_card, b.blocked) == (running, on_card, blocked)
+            Arc::ptr_eq(&b.waiting, &now.waiting)
+                && Arc::ptr_eq(&b.finished, &now.finished)
+                && (b.running, b.on_card, b.blocked, b.current, b.chosen, b.switching)
+                    == (
+                        now.running,
+                        now.on_card,
+                        now.blocked,
+                        now.current,
+                        now.chosen,
+                        now.switching,
+                    )
         });
         if same {
             return false;
         }
         let before: Vec<_> = self.slots().collect();
-        self.built = Some(Built {
-            waiting: state.waiting.clone(),
-            finished: state.finished.clone(),
-            running,
-            on_card,
-            blocked,
+        let (running, blocked, switching) = (now.running, now.blocked, now.switching);
+        let starts_next = now.chosen.filter(|_| !switching).map(EntryId::Game);
+        self.built = Some(now);
+        // The interrupted game leads; the chosen one is on the card.
+        let interrupted = state.current.as_ref().filter(|_| switching).map(|c| WaitingRow {
+            locked: true,
+            ..self.game_row(&c.game, None)
         });
-        self.waiting = state
+        let skip = usize::from(on_card || switching);
+        let waiting = state
             .waiting
             .iter()
             .enumerate()
-            .skip(usize::from(on_card))
+            .skip(skip)
             .map(|(at, entry)| match entry {
-                QueueEntry::Game(game) => WaitingRow {
-                    id: entry.id(),
-                    text: game.rom.name.clone(),
-                    platform: self.platform(&game.rom),
-                    size: game.rom.fs_size_bytes.map(human_size).unwrap_or_default(),
-                    now: !blocked,
-                    // While a game downloads the first row is next anyway.
-                    to_top: !(running && at == 0),
-                    at,
-                },
+                QueueEntry::Game(game) => {
+                    let next = starts_next == Some(entry.id());
+                    WaitingRow {
+                        now: !blocked && !next,
+                        // While a game downloads the first row is next anyway. During a switch it would
+                        // take the chosen game's place.
+                        to_top: !switching && !next && !(running && at == 0),
+                        note: next.then_some(STARTS_NEXT),
+                        ..self.game_row(game, Some(at))
+                    }
+                }
                 QueueEntry::Update { version } => WaitingRow {
                     id: entry.id(),
                     text: update_text(version.as_deref(), &state.waiting[at + 1..]),
@@ -470,10 +549,12 @@ impl DownloadsVm {
                     size: String::new(),
                     now: false,
                     to_top: false,
-                    at,
+                    locked: false,
+                    note: None,
+                    at: Some(at),
                 },
-            })
-            .collect();
+            });
+        self.waiting = interrupted.into_iter().chain(waiting).collect();
         let mut finished: Vec<FinishedRow> = state
             .finished
             .iter()
@@ -550,6 +631,36 @@ impl DownloadsVm {
         Some(card)
     }
 
+    /// The card of the chosen game while the running one has not stopped yet.
+    fn starting_card(&self, game: &QueuedGame, paused: bool) -> Card {
+        let toggle = if paused {
+            button(CardAction::Resume, "Resume", false)
+        } else {
+            button(CardAction::Pause, "Pause", false)
+        };
+        Card {
+            bar: Some(Some(0.)),
+            line: Some(if paused { PAUSED } else { STARTING }.into()),
+            buttons: vec![toggle, button(CardAction::Cancel(game.rom.id), "Cancel", false)],
+            ..self.game_card(game)
+        }
+    }
+
+    /// A row without any button.
+    fn game_row(&self, game: &QueuedGame, at: Option<usize>) -> WaitingRow {
+        WaitingRow {
+            id: EntryId::Game(game.rom.id),
+            text: game.rom.name.clone(),
+            platform: self.platform(&game.rom),
+            size: game.rom.fs_size_bytes.map(human_size).unwrap_or_default(),
+            now: false,
+            to_top: false,
+            locked: false,
+            note: None,
+            at,
+        }
+    }
+
     fn current_card(&self, state: &DownloadsState, current: &Current) -> Card {
         let total = current.total.filter(|t| *t > 0);
         let done = fraction(current.done, total);
@@ -558,7 +669,8 @@ impl DownloadsVm {
             Phase::Finishing => (Some(1.), "Finishing\u{2026}".into()),
             Phase::Pausing => (done.or(Some(0.)), "Pausing\u{2026}".into()),
             Phase::Cancelling => (done.or(Some(0.)), "Cancelling\u{2026}".into()),
-            Phase::Switching => (done.or(Some(0.)), "Switching\u{2026}".into()),
+            // The chosen game is gone, so this one asks the server again.
+            Phase::Switching => (done.or(Some(0.)), "Connecting\u{2026}".into()),
             Phase::Downloading => (done, amounts(current.done, total)),
         };
         let stopping = matches!(current.phase, Phase::Pausing | Phase::Cancelling);
