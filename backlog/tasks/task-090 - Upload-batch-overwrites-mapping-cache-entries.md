@@ -1,9 +1,11 @@
 ---
 id: TASK-090
 title: Upload batch overwrites mapping cache entries
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-12-22 23:30'
+updated_date: '2026-12-23 01:36'
 labels:
   - rust-gui
   - downloads-followup
@@ -23,6 +25,18 @@ An upload batch in romhop-core keeps one mapping cache for its whole run and sav
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 An entry written by a download or scan during an upload batch is still there after the batch
-- [ ] #2 A test covers it
+- [x] #1 An entry written by a download or scan during an upload batch is still there after the batch
+- [x] #2 A test covers it
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Failing test: an entry written during an upload batch survives it. 2. upload_game seeds through mapping_cache::update (re-read, add, write) instead of saving its long-held copy. 3. Fix the WRITING doc comment, CHANGELOG Unreleased.
+<!-- SECTION:PLAN:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Upload seeding now goes through mapping_cache::update (re-read, add, write) instead of saving the copy loaded before the batch. Test batch_keeps_entries_others_wrote_while_it_ran failed before the fix. cargo test --workspace, clippy, fmt and the core rule script pass.
+<!-- SECTION:FINAL_SUMMARY:END -->

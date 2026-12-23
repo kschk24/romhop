@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use romhop_core::config::{self, Settings};
-use romhop_core::connect::{self, SaveError};
+use romhop_core::connect;
 use romhop_core::diag;
 use romhop_core::paths;
 use romhop_core::retroarch_cfg;
@@ -44,14 +44,15 @@ impl SettingsService for RealSettings {
         self.0.tokens.get().is_some_and(|t| !t.is_empty())
     }
 
-    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<()> {
-        connect::save_connection(settings, &self.0.paths.settings_path, token, |t| self.0.tokens.set(t)).map_err(
-            |e| match e {
-                SaveError::Token(e) | SaveError::Settings(e) => svc_err(e),
-            },
-        )?;
+    fn save_connection(&self, settings: &Settings, token: Option<&str>) -> ServiceResult<Option<String>> {
+        let not_stored =
+            connect::save_connection(settings, &self.0.paths.settings_path, token, |t| self.0.tokens.set(t))
+                .map_err(svc_err)?;
         diag::apply_settings(settings);
-        Ok(())
+        Ok(not_stored.map(|why| {
+            log::warn!("token not stored in the keyring: {why}");
+            failure::token_not_stored(&why)
+        }))
     }
 
     fn log_dir(&self) -> std::path::PathBuf {

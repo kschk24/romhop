@@ -191,22 +191,26 @@ impl SettingsView {
         let platform = self.ui.platform.clone();
         run_bg(
             cx,
-            move || -> Result<(Settings, bool, Option<String>, Option<String>), String> {
+            move || -> Result<_, String> {
                 // Token lives in the keyring only; blank = keep the current one.
-                svc.save_connection(&apply.settings, apply.token.as_deref())
+                let token_warning = svc
+                    .save_connection(&apply.settings, apply.token.as_deref())
                     .map_err(|e| e.0)?;
                 let warning = roms_root_warning(&apply.settings);
                 // Best effort (MUST match Python): a failing OS entry MUST NOT break saving.
                 let autostart_error = sync_autostart(platform.as_ref(), apply.settings.start_on_login);
-                Ok((apply.settings, svc.has_token(), warning, autostart_error))
+                Ok((apply.settings, svc.has_token(), token_warning, warning, autostart_error))
             },
             |this, result, cx| match result {
-                Ok((settings, has_token, warning, autostart_error)) => {
+                Ok((settings, has_token, token_warning, warning, autostart_error)) => {
                     if let Some(msg) = &autostart_error {
                         this.ui.events.activity(ActivityKind::Error, msg.clone());
                     }
-                    this.vm
-                        .save_ok(settings.clone(), has_token, warning.or(autostart_error));
+                    if let Some(msg) = &token_warning {
+                        this.ui.events.activity(ActivityKind::Error, msg.clone());
+                    }
+                    let problem = token_warning.or(warning).or(autostart_error);
+                    this.vm.save_ok(settings.clone(), has_token, problem);
                     this.refill_inputs(cx);
                     this.ui.events.emit(AppEvent::SettingsSaved(Box::new(settings)));
                     this.ui.events.activity(ActivityKind::SettingsSaved, "Settings saved");

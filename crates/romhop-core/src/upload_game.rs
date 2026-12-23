@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::cancel::CancelToken;
 use crate::error::{Error, Result};
 use crate::local_index::LocalGame;
-use crate::mapping_cache::{MappingCache, seed_entry};
+use crate::mapping_cache::{self, MappingCache, seed_entry};
 use crate::romm_client::RommClient;
 use crate::romm_upload::UploadRomOptions;
 use crate::upload_discover::{game_file_path, is_real_rom_file};
@@ -66,7 +66,8 @@ impl Default for UploadOptions<'_> {
 }
 
 /// Upload every real rom file (`upload_discover::is_real_rom_file`, path via `game_file_path`), then quick-scan, then
-/// `find_roms_by_fs_names`, then seed `cache` (`mapping_cache::seed_entry`, saved) so saves sync at once. Without a scan there
+/// `find_roms_by_fs_names`, then seed the cache file (`mapping_cache::update`; `cache` is replaced by the result) so saves
+/// sync at once. Without a scan there
 /// is no rom id, so nothing is cached. `Err(Error::Cancelled)` when `cancel` fires.
 /// A file whose `/complete` went unanswered counts as uploaded only if the post-scan lookup lists it.
 /// Messages: `Uploaded <g> (<n> file(s))`, `, <k> already existed`, `Already in RomM: ...`, `Upload unconfirmed: ...`,
@@ -190,10 +191,12 @@ pub fn upload_game(
 
     // 4. Seed the mapping cache.
     if !found_roms.is_empty() {
-        for rom in &found_roms {
-            cache.add(seed_entry(rom.id, &game.system, &rom.fs_name_no_ext, &game.file_names));
-        }
-        cache.save()?;
+        // Onto the file as it is now: `cache` was read before the upload, and others write meanwhile.
+        *cache = mapping_cache::update(&cache.path, |c| {
+            for rom in &found_roms {
+                c.add(seed_entry(rom.id, &game.system, &rom.fs_name_no_ext, &game.file_names));
+            }
+        })?;
         result.seeded = true;
     }
 

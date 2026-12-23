@@ -378,8 +378,8 @@ pub fn tilde(path: &std::path::Path) -> String {
 }
 
 /// Finish side effects (blocking, run off the UI thread): save settings and the typed token as one
-/// operation (blank keeps the stored one).
-pub fn persist(result: &WizardResult, settings: &dyn SettingsService) -> ServiceResult<()> {
+/// operation (blank keeps the stored one). `Ok(Some(warning))`: see `SettingsService::save_connection`.
+pub fn persist(result: &WizardResult, settings: &dyn SettingsService) -> ServiceResult<Option<String>> {
     let token = Some(result.token.as_str()).filter(|t| !t.is_empty());
     settings.save_connection(&result.settings, token)
 }

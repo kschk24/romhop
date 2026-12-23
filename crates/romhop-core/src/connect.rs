@@ -32,23 +32,24 @@ pub fn connect(settings: &Settings, token: impl FnOnce() -> Option<String>) -> R
     Ok(RommClient::new(&settings.romm_url, &token.unwrap_or_default()))
 }
 
-/// Which half of [`save_connection`] failed.
-#[derive(Debug)]
-pub enum SaveError {
-    Token(Error),
-    Settings(Error),
-}
-
-/// Save URL and token as one operation: token first, so a failing store leaves `settings.ini` untouched.
-/// `token: None` keeps the stored one.
+/// Save URL and token as one operation. `token: None` keeps the stored one.
+///
+/// `Ok(Some(why))`: the settings are saved but the keyring did not take the token, so it lasts only as long as
+/// the process. Any other failing store leaves `settings.ini` untouched.
 pub fn save_connection(
     settings: &Settings,
     path: &Path,
     token: Option<&str>,
     store: impl FnOnce(&str) -> Result<(), Error>,
-) -> Result<(), SaveError> {
+) -> Result<Option<String>, Error> {
+    let mut not_stored = None;
     if let Some(token) = token {
-        store(token).map_err(SaveError::Token)?;
+        match store(token) {
+            Ok(()) => {}
+            Err(Error::TokenNotStored(why)) => not_stored = Some(why),
+            Err(e) => return Err(e),
+        }
     }
-    config::save_settings(settings, path).map_err(SaveError::Settings)
+    config::save_settings(settings, path)?;
+    Ok(not_stored)
 }

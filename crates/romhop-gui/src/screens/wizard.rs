@@ -234,8 +234,11 @@ impl WizardDialog {
         run_bg(
             cx,
             move || -> ServiceResult<()> {
-                wizard::persist(&result, services.settings.as_ref())?;
+                let token_warning = wizard::persist(&result, services.settings.as_ref())?;
                 events.activity(ActivityKind::SettingsSaved, connected_line(&result.settings.romm_url));
+                if let Some(warning) = token_warning {
+                    events.activity(ActivityKind::Error, warning);
+                }
                 events.emit(AppEvent::SettingsSaved(Box::new(result.settings.clone())));
                 events.emit(AppEvent::CloseDialog);
                 if result.scan {
