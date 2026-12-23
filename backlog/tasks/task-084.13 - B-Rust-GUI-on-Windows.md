@@ -1,11 +1,11 @@
 ---
 id: TASK-084.13
 title: 'B: Rust GUI on Windows'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-23 19:31'
+updated_date: '2026-12-23 20:27'
 labels:
   - rust-cutover
 dependencies:
@@ -27,10 +27,10 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 romhop gui builds and opens a window on Windows; Windows CI builds and tests all crates
+- [x] #1 romhop gui builds and opens a window on Windows; Windows CI builds and tests all crates
 - [x] #2 Tray, single instance, autostart, open folder and URL, and notifications work
 - [x] #3 All six themes work; at 820x600 nothing is clipped
-- [ ] #4 If GPUI does not work on Windows, the findings are recorded and the user decides how to continue
+- [x] #4 If GPUI does not work on Windows, the findings are recorded and the user decides how to continue
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -45,4 +45,12 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 2026-12-23: GPUI draws on Windows 11 (VM, debug cross-build, --fake). A cross-built debug exe needs GPUI's two .hlsl files at the build machine's source path; release builds embed them and need fxc.exe, so build those on Windows CI. Windows Platform implementation added (platform/windows.rs, tray code shared in platform/tray.rs). Unit tests pass under wine; tray, toasts and window raising still need the VM. Also fixed for Windows: ES-DE detection read HOME; a new folder in C:\ was reported as not writable.
 
 User confirmed in the VM: tray, close to tray, single instance, start on login, quit, all themes and small window. Program icon still missing (done with 084.14).
+
+Windows CI builds and tests all crates (PR #10). AC 4 did not apply: GPUI works on Windows.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The GUI runs on Windows: tray, single instance, start on login, notifications, opening folders. Tray code is shared with Linux. Verified by hand in a Windows 11 VM and by Windows CI.
+<!-- SECTION:FINAL_SUMMARY:END -->

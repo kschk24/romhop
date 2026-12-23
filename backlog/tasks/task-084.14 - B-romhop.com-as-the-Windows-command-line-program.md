@@ -1,11 +1,11 @@
 ---
 id: TASK-084.14
 title: 'B: romhop.com as the Windows command line program'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-23 20:12'
+updated_date: '2026-12-23 20:27'
 labels:
   - rust-cutover
 dependencies:
@@ -48,4 +48,12 @@ User confirmed the CLI in cmd and PowerShell in the VM. Open: the taskbar does n
 Program icon correct after a clean start. Help: 'romhop help' shows the frog, narrow terminals drop it, Windows uses the real width.
 
 All VM checks pass. Not committed yet.
+
+Committed in PR #10.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+romhop.exe is the GUI without a console, romhop.com the command line; both carry icon and version info. Verified by hand in cmd and PowerShell.
+<!-- SECTION:FINAL_SUMMARY:END -->
