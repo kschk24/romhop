@@ -1265,3 +1265,49 @@ fn at_the_height_of_the_cards_the_graph_is_the_download_card_too(cx: &mut TestAp
     assert_eq!(calls(&fakes), ["move_to_top"]);
     assert_eq!(waiting(&fakes), [3, 2, 4]);
 }
+
+#[gpui::test]
+fn the_gaps_around_the_list_drop_and_a_drop_aside_does_not(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 5);
+    let (card, list) = (bounds(cx, "card"), bounds(cx, "downloads-list"));
+    let above = point(list.center().x, card.bottom() + px(3.));
+    drag(cx, 4, above);
+    assert!(cx.debug_bounds("drop-line").is_some() && cx.debug_bounds("card-drop").is_none());
+    release(cx, above);
+    settle(cx);
+    assert_eq!(waiting(&fakes), [4, 2, 3, 5]);
+    let below = point(list.center().x, list.bottom() + px(3.));
+    drag(cx, 4, below);
+    release(cx, below);
+    settle(cx);
+    assert_eq!(waiting(&fakes), [2, 3, 5, 4]);
+    fakes.downloads.calls.lock().unwrap().clear();
+    // Beside the panel.
+    for x in [2., 1278.] {
+        let aside = point(px(x), center(cx, "row-Game(2)").y);
+        drag(cx, 4, aside);
+        assert!(cx.debug_bounds("drop-line").is_none());
+        release(cx, aside);
+    }
+    assert_eq!(calls(&fakes), [""; 0]);
+}
+
+#[gpui::test]
+fn the_copy_is_in_line_with_a_scrolled_list(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 40);
+    let position = bounds(cx, "downloads-list").center();
+    cx.simulate_event(ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
+        ..Default::default()
+    });
+    settle(cx);
+    let row = bounds(cx, "row-Game(10)");
+    let to = row.center() + point(px(150.), px(60.));
+    drag(cx, 10, to);
+    let copy = bounds(cx, "drag-copy");
+    assert_eq!((copy.left(), copy.size.width), (row.left(), row.size.width));
+    assert_eq!(copy.top(), row.top() + px(52.));
+}

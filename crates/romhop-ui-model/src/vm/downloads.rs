@@ -335,10 +335,17 @@ impl DownloadsVm {
         self.built.as_ref().filter(|b| !b.switching).and_then(|b| b.current)
     }
 
+    /// When each run of `rom_id` in "Finished" ended.
+    pub fn finished_runs(&self, rom_id: i64) -> Vec<SystemTime> {
+        let runs = self.finished.iter().filter(|r| r.rom_id == rom_id);
+        runs.map(|r| r.settled).collect()
+    }
+
     /// The card was taken from `up` while it was on its way there; `was` is [`downloading`](Self::downloading)
-    /// before that. `true`: `up` really had the card, so the two swap back. `false`: the switch never happened.
-    pub fn swaps_back(&self, up: i64, was: Option<i64>) -> bool {
-        was == Some(up) || self.finished.iter().any(|r| r.rom_id == up)
+    /// and `runs` [`finished_runs`](Self::finished_runs) before that. `true`: `up` really had the card, so the
+    /// two swap back. `false`: the switch never happened.
+    pub fn swaps_back(&self, up: i64, was: Option<i64>, runs: &[SystemTime]) -> bool {
+        was == Some(up) || self.finished_runs(up) != runs
     }
 
     /// The rom id of the game whose row says "Starts next".
@@ -446,11 +453,6 @@ impl DownloadsVm {
     /// the one before. `None`: no row is left.
     pub fn focus_after_remove(&self, row: usize) -> Option<usize> {
         nearest(row, self.waiting.len())
-    }
-
-    /// Whether `cause` puts another game on the card by the user's hand, which the two show by changing places.
-    pub fn swaps(&self, cause: QueueCause) -> bool {
-        cause == QueueCause::MoveToTop
     }
 
     /// Whether the queue change which `cause` led to slides. `was` is the row of `entry` before it: an

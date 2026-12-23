@@ -9,7 +9,7 @@ use romhop_ui_model::vm::downloads::{Art, Card, DownloadsVm, about, edge_speed, 
 use romhop_ui_model::vm::motion::{Motion, Placed, QueueCause, Shift, Transition};
 use romhop_ui_model::{
     Current, DownloadsState, EntryId, Error, Finished, Halt, LoginMissing, Outcome, Phase, Problem, QueueEntry, Rom,
-    RomsRootIssue,
+    RomsRootIssue, human_progress,
 };
 
 fn rom(id: i64) -> Rom {
@@ -611,18 +611,19 @@ fn while_unpacking_the_chosen_row_starts_next() {
 
 #[test]
 fn only_move_to_top_swaps() {
-    let running = vm(state(Some(Phase::Downloading), vec![entry(2), entry(3)], Halt::None));
-    assert!(running.swaps(QueueCause::MoveToTop) && running.can_clear_queue());
+    assert!(QueueCause::MoveToTop.swaps());
     for cause in [QueueCause::Drop, QueueCause::Remove, QueueCause::Key] {
-        assert!(!running.swaps(cause));
+        assert!(!cause.swaps());
     }
+    let running = vm(state(Some(Phase::Downloading), vec![entry(2), entry(3)], Halt::None));
+    assert!(running.can_clear_queue());
 }
 
 #[test]
 fn a_partly_downloaded_row_shows_both_amounts_in_the_unit_of_the_total() {
     const MB: u64 = 1 << 20;
     let mut s = state(Some(Phase::Downloading), vec![entry(2), entry(3), entry(4)], Halt::None);
-    s.partials = partials(&[(2, 24 * MB + MB / 5, 46 * MB), (3, 512, 2 << 30)]);
+    s.partials = partials(&[(2, 24 * MB + MB / 4, 46 * MB), (3, 512, 2 << 30)]);
     let sizes = |v: &DownloadsVm| v.waiting_rows().iter().map(|r| r.size.clone()).collect::<Vec<_>>();
     let mut v = vm(s.clone());
     assert_eq!(sizes(&v), ["24.2/46.0 MB", "0.0/2.0 GB", "13.0 MB"]);
@@ -656,9 +657,34 @@ fn two_games_swap_back_only_if_the_chosen_one_really_had_the_card() {
     // The switch has not happened: nothing is downloading, and cancelling the chosen game shows what is.
     let v = vm(switching);
     assert_eq!(v.downloading(), None);
-    assert!(!v.swaps_back(2, v.downloading()));
+    assert!(!v.swaps_back(2, v.downloading(), &[]));
     // The chosen game had the card when it was cancelled.
     let v = vm(state(Some(Phase::Downloading), vec![entry(3)], Halt::None));
-    assert!(v.swaps_back(1, Some(1)));
-    assert!(!v.swaps_back(2, v.downloading()));
+    assert!(v.swaps_back(1, Some(1), &[]));
+    assert!(!v.swaps_back(2, v.downloading(), &[]));
+}
+
+#[test]
+fn an_older_finished_row_of_the_chosen_game_is_not_its_run() {
+    let run = |secs| Finished {
+        game: Arc::new(queued_game(rom(2))),
+        outcome: Outcome::Downloaded,
+        at: SystemTime::UNIX_EPOCH + Duration::from_secs(secs),
+    };
+    let mut before = state(Some(Phase::Switching), vec![entry(2), entry(3)], Halt::None);
+    before.finished = vec![run(1)].into();
+    let runs = vm(before.clone()).finished_runs(2);
+    let mut after = state(Some(Phase::Downloading), vec![entry(3)], Halt::None);
+    after.finished = before.finished.clone();
+    assert!(!vm(after.clone()).swaps_back(2, None, &runs));
+    after.finished = vec![run(2), run(1)].into();
+    assert!(vm(after).swaps_back(2, None, &runs));
+}
+
+#[test]
+fn what_is_there_is_rounded_down() {
+    const MB: u64 = 1 << 20;
+    assert_eq!(human_progress(46 * MB - 1, 46 * MB), "45.9/46.0 MB");
+    assert_eq!(human_progress(46 * MB, 46 * MB), "46.0/46.0 MB");
+    assert_eq!(human_progress(MB / 4, MB * 2), "0.2/2.0 MB");
 }

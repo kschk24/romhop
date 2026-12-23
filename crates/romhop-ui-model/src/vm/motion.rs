@@ -95,6 +95,13 @@ pub enum QueueCause {
     Key,
 }
 
+impl QueueCause {
+    /// Puts another game on the card by the user's hand, which the two show by changing places.
+    pub fn swaps(self) -> bool {
+        self == QueueCause::MoveToTop
+    }
+}
+
 /// Changes without a cause here never slide (the queue moving on, new rows, "Clear", "Clear queue"): the
 /// list would never rest.
 pub fn motion_for_queue(cause: QueueCause) -> Motion {
@@ -224,6 +231,8 @@ pub fn flight_look(way: Way, p: f32, fade: f32, from: FlightLook) -> FlightLook 
             if p >= 0.5 { bold } else { from.bold },
         )
     };
+    let shown = from.opacity + (1. - from.opacity) * p;
+    let gone = from.opacity * (1. - p);
     match way {
         Way::Up => {
             let (edge, bold) = towards(0., true);
@@ -231,7 +240,7 @@ pub fn flight_look(way: Way, p: f32, fade: f32, from: FlightLook) -> FlightLook 
                 panel,
                 edge,
                 bold,
-                opacity: 1.,
+                opacity: shown,
             }
         }
         Way::Down | Way::DownUnseen => {
@@ -240,14 +249,14 @@ pub fn flight_look(way: Way, p: f32, fade: f32, from: FlightLook) -> FlightLook 
                 panel,
                 edge,
                 bold,
-                opacity: if way == Way::Down { 1. } else { 1. - p },
+                opacity: if way == Way::Down { shown } else { gone },
             }
         }
         Way::Off => FlightLook {
             panel: 0.,
             edge: 0.,
             bold: true,
-            opacity: 1. - p,
+            opacity: gone,
         },
     }
 }

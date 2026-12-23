@@ -82,14 +82,16 @@ pub fn human_size(num_bytes: u64) -> String {
 }
 
 /// How much of a file is there: `"24.2/46.0 MB"`, both in the unit of the total and never more than it.
+/// What is there is rounded down, so an unfinished file does not read as a whole one.
 pub fn human_progress(done: u64, total: u64) -> String {
     let unit = unit(total);
-    format!(
-        "{}/{} {}",
-        in_unit(done.min(total), unit),
-        in_unit(total, unit),
-        UNITS[unit]
-    )
+    let mut done = done.min(total);
+    if unit > 0 && done < total {
+        // Down to the last tenth of the unit which the one decimal can show.
+        let tenth = 1024_f64.powi(unit as i32) / 10.;
+        done = ((done as f64 / tenth).floor() * tenth).ceil() as u64;
+    }
+    format!("{}/{} {}", in_unit(done, unit), in_unit(total, unit), UNITS[unit])
 }
 
 /// Transfer speed: `human_size(bytes_per_sec) + "/s"`, e.g. `"1.2 MB/s"`. Negative/NaN -> `"0 B/s"`.

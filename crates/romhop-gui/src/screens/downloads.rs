@@ -301,12 +301,13 @@ impl DownloadsView {
         let was = (self.card_game(), self.swap.as_ref().map(|s| s.up));
         let rows = (before.is_some() || was.1.is_some()).then(|| self.positions(cx));
         let downloading = self.vm.downloading();
+        let runs = was.1.map_or_else(Vec::new, |up| self.vm.finished_runs(up));
         let changed = self.vm.apply(state);
         let card = self.card_game();
         // Another game took the card from the one on its way.
         if let Some(up) = was.1.filter(|up| card != Some(*up)) {
             // Back from where they are, or show what is.
-            let back = self.vm.swaps_back(up, downloading);
+            let back = self.vm.swaps_back(up, downloading, &runs);
             match card.filter(|id| back && self.flying.iter().any(|m| m.id == *id)) {
                 Some(id) => {
                     before = Some((
@@ -406,7 +407,6 @@ impl DownloadsView {
         let risen = take(&mut moving, up).map_or_else(|| fresh(up, from, Way::Up), |m| Moving { pose: from, ..m });
         let flown = before.card.and_then(|id| take(&mut moving, id));
         // A third game which ended on its way fades out where it is.
-        let now = cx.background_executor().now();
         moving.retain(|m| {
             let stays = in_rows(m.id);
             if !stays {
@@ -422,7 +422,7 @@ impl DownloadsView {
                 moving.push(down);
             } else if flying {
                 // It ended on its way: it goes with the box it has, where it is.
-                self.leaving.push((down, cx.background_executor().now()));
+                self.leaving.push((down, now));
             } else {
                 old = Some((down.id, down.pose));
             }
@@ -430,7 +430,7 @@ impl DownloadsView {
         moving.push(risen);
         self.flying = moving.clone();
         self.swap = Some(Swap {
-            start: cx.background_executor().now(),
+            start: now,
             up,
             from_row,
             from: moving,
@@ -566,11 +566,11 @@ impl DownloadsView {
         cx: &mut Context<Self>,
     ) {
         let was = self.vm.row_of(entry);
-        if self.vm.swaps(cause) {
+        if cause.swaps() {
             self.chose = Some(cx.background_executor().now());
         }
         let before = match entry {
-            EntryId::Game(id) if self.vm.swaps(cause) => Some((id, self.before(id))),
+            EntryId::Game(id) if cause.swaps() => Some((id, self.before(id))),
             _ => None,
         };
         let mut from = self.positions(cx);
@@ -818,12 +818,18 @@ impl DownloadsView {
     }
 
     /// Where a pointer at the height of `at` drops: in the list, or on the download card, then `Some(true)` in
-    /// its upper half. Only the height counts, as the copy does not move sideways.
-    fn drop_area(&self, at: Point<Pixels>) -> (bool, Option<bool>) {
+    /// its upper half. Only the height counts, as the copy does not move sideways. Everything below the cards
+    /// is the list: the gaps around it drop at its first and last row in view.
+    fn drop_area(&self, at: Point<Pixels>) -> (Option<Point<Pixels>>, Option<bool>) {
         let y = f32::from(at.y);
-        let holds = |part| self.layout.get(part).filter(|a| y >= a.y && y < a.y + a.h);
-        let card = holds(Part::Card).map(|card| y < card.y + card.h / 2.);
-        (holds(Part::List).is_some(), card)
+        let card = self.layout.get(Part::Card);
+        let on_card = card.filter(|c| y >= c.y && y < c.y + c.h).map(|c| y < c.y + c.h / 2.);
+        let in_list = self.layout.get(Part::List).and_then(|list| {
+            let from = card.map_or(list.y, |c| c.y + c.h);
+            let y = y.max(list.y).min(list.y + list.h - 1.);
+            (f32::from(at.y) >= from).then(|| point(at.x, px(y)))
+        });
+        (in_list, on_card)
     }
 
     /// The row is let go on the panel.
@@ -834,7 +840,7 @@ impl DownloadsView {
         };
         let released = Some(self.copy_origin(at, grab));
         match self.drop_area(at) {
-            (true, _) => {
+            (Some(at), _) => {
                 let (row, lower) = self.pointed(at);
                 let Some(before) = self.vm.drop_target(entry, row, lower) else {
                     return cx.notify();
@@ -940,8 +946,7 @@ impl DownloadsView {
                     // whether anything moves or not: the focus is on a row nobody chose.
                     let now = cx.background_executor().now();
                     let just = self.chose.is_some_and(|at| now.duration_since(at) < SWAP);
-                    let busy = just || self.vm.switching();
-                    if !ev.is_held && !busy && self.vm.can_move_to_top(entry) {
+                    if !ev.is_held && !just && self.vm.can_move_to_top(entry) {
                         self.change(QueueCause::MoveToTop, entry, None, |d| d.move_to_top(entry), cx);
                     }
                 }
@@ -1756,7 +1761,7 @@ impl Render for DownloadsView {
                 let (list, card) = this.drop_area(at);
                 let inside = ev.bounds.contains(&at);
                 if let Some(drag) = &mut this.drag {
-                    drag.pointer = (inside && list).then_some(at);
+                    drag.pointer = list.filter(|_| inside);
                     drag.on_card = card.filter(|_| inside);
                     cx.notify();
                 }
