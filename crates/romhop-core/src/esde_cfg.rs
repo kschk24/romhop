@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 
 /// ROMs folder from ES-DE's `es_settings.xml` under the real home dir. `None` = no ES-DE install found.
 pub fn detect_rom_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    detect_rom_dir_in(&home)
+    detect_rom_dir_in(&std::env::home_dir()?)
 }
 
 /// Testable form. Reads `<home>/ES-DE/settings/es_settings.xml` (legacy `<home>/.emulationstation/es_settings.xml`
