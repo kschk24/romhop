@@ -5,6 +5,16 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Clearer wording.** "Remove from this device…" replaces "Remove from library…", the app says "savegames" and "savestates", and the result of pulling savegames reads as a sentence.
+- **Calmer Settings.** The help lines are now tooltips.
+
+### Fixed
+
+- The setup wizard's last step now lists the States folder.
+- The platform filter is no longer cut off in a narrow window.
+
 ## [v0.2.0-beta.3] — 2026-12-23
 
 ### Added

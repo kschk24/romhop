@@ -1,3 +1,4 @@
+use romhop_core::model::counted;
 use std::io::{BufRead, IsTerminal, Write};
 
 use clap::Args;
@@ -63,7 +64,10 @@ pub fn scan_with_client(
     }
     // Without the flag, only offer the upload on a terminal; `--yes` MUST NOT upload silently.
     if !args.yes && std::io::stdin().is_terminal() {
-        let question = format!("Upload {} unmatched game(s) to RomM now?", result.unmatched.len());
+        let question = format!(
+            "Upload {} to RomM now?",
+            counted(result.unmatched.len(), "unmatched game")
+        );
         if confirm(&question, false, out)? {
             return upload_unmatched(&result.unmatched, settings, client, ctx, false, 0, out, err);
         }
@@ -155,7 +159,7 @@ pub fn write_report(result: &MatchResult, out: &mut dyn Write) -> std::io::Resul
         }
     }
     if !result.collisions.is_empty() {
-        writeln!(out, "Collisions (saves disambiguated by core at sync time):")?;
+        writeln!(out, "Collisions (savegames disambiguated by core at sync time):")?;
         for c in &result.collisions {
             writeln!(out, "  {}: roms {:?}", c.basename, c.rom_ids)?;
         }

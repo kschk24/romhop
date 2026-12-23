@@ -381,7 +381,7 @@ impl WizardDialog {
                             .pl_6()
                             .text_size(px(t.font_size_sm))
                             .text_color(t.text_dim)
-                            .child("Lets saves sync for games you already have."),
+                            .child("Lets savegames sync for games you already have."),
                     ),
             )
             .children(self.error.clone().map(|e| note(Icon::Alert, t.error, e)))

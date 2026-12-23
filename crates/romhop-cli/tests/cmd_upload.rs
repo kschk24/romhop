@@ -174,7 +174,7 @@ fn picker_selection_limits_which_games_upload() {
     let (code, out, names) = upload_with_picker(&pick, false);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("Will upload 1 game(s):\n  snes/Beta.sfc  (1 file(s))\n"),
+        out.contains("Will upload 1 game:\n  snes/Beta.sfc  (1 file)\n"),
         "{out}"
     );
     assert_eq!(names, vec!["Beta.sfc".to_string()]);

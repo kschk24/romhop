@@ -418,7 +418,7 @@ impl FilterLayout {
         self != Self::Full
     }
     pub fn platform_w(self) -> f32 {
-        if self == Self::Full { 176. } else { 140. }
+        if self == Self::Full { 176. } else { 160. }
     }
     pub fn sort_w(self) -> f32 {
         if self == Self::Full { 176. } else { 116. }

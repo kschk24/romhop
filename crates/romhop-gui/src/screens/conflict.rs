@@ -113,18 +113,18 @@ impl Render for ConflictDialog {
                 div()
                     .text_size(px(t.font_size_sm))
                     .text_color(t.text_dim)
-                    .child("The RomM save would replace the file on this device. This cannot be undone."),
+                    .child("The RomM savegame would replace the file on this device. This cannot be undone."),
             );
         // Both secondary: neither answer is always right. Keep comes first, so it gets the focus.
-        let keep = Button::new("conflict-keep-local", "Keep this device's save")
+        let keep = Button::new("conflict-keep-local", "Keep this device's savegame")
             .on_surface(t.raised)
             .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::KeepLocal, cx)))
             .into_any_element();
-        let take = Button::new("conflict-take-remote", "Use RomM save")
+        let take = Button::new("conflict-take-remote", "Use RomM savegame")
             .on_surface(t.raised)
             .on_click(cx.listener(|this, _, _, cx| this.choose(ConflictChoice::UseRemote, cx)))
             .into_any_element();
-        Dialog::new("Which save do you want to keep?", 520.)
+        Dialog::new("Which savegame do you want to keep?", 520.)
             .body(body)
             .footer(vec![keep, take])
     }

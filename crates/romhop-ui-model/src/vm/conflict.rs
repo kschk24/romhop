@@ -90,18 +90,27 @@ pub fn ask_blocking(events: &EventSink, conflict: &PullConflict) -> ConflictChoi
     answer.recv().unwrap_or(ConflictChoice::KeepLocal)
 }
 
-/// Activity line text for a finished pull. Wording MUST match the Python "Pull complete" box.
-/// `Missing on RomM` and `Failed` appear only when non-zero.
+/// Activity line text for a finished pull. Zero counts are left out.
 pub fn summary_line(summary: &PullSummary) -> String {
-    let mut text = format!(
-        "Written: {}  Skipped: {}  Kept: {}",
-        summary.written, summary.skipped, summary.kept
-    );
-    if summary.missing > 0 {
-        text.push_str(&format!("  Missing on RomM: {}", summary.missing));
+    let written = match summary.written {
+        0 => None,
+        1 => Some("1 savegame downloaded".to_string()),
+        n => Some(format!("{n} savegames downloaded")),
+    };
+    let count = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}"));
+    let parts: Vec<String> = [
+        written,
+        count(summary.skipped, "already up to date"),
+        count(summary.kept, "kept from this device"),
+        count(summary.missing, "missing on RomM"),
+        count(summary.failed, "failed"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if parts.is_empty() {
+        "No savegames to pull".into()
+    } else {
+        parts.join(", ")
     }
-    if summary.failed > 0 {
-        text.push_str(&format!("  Failed: {}", summary.failed));
-    }
-    text
 }

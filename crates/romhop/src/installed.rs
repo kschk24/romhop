@@ -105,7 +105,7 @@ pub fn uninstall() -> i32 {
 fn report(result: Result<(), String>) -> i32 {
     match result {
         Ok(()) => {
-            println!("romhop uninstalled; ROMs and saves were left untouched");
+            println!("romhop uninstalled; ROMs and savegames were left untouched");
             0
         }
         Err(e) => {

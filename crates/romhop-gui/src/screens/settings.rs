@@ -11,6 +11,7 @@ use romhop_ui_model::{ActivityKind, AppEvent, BusyKind, DialogRequest, Settings}
 use crate::theme::{Theme, theme};
 use crate::widgets::glyph::{Icon, Status, icon, status};
 use crate::widgets::text_input::{TextInput, TextInputEvent};
+use crate::widgets::tooltip::tooltip;
 use crate::widgets::{Button, Checkbox, Scrollbar, Segmented, ThemeCards};
 use crate::{Ui, run_bg};
 
@@ -446,14 +447,10 @@ impl SettingsView {
             .role(Role::Group)
             .aria_label(d.label)
             .child(
-                div()
-                    .flex_none()
-                    .w(px(label_w))
-                    .pr_3()
-                    .flex()
-                    .flex_col()
-                    .child(name)
-                    .child(div().text_size(px(t.font_size_sm)).text_color(t.text_dim).child(d.help)),
+                div().flex_none().w(px(label_w)).pr_3().flex().flex_col().child(
+                    name.id(SharedString::from(format!("help-{}", d.key)))
+                        .when(!d.help.is_empty(), |s| s.tooltip(tooltip(d.help))),
+                ),
             )
             .child(div().flex_1().min_w_0().child(self.render_control(d, t, cx)))
             .into_any_element()
@@ -467,19 +464,11 @@ impl SettingsView {
             .child(text)
     }
 
-    /// The actions with their help text.
+    /// The actions; their help is a tooltip.
     fn render_tools(&self, t: &Theme, cx: &mut Context<Self>) -> gpui::Div {
         // Full width of the panel inside its padding.
         let width = layout::PANEL_W - 32.;
-        let tool = |button: Button, help: &'static str| {
-            div().flex().flex_col().gap_1().child(button.width(width)).child(
-                div()
-                    .w(px(width))
-                    .text_size(px(t.font_size_sm))
-                    .text_color(t.text_dim)
-                    .child(help),
-            )
-        };
+        let tool = |button: Button| div().flex().flex_col().gap_1().child(button.width(width));
         let idle = self.vm.scan_enabled();
         let scan = Button::new("settings-scan", self.vm.scan_label())
             .disabled(!idle)
@@ -514,13 +503,13 @@ impl SettingsView {
             .flex_col()
             .gap_4()
             .child(Self::title(vm::TOOLS_TITLE, t))
-            .child(tool(scan, vm::SCAN_HELP).children(failed))
-            .child(tool(upload, vm::UPLOAD_HELP))
-            .child(tool(updates, vm::UPDATES_HELP))
-            .child(tool(whats_new, vm::WHATS_NEW_HELP))
-            .child(tool(wizard, vm::WIZARD_HELP))
-            .child(tool(open_logs, vm::OPEN_LOGS_HELP))
-            .child(tool(export_logs, vm::EXPORT_LOGS_HELP))
+            .child(tool(scan.tooltip(vm::SCAN_HELP)).children(failed))
+            .child(tool(upload.tooltip(vm::UPLOAD_HELP)))
+            .child(tool(updates))
+            .child(tool(whats_new))
+            .child(tool(wizard.tooltip(vm::WIZARD_HELP)))
+            .child(tool(open_logs.tooltip(vm::OPEN_LOGS_HELP)))
+            .child(tool(export_logs.tooltip(vm::EXPORT_LOGS_HELP)))
     }
 
     fn render_save_bar(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {

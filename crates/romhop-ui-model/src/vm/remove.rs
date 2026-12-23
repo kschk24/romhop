@@ -1,5 +1,6 @@
 //! Remove-from-local-library dialog logic.
 use romhop_core::Rom;
+use romhop_core::model::counted;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmTier {
@@ -119,20 +120,20 @@ impl RemoveVm {
     /// Result line for the activity log / toast from a service result (errors listed, no crash).
     pub fn result_line(&self, summary: &crate::services::RemoveSummary) -> String {
         let n = summary.games_removed;
-        let mut line = format!("Removed {n} game{}", if n == 1 { "" } else { "s" });
+        let mut line = format!("Removed {}", counted(n, "game"));
         if summary.saves_removed > 0 {
-            line.push_str(&format!(" and {} save file(s)", summary.saves_removed));
+            line.push_str(&format!(" and {}", counted(summary.saves_removed, "savegame")));
         }
         if summary.saves_kept > 0 {
             line.push_str(&format!(
-                "; kept {} save file(s) that may belong to another game",
-                summary.saves_kept
+                "; kept {} that may belong to another game",
+                counted(summary.saves_kept, "savegame")
             ));
         }
         if !summary.errors.is_empty() {
             line.push_str(&format!(
-                "; {} error(s): {}",
-                summary.errors.len(),
+                "; {}: {}",
+                counted(summary.errors.len(), "error"),
                 summary.errors.join("; ")
             ));
         }
