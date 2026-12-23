@@ -12,7 +12,10 @@ const ART: &str = include_str!("../assets/frog.txt");
 /// Blank columns between the art and the body, and before the art.
 const GAP: usize = 3;
 const LEFT_PAD: usize = 1;
-const MIN_BODY_WIDTH: usize = 24;
+/// Below this the art is left out and the body gets the whole width.
+const MIN_BODY_BESIDE_ART: usize = 40;
+/// Narrower terminals get clap's plain help: the panels need this much.
+const MIN_WIDTH: usize = 40;
 
 const BOLD: &str = "\x1b[1m";
 const DIM: &str = "\x1b[2m";
@@ -35,27 +38,8 @@ pub fn terminal_width() -> usize {
         .unwrap_or(80)
 }
 
-#[cfg(unix)]
 fn tty_columns() -> Option<usize> {
-    let mut ws = libc::winsize {
-        ws_row: 0,
-        ws_col: 0,
-        ws_xpixel: 0,
-        ws_ypixel: 0,
-    };
-    // SAFETY: TIOCGWINSZ only writes a `winsize` into the pointer we pass.
-    let ok = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) } == 0;
-    (ok && ws.ws_col > 0).then_some(usize::from(ws.ws_col))
-}
-
-#[cfg(not(unix))]
-fn tty_columns() -> Option<usize> {
-    None
-}
-
-/// Width of the body column for a terminal of `width` columns.
-fn body_width(width: usize, art_w: usize) -> usize {
-    width.saturating_sub(art_w + GAP + LEFT_PAD).max(MIN_BODY_WIDTH)
+    terminal_size::terminal_size().map(|(width, _)| usize::from(width.0))
 }
 
 fn art_lines() -> (Vec<&'static str>, usize) {
@@ -64,13 +48,12 @@ fn art_lines() -> (Vec<&'static str>, usize) {
     (art, w)
 }
 
-/// The command `args` (subcommand path then `--help`/`-h`) asks help for, built so usage shows the full path.
-/// `None` when `args` is anything else (flags before the help flag, unknown words, no help flag).
+/// The command `args` asks help for (`config set --help`, `config set -h`, `help config set`), built so usage
+/// shows the full path. `None` when `args` is anything else (other flags, unknown words, no help asked for).
 pub fn help_target(root: Command, args: &[String]) -> Option<Command> {
     let (last, path) = args.split_last()?;
-    if last != "--help" && last != "-h" {
-        return None;
-    }
+    let mut asked = last == "--help" || last == "-h";
+    let path = if asked { path } else { args };
     let mut root = root;
     root.build();
     let mut cmd = &root;
@@ -78,9 +61,15 @@ pub fn help_target(root: Command, args: &[String]) -> Option<Command> {
         if word.starts_with('-') {
             return None;
         }
-        cmd = cmd.find_subcommand(word)?;
+        let next = cmd.find_subcommand(word)?;
+        // clap adds `help` to commands that have subcommands; the words after it go on from there.
+        if word == "help" && !asked {
+            asked = true;
+        } else {
+            cmd = next;
+        }
     }
-    Some(cmd.clone())
+    asked.then(|| cmd.clone())
 }
 
 /// clap's help for `cmd` at `width` columns, plain text (no escape codes).
@@ -191,7 +180,12 @@ fn draw_panel(panel: &Panel, width: usize) -> Vec<String> {
 /// Compose the help for `cmd` on a terminal `width` columns wide: usage band, then art beside the body.
 pub fn render(cmd: &Command, width: usize) -> String {
     let (art, art_w) = art_lines();
-    let body_w = body_width(width, art_w);
+    let gutter = LEFT_PAD + art_w + GAP;
+    let (art, gutter) = match width >= gutter + MIN_BODY_BESIDE_ART {
+        true => (art, gutter),
+        false => (Vec::new(), 0),
+    };
+    let body_w = width.saturating_sub(gutter);
     // Panel text is two columns narrower than its box; clap counts its two-space row indent in that width.
     let text = clap_help(cmd, body_w.saturating_sub(2));
     let (desc, usage, panels) = split_help(&text);
@@ -220,13 +214,12 @@ pub fn render(cmd: &Command, width: usize) -> String {
     let rows = art.len().max(body.len());
     for i in 0..rows {
         let art_line = art.get(i).copied().unwrap_or("");
-        let pad = art_w - art_line.chars().count();
-        let line = format!(
-            "{}{art_line}{}{}",
-            " ".repeat(LEFT_PAD),
-            " ".repeat(pad + GAP),
-            body.get(i).map_or("", String::as_str)
-        );
+        let left = if art_line.is_empty() {
+            String::new()
+        } else {
+            format!("{}{art_line}", " ".repeat(LEFT_PAD))
+        };
+        let line = format!("{left:gutter$}{}", body.get(i).map_or("", String::as_str));
         out.push_str(line.trim_end());
         out.push('\n');
     }
@@ -234,10 +227,10 @@ pub fn render(cmd: &Command, width: usize) -> String {
 }
 
 /// Prints `cmd`'s help with the frog when `out` is an interactive terminal and colors are allowed
-/// (`NO_COLOR` unset); returns `false` and prints nothing otherwise, so the caller falls back to plain clap help.
+/// (`NO_COLOR` unset) and wide enough; returns `false` and prints nothing otherwise, so the caller falls back to plain clap help.
 pub fn print_help_with_frog(cmd: &Command, is_tty: bool, width: usize, out: &mut dyn Write) -> bool {
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
-    if !show_frog(is_tty, no_color) {
+    if !show_frog(is_tty, no_color) || width < MIN_WIDTH {
         return false;
     }
     // Cosmetics MUST NOT break --help: a failed write falls back to plain help.

@@ -128,7 +128,44 @@ fn help_target_only_for_subcommand_path_plus_help_flag() {
 }
 
 #[test]
-fn narrow_terminal_keeps_minimum_body_width() {
+fn help_command_works_like_the_help_flag() {
+    let target = |a: &[&str]| help_target(cli(), &a.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+    let usage = |a: &[&str]| target(a).unwrap().render_usage().to_string();
+    assert_eq!(usage(&["help"]), usage(&["--help"]));
+    assert_eq!(usage(&["help", "config", "set"]), usage(&["config", "set", "--help"]));
+    assert_eq!(usage(&["config", "help", "set"]), usage(&["config", "set", "--help"]));
+    assert!(target(&["help", "nope"]).is_none());
+    // `help` is a value here, not a command.
+    assert!(target(&["config", "set", "help"]).is_none());
+}
+
+#[test]
+fn a_tiny_width_does_not_panic() {
     let text = render(&cli(), 10);
     assert!(plain(&text).join("\n").contains("Options"));
+}
+
+#[test]
+fn narrow_terminals_drop_the_frog_and_nothing_overflows() {
+    use clap::CommandFactory as _;
+    fn all(cmd: &Command, found: &mut Vec<Command>) {
+        found.push(cmd.clone());
+        cmd.get_subcommands().for_each(|c| all(c, found));
+    }
+    let mut root = romhop_cli::Cli::command();
+    root.build();
+    let mut commands = Vec::new();
+    all(&root, &mut commands);
+    for width in [40, 50, 60, 78, 79, 80, 120] {
+        for cmd in &commands {
+            let lines = plain(&render(cmd, width));
+            assert_eq!(lines.iter().any(|l| l.contains(":+**-")), width >= 79, "width {width}");
+            // The usage line may wrap; the panels must not.
+            for l in &lines[3..] {
+                assert!(l.chars().count() <= width, "{} at {width}: {l:?}", cmd.get_name());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    assert!(!print_help_with_frog(&root, true, 39, &mut out));
 }
