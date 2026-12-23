@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 23:53'
-updated_date: '2026-12-23 00:04'
+updated_date: '2026-12-23 01:07'
 labels:
   - rust-gui
   - downloads-view
@@ -28,10 +28,16 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.4, 4.5 Openi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The Downloads screen slides up out of the footer when it opens and back down when it closes, however it is opened or closed
-- [ ] #2 A click on the download part of the footer opens the screen, or closes it when open; the buttons there keep their own action
-- [ ] #3 Opening and closing in quick succession never jumps, and a closing panel takes no clicks
-- [ ] #4 With reduced motion it changes at once
+- [x] #1 The Downloads screen slides up out of the footer when it opens and back down when it closes, however it is opened or closed
+- [x] #2 A click on the download part of the footer opens the screen, or closes it when open; the buttons there keep their own action
+- [x] #3 Opening and closing in quick succession never jumps, and a closing panel takes no clicks
+- [x] #4 With reduced motion it changes at once
 - [ ] #5 The user confirmed it by hand
-- [ ] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+- [x] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean. Open: check by hand (#5).
+<!-- SECTION:NOTES:END -->

@@ -1,11 +1,11 @@
 ---
 id: TASK-088.06
 title: 'Downloads screen: queue, progress and finished games'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 23:04'
+updated_date: '2026-12-23 01:07'
 labels:
   - rust-gui
   - downloads-view
@@ -37,7 +37,7 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 - [x] #4 Without room, Show downloads becomes an icon with a tooltip
 - [x] #5 With 500 queued games only visible rows are drawn
 - [x] #6 CHANGELOG.md Unreleased has an entry
-- [ ] #7 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+- [x] #7 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -45,3 +45,9 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 <!-- SECTION:NOTES:BEGIN -->
 Built and reviewed (b047557..c7af311), pictures compared with the mockups. Only the full test run is open; it happens once at the end of the plan.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Downloads screen with all states, opened from the footer. Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean.
+<!-- SECTION:FINAL_SUMMARY:END -->

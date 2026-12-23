@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22 23:48'
-updated_date: '2026-12-23 00:33'
+updated_date: '2026-12-23 01:07'
 labels:
   - rust-gui
   - downloads-view
@@ -28,16 +28,18 @@ Spec: docs/superpowers/specs/2026-12-22-downloads-view-design.md (4.3, 4.5 The s
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Download now by click or Enter moves the chosen game up into the card and the interrupted one down into the first row, in one movement that starts with the click
-- [ ] #2 Dropping a game on the current download does the same as Download now; the card shows that it accepts the drop
-- [ ] #3 A switch that does not happen leaves the screen showing the real state
-- [ ] #4 With reduced motion everything changes at once
+- [x] #1 Download now by click or Enter moves the chosen game up into the card and the interrupted one down into the first row, in one movement that starts with the click
+- [x] #2 Dropping a game on the current download does the same as Download now; the card shows that it accepts the drop
+- [x] #3 A switch that does not happen leaves the screen showing the real state
+- [x] #4 With reduced motion everything changes at once
 - [ ] #5 The user confirmed the swap and the drop by hand
-- [ ] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+- [x] #6 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 Download now was merged into Move to top (TASK-088.12); the swap is the same.
+
+Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean. Open: check by hand of the final version (#5).
 <!-- SECTION:NOTES:END -->

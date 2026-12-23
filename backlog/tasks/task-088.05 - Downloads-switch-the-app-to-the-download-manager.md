@@ -1,11 +1,11 @@
 ---
 id: TASK-088.05
 title: 'Downloads: switch the app to the download manager'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22 21:16'
-updated_date: '2026-12-22 22:45'
+updated_date: '2026-12-23 01:07'
 labels:
   - rust-gui
   - downloads-view
@@ -36,7 +36,7 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 - [x] #4 After a failed queued install the games go on, and a later successful retry waits for Restart now
 - [x] #5 The old queue runner, its events and item_cancel are gone from the code
 - [x] #6 CHANGELOG.md Unreleased has an entry
-- [ ] #7 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
+- [x] #7 cargo test --workspace, cargo clippy --workspace --all-targets and scripts/check_core_rule.sh pass
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -44,3 +44,9 @@ Plan: docs/superpowers/plans/2026-12-22-downloads-view.md
 <!-- SECTION:NOTES:BEGIN -->
 Built and reviewed (a181220..228b35a). Only the full test run is open; it happens once at the end of the plan.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Footer, tray and update banner run on the core download manager; the old queue runner is gone. Full run on 5f02cd0: 859 tests passed, 0 failed; clippy, fmt and core rule script clean.
+<!-- SECTION:FINAL_SUMMARY:END -->
