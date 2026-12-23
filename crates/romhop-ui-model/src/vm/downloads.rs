@@ -350,11 +350,6 @@ impl DownloadsVm {
         Some((cover, &found.rom.name, self.platform(&found.rom)))
     }
 
-    /// Whether the row of `entry` can be removed or moved.
-    pub fn can_remove(&self, entry: EntryId) -> bool {
-        self.waiting.iter().any(|r| r.id == entry && !r.locked)
-    }
-
     pub fn drag_hint(&self) -> Option<&'static str> {
         (self.waiting.len() >= 2).then_some(DRAG_HINT)
     }

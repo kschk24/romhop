@@ -535,7 +535,7 @@ fn during_a_switch_the_chosen_game_is_on_the_card() {
     assert_eq!(v.waiting_cover(&rows[0]).map(|r| r.id), Some(1));
     assert_eq!(v.waiting_cover(&rows[1]).map(|r| r.id), Some(3));
     let id = EntryId::Game;
-    assert!(v.switching() && !v.can_remove(id(1)) && v.can_remove(id(3)));
+    assert!(v.switching());
     // Nothing lands above the interrupted game.
     assert_eq!(v.drop_gap(id(3), 0, false), Some(1));
     assert_eq!(v.step_target(id(3), true), None);
