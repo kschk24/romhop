@@ -169,7 +169,7 @@ pub fn downloads_state() -> DownloadsState {
             total_time: None,
             current_time: None,
         },
-        partial: None,
+        partials: Arc::default(),
     }
 }
 

@@ -486,7 +486,7 @@ def activity(done, name="activity", nothing=False):
 
 # ---------------------------------------------------------------- downloads
 QUEUE = [("Frog Quest (USA)", "Game Boy Advance", "8.2 MB", 1), ("Pixel Harbor", "PlayStation 2", "1.4 GB", 3),
-         ("Turbo Marsh GP", "SNES", "2.1 MB", 5), ("Quiet Orbit", "Nintendo 64", "32.0 MB", 12), None,
+         ("Turbo Marsh GP", "SNES", "2.1 MB", 5), ("Quiet Orbit", "Nintendo 64", "24.2/46.0 MB", 12), None,
          ("Red Canyon Rally", "PlayStation 2", "2.7 GB", 13)]
 FINISHED = [("Paper Kingdom", "The server closed the connection.", None, 7), ("Owl Detective", "12.4 MB", "14:32", 11),
             ("Copper Gears", "Already local", "14:31", 9)]

@@ -120,6 +120,7 @@ fn running() -> DownloadsState {
         done: 1,
         total: Some(2),
         phase: Phase::Downloading,
+        resumes: false,
     });
     state
 }

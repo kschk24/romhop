@@ -17,7 +17,7 @@ use romhop_core::download_manager::{
 use super::download::{front_entry, switching_to};
 use super::failure;
 use super::motion::{Motion, QueueCause, motion_for_queue};
-use crate::{human_size, human_speed};
+use crate::{human_progress, human_size, human_speed};
 
 pub const TITLE: &str = "Downloads";
 pub const UP_NEXT: &str = "Up next";
@@ -190,6 +190,9 @@ struct Built {
     on_card: bool,
     /// A problem or the installing update: the card takes no drop.
     blocked: bool,
+    partials: Arc<HashMap<i64, (u64, Option<u64>)>>,
+    /// The size on the interrupted game's row, which follows its bytes until it stops.
+    interrupted: Option<String>,
     current: Option<i64>,
     chosen: Option<i64>,
     switching: bool,
@@ -500,12 +503,18 @@ impl DownloadsVm {
             }),
             (None, _) => front,
         };
+        let interrupted = state.current.as_ref().filter(|_| switching.is_some()).map(|c| {
+            let there = c.resumes.then_some((c.done, c.total));
+            size_text(there, c.game.rom.fs_size_bytes)
+        });
         let now = Built {
             waiting: state.waiting.clone(),
             finished: state.finished.clone(),
             running: state.current.is_some(),
             on_card,
             blocked: matches!(state.halt, Halt::Problem(_) | Halt::InstallingUpdate),
+            partials: state.partials.clone(),
+            interrupted,
             current: state.current.as_ref().map(|c| c.game.rom.id),
             chosen: state.chosen,
             switching: switching.is_some(),
@@ -513,6 +522,8 @@ impl DownloadsVm {
         let same = self.built.as_ref().is_some_and(|b| {
             Arc::ptr_eq(&b.waiting, &now.waiting)
                 && Arc::ptr_eq(&b.finished, &now.finished)
+                && Arc::ptr_eq(&b.partials, &now.partials)
+                && b.interrupted == now.interrupted
                 && (b.running, b.on_card, b.blocked, b.current, b.chosen, b.switching)
                     == (
                         now.running,
@@ -529,10 +540,12 @@ impl DownloadsVm {
         let before: Vec<_> = self.slots().collect();
         let switching = now.switching;
         let starts_next = now.chosen.filter(|_| !switching).map(EntryId::Game);
+        let size = now.interrupted.clone();
         self.built = Some(now);
         // The interrupted game leads; the chosen one is on the card.
         let interrupted = state.current.as_ref().filter(|_| switching).map(|c| WaitingRow {
             locked: true,
+            size: size.clone().unwrap_or_default(),
             ..self.game_row(&c.game, None)
         });
         let skip = usize::from(on_card || switching);
@@ -547,6 +560,7 @@ impl DownloadsVm {
                     WaitingRow {
                         to_top: !next,
                         note: next.then_some(STARTS_NEXT),
+                        size: size_text(state.partials.get(&game.rom.id).copied(), game.rom.fs_size_bytes),
                         ..self.game_row(game, Some(at))
                     }
                 }
@@ -619,11 +633,8 @@ impl DownloadsVm {
             card.line = Some(PAUSED.into());
             card.buttons = vec![primary_resume()];
             if let Some(id) = id {
-                card.bar = Some(Some(
-                    state
-                        .partial
-                        .map_or(0., |(done, total)| fraction(done, total).unwrap_or(0.)),
-                ));
+                let there = state.partials.get(&id).and_then(|&(done, total)| fraction(done, total));
+                card.bar = Some(Some(there.unwrap_or(0.)));
                 card.buttons.push(button(CardAction::Cancel(id), "Cancel", true));
             }
         } else {
@@ -659,7 +670,7 @@ impl DownloadsVm {
             id: EntryId::Game(game.rom.id),
             text: game.rom.name.clone(),
             platform: self.platform(&game.rom),
-            size: game.rom.fs_size_bytes.map(human_size).unwrap_or_default(),
+            size: String::new(),
             to_top: false,
             locked: false,
             note: None,
@@ -817,6 +828,14 @@ fn update_text(version: Option<&str>, after: &[QueueEntry]) -> String {
         text += " Later games continue after that.";
     }
     text
+}
+
+/// The size column of a waiting game: with a part that is there and a known total, both amounts.
+fn size_text(there: Option<(u64, Option<u64>)>, size: Option<u64>) -> String {
+    match there.map(|(done, total)| (done, total.or(size))) {
+        Some((done, Some(total))) if done > 0 && total > 0 => human_progress(done, total),
+        _ => size.map(human_size).unwrap_or_default(),
+    }
 }
 
 fn fraction(done: u64, total: Option<u64>) -> Option<f32> {

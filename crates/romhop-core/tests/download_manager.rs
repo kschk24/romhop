@@ -387,19 +387,20 @@ fn pause_and_resume_continue_with_a_range_request() {
     let state = env.manager.state();
     assert_eq!(state.halt, Halt::Paused);
     assert_eq!(state.current.as_ref().unwrap().phase, Phase::Pausing);
-    assert!(state.partial.is_none());
+    assert!(state.partials.is_empty());
     env.server.release(1);
     let state = env.until_state("paused", |s| s.current.is_none());
     assert_eq!((state.halt.clone(), waiting(&state)), (Halt::Paused, vec![game(1)]));
     let kept = std::fs::metadata(env.part(1)).unwrap().len();
     assert!(kept > 0 && kept < BODY as u64);
-    assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
+    assert_eq!(state.partials[&1], (kept, Some(BODY as u64)));
     assert_eq!(state.remaining.bytes, BODY as u64 - kept);
     assert!(env.saved().paused);
 
     env.manager.resume();
     let state = env.until_done();
-    assert_eq!((state.halt.clone(), state.partial), (Halt::None, None));
+    assert_eq!(state.halt, Halt::None);
+    assert!(state.partials.is_empty());
     assert_eq!(state.run.downloaded, 1);
     assert_eq!(
         env.server.set(|b| b.requests[1].1.clone()),
@@ -418,8 +419,8 @@ fn paused_survives_a_new_manager_and_adding_does_not_resume() {
     assert_eq!(env.manager.state().halt, Halt::Paused);
     env.manager.add(roms(&[2]));
     env.start();
-    let state = env.until_state("partial measured", |s| s.partial.is_some());
-    assert_eq!(state.partial, Some((1234, Some(BODY as u64))));
+    let state = env.until_state("partial measured", |s| !s.partials.is_empty());
+    assert_eq!(state.partials[&1], (1234, Some(BODY as u64)));
     assert_eq!((state.halt.clone(), current(&state)), (Halt::Paused, None));
     assert_eq!(waiting(&state), [game(1), game(2)]);
     assert!(env.server.requested().is_empty());
@@ -436,7 +437,7 @@ fn another_game_moved_to_the_top_runs_first_and_the_paused_one_still_resumes() {
     env.server.release(1);
     env.until_state("paused", |s| s.current.is_none());
     env.manager.move_to_top(game(2));
-    let state = env.until_state("new front", |s| s.partial.is_none());
+    let state = env.until_state("new front", |s| s.waiting[0].id() == game(2));
     assert_eq!(waiting(&state), [game(2), game(1)]);
     assert!(env.part(1).exists());
     env.manager.resume();
@@ -600,7 +601,7 @@ fn a_connection_that_drops_keeps_the_partial_file_until_the_server_is_back() {
     env.server.release(1);
     let state = env.until_state("unreachable", stopped_by(Problem::Unreachable));
     let kept = std::fs::metadata(env.part(1)).unwrap().len();
-    assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
+    assert_eq!(state.partials[&1], (kept, Some(BODY as u64)));
     env.server.set(|b| {
         b.down = false;
         b.cut.clear();
@@ -923,7 +924,7 @@ fn a_looked_up_game_keeps_its_progress_when_paused() {
     env.server.release(1);
     let state = env.until_state("paused", |s| s.current.is_none());
     let kept = std::fs::metadata(env.part(1)).unwrap().len();
-    assert_eq!(state.partial, Some((kept, Some(BODY as u64))));
+    assert_eq!(state.partials[&1], (kept, Some(BODY as u64)));
 }
 
 #[test]
@@ -935,9 +936,9 @@ fn a_missing_login_stops_the_queue_and_keeps_every_game() {
         env.manager.add(roms(&[1, 2]));
         env.start();
         let stopped = stopped_by(Problem::LoginMissing(missing));
-        let state = env.until_state("no login", |s| stopped(s) && s.partial.is_some());
+        let state = env.until_state("no login", |s| stopped(s) && !s.partials.is_empty());
         assert_eq!((waiting(&state), state.finished.len()), (vec![game(1), game(2)], 0));
-        assert_eq!(state.partial, Some((1234, Some(BODY as u64))));
+        assert_eq!(state.partials[&1], (1234, Some(BODY as u64)));
         assert!(env.part(1).exists() && !env.saved().paused);
         env.manager.connection_restored();
         assert_eq!(env.manager.state().halt, Halt::Problem(missing_login(missing)));
@@ -1154,7 +1155,7 @@ fn a_stop_measured_in_the_old_folder_is_measured_again() {
     env.settings.lock().unwrap().roms_root = new;
     env.manager.settings_changed();
     env.server.release(1);
-    env.until_state("measured", |s| s.partial == Some((77, Some(BODY as u64))));
+    env.until_state("measured", |s| s.partials.get(&1) == Some(&(77, Some(BODY as u64))));
 }
 
 #[test]
@@ -1164,12 +1165,12 @@ fn a_dropped_game_takes_its_measured_progress_with_it() {
     env.manager.add(roms(&[1, 2]));
     env.manager.pause();
     env.start();
-    env.until_state("measured", |s| s.partial.is_some());
+    env.until_state("measured", |s| !s.partials.is_empty());
     env.stop(); // nothing measures any more
     env.manager.remove(game(1));
     env.manager.add(roms(&[1]));
     env.manager.move_to_top(game(1));
-    assert_eq!(env.manager.state().partial, None);
+    assert!(env.manager.state().partials.is_empty());
 }
 
 #[test]
@@ -1812,4 +1813,77 @@ fn a_switch_whose_request_breaks_is_still_a_switch() {
     env.server.release(3);
     assert_eq!(env.until_done().run.downloaded, 3);
     assert_eq!(env.server.requested(), [1, 3, 1, 2]);
+}
+
+#[test]
+fn every_waiting_game_reports_what_is_there() {
+    let mut env = Env::new();
+    env.manager.add(roms(&(1..=500).collect::<Vec<_>>()));
+    env.manager.pause();
+    env.put_partial(2, 1234);
+    env.put_partial(400, 77);
+    env.restart();
+    let before = env.changes();
+    env.start();
+    let state = env.until_state("measured", |s| !s.partials.is_empty());
+    assert_eq!(state.partials.len(), 2);
+    assert_eq!(state.partials[&2], (1234, Some(BODY as u64)));
+    assert_eq!(state.partials[&400], (77, Some(BODY as u64)));
+    // One report for all of them.
+    env.stop();
+    assert_eq!(env.changes(), before + 1);
+    // What is there is not left to download.
+    assert_eq!(state.remaining.bytes, 500 * BODY as u64 - 1234 - 77);
+}
+
+#[test]
+fn a_change_of_settings_measures_the_waiting_games_again() {
+    let mut env = Env::new();
+    env.manager.add(roms(&[1, 2]));
+    env.manager.pause();
+    env.put_partial(2, 10);
+    env.start();
+    env.until_state("measured", |s| s.partials.contains_key(&2));
+    env.settings.lock().unwrap().roms_root = env.dir.path().to_owned();
+    env.manager.settings_changed();
+    env.until_state("gone", |s| s.partials.is_empty());
+}
+
+#[test]
+fn a_switch_keeps_reporting_what_the_interrupted_game_has() {
+    let env = three_with_the_first_stalled();
+    assert!(env.manager.state().current.as_ref().unwrap().resumes);
+    env.server.set(|b| b.hold.insert(3));
+    env.manager.move_to_top(game(3));
+    env.server.release(1);
+    env.until_requested(3);
+    let state = env.manager.state();
+    let (done, total) = state.partials[&1];
+    assert!(done >= STALL as u64 && done < BODY as u64, "{done}");
+    assert_eq!(total, Some(BODY as u64));
+    assert_eq!(state.remaining.bytes, 3 * BODY as u64 - done);
+    // And it starts from there.
+    env.server.set(|b| b.stall.insert(1));
+    env.server.release(3);
+    let state = env.until_state("resumed", |s| current(s) == Some(1));
+    let running = state.current.as_ref().unwrap();
+    assert!(running.resumes && running.done >= done, "{}", running.done);
+    assert!(!state.partials.contains_key(&1));
+    env.server.release(1);
+}
+
+#[test]
+fn a_game_added_during_a_download_reports_its_partial_file() {
+    let mut env = Env::new();
+    env.server.set(|b| b.hold.insert(1));
+    env.manager.add(roms(&[1]));
+    env.start();
+    env.until_requested(1);
+    env.put_partial(2, 10);
+    env.manager.add(roms(&[2]));
+    env.server.set(|b| b.stall.insert(1));
+    env.server.set(|b| b.hold.remove(&1));
+    let state = env.until_state("measured", |s| s.partials.contains_key(&2));
+    assert_eq!(current(&state), Some(1));
+    env.server.release(1);
 }

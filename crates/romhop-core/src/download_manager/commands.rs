@@ -34,6 +34,7 @@ impl DownloadManager {
                 let Some(dropped) = change(&mut inner) else {
                     return;
                 };
+                inner.drops += 1;
                 self.post_changed(&mut inner);
                 // No id is left out: what was dropped is gone already.
                 (dropped, inner.other_games(0))
@@ -238,7 +239,10 @@ impl DownloadManager {
             // Another server or token may list what was missing.
             inner.unlisted.clear();
             // The ROMs folder may be another one now.
-            let measured = inner.partial.take().is_some();
+            let measured = !inner.partials.is_empty();
+            inner.partials.clear();
+            inner.partials_list = None;
+            inner.unmeasured = true;
             // `run` stops again if the address still differs.
             let cleared = inner.problem.take_if(|p| {
                 matches!(

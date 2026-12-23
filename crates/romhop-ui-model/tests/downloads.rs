@@ -1,4 +1,5 @@
 //! The Downloads screen (spec §3.7 and §4.2): header, top card and rows.
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -40,12 +41,18 @@ fn state(phase: Option<Phase>, waiting: Vec<QueueEntry>, halt: Halt) -> Download
         done: 13 << 30,
         total: Some(21 << 30),
         phase,
+        resumes: true,
     });
     state.remaining.games =
         usize::from(state.current.is_some()) + waiting.iter().filter(|e| matches!(e, QueueEntry::Game(_))).count();
     state.waiting = waiting.into();
     state.halt = halt;
     state
+}
+
+/// (rom id, done, total)
+fn partials(of: &[(i64, u64, u64)]) -> Arc<HashMap<i64, (u64, Option<u64>)>> {
+    Arc::new(of.iter().map(|&(id, done, total)| (id, (done, Some(total)))).collect())
 }
 
 fn vm(state: DownloadsState) -> DownloadsVm {
@@ -142,7 +149,7 @@ fn card_in_the_other_phases() {
 #[test]
 fn paused_card_shows_the_front_game_which_is_not_repeated() {
     let mut s = state(None, vec![entry(1), entry(2)], Halt::Paused);
-    s.partial = Some((1, Some(4)));
+    s.partials = partials(&[(1, 1, 4)]);
     let v = vm(s);
     let card = v.card().unwrap();
     assert_eq!((card.line.as_deref(), card.bar), (Some("Paused"), Some(Some(0.25))));
@@ -609,4 +616,35 @@ fn only_move_to_top_swaps() {
     for cause in [QueueCause::Drop, QueueCause::Remove, QueueCause::Key] {
         assert!(!running.swaps(cause));
     }
+}
+
+#[test]
+fn a_partly_downloaded_row_shows_both_amounts_in_the_unit_of_the_total() {
+    const MB: u64 = 1 << 20;
+    let mut s = state(Some(Phase::Downloading), vec![entry(2), entry(3), entry(4)], Halt::None);
+    s.partials = partials(&[(2, 24 * MB + MB / 5, 46 * MB), (3, 512, 2 << 30)]);
+    let sizes = |v: &DownloadsVm| v.waiting_rows().iter().map(|r| r.size.clone()).collect::<Vec<_>>();
+    let mut v = vm(s.clone());
+    assert_eq!(sizes(&v), ["24.2/46.0 MB", "0.0/2.0 GB", "13.0 MB"]);
+    // Never more than the total; with nothing there the size alone, as before.
+    let mut of = HashMap::from([(2, (50 * MB, Some(46 * MB))), (3, (0, None))]);
+    of.insert(4, (100, Some(500)));
+    s.partials = Arc::new(of);
+    v.apply(&Arc::new(s));
+    assert_eq!(sizes(&v), ["46.0/46.0 MB", "13.0 MB", "100/500 B"]);
+}
+
+#[test]
+fn the_interrupted_row_shows_what_it_has_from_the_start() {
+    let mut s = switch(Phase::Switching, 2, &[2, 3], Halt::None);
+    let mut v = vm(s.clone());
+    assert_eq!(v.waiting_rows()[0].size, "13.0/21.0 GB");
+    // The old request goes on for a moment.
+    s.current.as_mut().unwrap().done = 14 << 30;
+    assert!(!v.apply(&Arc::new(s.clone())), "no row moved");
+    assert_eq!(v.waiting_rows()[0].size, "14.0/21.0 GB");
+    // A bundle starts over.
+    s.current.as_mut().unwrap().resumes = false;
+    v.apply(&Arc::new(s));
+    assert_eq!(v.waiting_rows()[0].size, "13.0 MB");
 }

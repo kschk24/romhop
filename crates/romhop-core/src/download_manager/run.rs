@@ -1,4 +1,5 @@
 //! The run loop: takes the front of the queue, downloads it, settles it.
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -13,7 +14,6 @@ use crate::connect::LoginMissing;
 use crate::download::{GameOptions, GameOutcome, download_game, partial_size};
 use crate::error::{Error, Result};
 use crate::mapping_cache::MappingCache;
-use crate::model::Rom;
 use crate::romm_client::RommClient;
 
 /// How long `run` sleeps without a command, so it sees its cancel token.
@@ -39,8 +39,8 @@ struct Job {
 enum Step {
     Wait,
     Game(Job),
-    /// Find out how far the stopped front game got.
-    Measure(Box<Rom>),
+    /// Look for the partial files of queued games.
+    Measure,
     Ping,
 }
 
@@ -57,7 +57,7 @@ impl DownloadManager {
             match self.next_step() {
                 Step::Wait => {}
                 Step::Game(job) => self.run_game(job, quit),
-                Step::Measure(rom) => self.measure(&rom),
+                Step::Measure => self.measure(),
                 Step::Ping => self.ping(),
             }
         }
@@ -75,14 +75,11 @@ impl DownloadManager {
         let mut filled = false;
         let step = {
             let mut inner = lock(&self.inner);
-            let unmeasured = inner
-                .stopped_game()
-                .filter(|g| inner.partial.is_none_or(|p| p.0 != g.rom.id))
-                .map(|g| Box::new(g.rom.clone()));
             let ping_due =
                 !inner.paused && inner.problem == Some(Problem::Unreachable) && (self.deps.clock)() >= inner.next_ping;
             match inner.entries.first() {
-                _ if unmeasured.is_some() => unmeasured.map_or(Step::Wait, Step::Measure),
+                // Before the first download: it keeps this thread busy.
+                _ if inner.unmeasured => Step::Measure,
                 _ if ping_due => Step::Ping,
                 Some(QueueEntry::Update { .. }) if !inner.installing && !inner.halted() => {
                     inner.entries.remove(0);
@@ -142,9 +139,12 @@ impl DownloadManager {
             saved_settings: inner.saved_settings,
             restored_connections: inner.restored_connections,
         };
-        inner.partial = None;
+        // Where this start continues, as far as anybody looked.
+        let there = inner.partials.remove(&game.rom.id).flatten();
+        inner.partials_list = None;
         inner.running = Some(Running {
-            done: 0,
+            done: there.map_or(0, |p| p.0),
+            resumes: there.is_some(),
             total: game.rom.fs_size_bytes,
             game,
             phase: Phase::Connecting,
@@ -185,16 +185,41 @@ impl DownloadManager {
         self.deliver();
     }
 
-    fn measure(&self, rom: &Rom) {
-        let saved_settings = lock(&self.inner).saved_settings;
-        let partial = partial_size(rom, &(self.deps.settings)());
-        {
+    /// Look for the partial files of queued games. Also called between chunks of a download, for games added
+    /// during it: only `run` touches the disk, and never under the state lock.
+    fn measure(&self) {
+        let (roms, saved_settings, drops) = {
             let mut inner = lock(&self.inner);
-            // Measured in the old ROMs folder: measure again.
-            if inner.saved_settings != saved_settings {
+            if !std::mem::take(&mut inner.unmeasured) {
                 return;
             }
-            inner.partial = Some((rom.id, partial));
+            (inner.unmeasured_games(), inner.saved_settings, inner.drops)
+        };
+        if roms.is_empty() {
+            return;
+        }
+        let settings = (self.deps.settings)();
+        let sizes: Vec<_> = roms.iter().map(|rom| (rom.id, partial_size(rom, &settings))).collect();
+        {
+            let mut inner = lock(&self.inner);
+            // Measured in the old ROMs folder, or of a file that is gone: again.
+            if (inner.saved_settings, inner.drops) != (saved_settings, drops) {
+                inner.unmeasured = true;
+                return;
+            }
+            let queued: HashSet<EntryId> = inner.entries.iter().map(QueueEntry::id).collect();
+            let mut found = false;
+            for (id, partial) in sizes {
+                if queued.contains(&EntryId::Game(id)) {
+                    found |= partial.is_some();
+                    inner.partials.insert(id, partial);
+                }
+            }
+            // One report for all of them, and none when there is nothing to report.
+            if !found {
+                return;
+            }
+            inner.partials_list = None;
             self.post_changed(&mut inner);
         }
         self.deliver();
@@ -248,6 +273,8 @@ impl DownloadManager {
         if let Some(stop) = stopped() {
             return Err(stop);
         }
+        // Games added while this one connected.
+        self.measure();
         // What is on disk already is not speed.
         let mut before = partial_size(&game.rom, settings).map_or(0, |p| p.0);
         let mut first = true;
@@ -273,9 +300,13 @@ impl DownloadManager {
                 job.pause.cancel();
             }
             let now = (self.deps.clock)();
-            if std::mem::take(&mut first) && done <= before {
+            let first_chunk = std::mem::take(&mut first);
+            if first_chunk && done <= before {
                 before = 0; // the server sent the whole file again
             }
+            // Its sidecar is written by now: only with it does a later start continue.
+            let resumes = first_chunk.then(|| partial_size(&game.rom, settings).is_some());
+            self.measure();
             {
                 let mut inner = lock(&self.inner);
                 inner.speed.set_downloading(now, true);
@@ -284,6 +315,9 @@ impl DownloadManager {
                 let Some(running) = inner.running.as_mut() else { return };
                 running.done = done;
                 running.total = total;
+                if let Some(resumes) = resumes {
+                    running.resumes = resumes;
+                }
                 let changed = running.phase == Phase::Connecting;
                 if changed {
                     running.phase = Phase::Downloading;
@@ -363,6 +397,8 @@ impl DownloadManager {
                 inner.queue_changed();
                 self.post_changed(&mut inner);
             }
+            // The others have their file names now.
+            inner.unmeasured = true;
             found
         };
         self.save();
@@ -443,7 +479,7 @@ impl DownloadManager {
                     };
                     self.finish(&mut inner, running.game, outcome);
                 }
-                Err(_) if stopped => inner.partial = measured,
+                Err(_) if stopped => inner.partials.extend(measured),
                 // Listed with settings that are not the current ones any more: ask again.
                 Err(Error::NotOnServer) if job.saved_settings != inner.saved_settings => {}
                 Err(error) => match problem {
@@ -461,7 +497,7 @@ impl DownloadManager {
                             inner.address.clone_from(&settings.romm_url);
                         }
                         inner.problem = Some(problem);
-                        inner.partial = measured;
+                        inner.partials.extend(measured);
                     }
                     None => {
                         log::warn!("rom {} failed: {error}", running.game.rom.id);

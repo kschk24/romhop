@@ -99,6 +99,7 @@ fn downloading(update_row: bool) -> DownloadsState {
         done: 0,
         total: None,
         phase: Phase::Downloading,
+        resumes: false,
     });
     state
 }

@@ -9,7 +9,7 @@ mod run;
 mod speed;
 mod state;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -73,6 +73,8 @@ struct Running {
     done: u64,
     total: Option<u64>,
     phase: Phase,
+    /// A later start continues from `done`.
+    resumes: bool,
     cancel: CancelToken,
     pause: CancelToken,
     /// Added again after its cancel: queued once more when that is through.
@@ -98,8 +100,12 @@ struct Inner {
     /// Count the reports, so one that arrives while a game is failing still counts for it.
     saved_settings: u64,
     restored_connections: u64,
-    /// Progress of a stopped game, by rom id; `None` inside = it has no partial file.
-    partial: Option<(i64, Option<Partial>)>,
+    /// The partial files of queued games, by rom id, as far as `run` has looked: `None` = it has none.
+    partials: HashMap<i64, Option<Partial>>,
+    /// A queued game may be missing in `partials`.
+    unmeasured: bool,
+    /// How often games were dropped, with their partial files: what was measured across that is stale.
+    drops: u64,
     /// Newest first.
     finished: Vec<Finished>,
     counts: RunCounts,
@@ -107,6 +113,7 @@ struct Inner {
     /// The lists of the last snapshot, so progress does not copy them.
     waiting_list: Option<Arc<[QueueEntry]>>,
     finished_list: Option<Arc<[Finished]>>,
+    partials_list: Option<Arc<HashMap<i64, Partial>>>,
     /// Games of an old queue that the server list did not have; they fail when their turn comes.
     unlisted: HashSet<i64>,
     restored: usize,
@@ -197,12 +204,15 @@ impl DownloadManager {
                 outage: None,
                 saved_settings: 0,
                 restored_connections: 0,
-                partial: None,
+                partials: HashMap::new(),
+                unmeasured: true,
+                drops: 0,
                 finished: Vec::new(),
                 counts: RunCounts::default(),
                 speed,
                 waiting_list: None,
                 finished_list: None,
+                partials_list: None,
                 unlisted: HashSet::new(),
                 restored,
             }),
@@ -308,11 +318,11 @@ impl Inner {
             self.paused = false;
             self.problem = None;
         }
-        if self
-            .partial
-            .is_some_and(|(id, _)| self.position(EntryId::Game(id)).is_none())
-        {
-            self.partial = None;
+        self.unmeasured = true;
+        if !self.partials.is_empty() {
+            let queued: HashSet<EntryId> = self.entries.iter().map(QueueEntry::id).collect();
+            self.partials.retain(|id, _| queued.contains(&EntryId::Game(*id)));
+            self.partials_list = None;
         }
         let other = |e: &QueueEntry| matches!(e, QueueEntry::Game(g) if !same_server(&g.server, &self.address));
         if self.problem == Some(Problem::OtherServer) && !self.entries.iter().any(other) {
@@ -334,12 +344,19 @@ impl Inner {
         }
     }
 
-    /// The front game if the queue is halted on it.
-    fn stopped_game(&self) -> Option<&QueuedGame> {
-        match self.entries.first() {
-            Some(QueueEntry::Game(game)) if self.halted() && self.running.is_none() => Some(game),
-            _ => None,
-        }
+    /// The queued games whose partial files nobody looked for yet. The running one reports its own, and of a
+    /// game that is still to be looked up the file name is not known.
+    fn unmeasured_games(&self) -> Vec<Rom> {
+        let running = self.running.as_ref().map(|r| r.game.rom.id);
+        self.entries
+            .iter()
+            .filter_map(|e| match e {
+                QueueEntry::Game(g) if !g.needs_lookup => Some(&g.rom),
+                _ => None,
+            })
+            .filter(|rom| running != Some(rom.id) && !self.partials.contains_key(&rom.id))
+            .cloned()
+            .collect()
     }
 
     fn settle_row(&mut self, finished: Finished) {
@@ -389,17 +406,21 @@ impl Inner {
             done: r.done,
             total: r.total,
             phase: r.phase,
+            resumes: r.resumes,
         });
-        let partial = self.stopped_game().and_then(|game| match self.partial {
-            Some((id, partial)) if id == game.rom.id => partial,
-            _ => None,
-        });
+        let partials = self
+            .partials_list
+            .get_or_insert_with(|| {
+                let there = self.partials.iter().filter_map(|(id, p)| Some((*id, (*p)?)));
+                Arc::new(there.collect())
+            })
+            .clone();
         let remaining = self.speed.remaining(
             current.as_ref().map(|c| (c.done, c.total)),
-            waiting.iter().enumerate().filter_map(|(i, e)| match e {
-                QueueEntry::Game(game) => Some(match partial {
-                    Some((done, total)) if i == 0 => total.map(|t| t.saturating_sub(done)),
-                    _ => game.rom.fs_size_bytes,
+            waiting.iter().filter_map(|e| match e {
+                QueueEntry::Game(game) => Some(match partials.get(&game.rom.id) {
+                    Some(&(done, total)) => total.map(|t| t.saturating_sub(done)),
+                    None => game.rom.fs_size_bytes,
                 }),
                 QueueEntry::Update { .. } => None,
             }),
@@ -414,7 +435,7 @@ impl Inner {
             run: self.counts,
             speed: self.speed.view(),
             remaining,
-            partial,
+            partials,
         })
     }
 }

@@ -34,6 +34,7 @@ fn downloading(done: u64, games: usize, phase: Phase, halt: Halt) -> AppEvent {
         done,
         total: Some(100),
         phase,
+        resumes: false,
     });
     state.remaining.games = games;
     state.halt = halt;

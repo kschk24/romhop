@@ -27,6 +27,7 @@ fn current(done: u64, total: Option<u64>, phase: Phase) -> Current {
         done,
         total,
         phase,
+        resumes: false,
     }
 }
 

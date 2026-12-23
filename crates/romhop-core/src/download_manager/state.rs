@@ -1,4 +1,5 @@
 //! What is in the download queue, and what the download manager reports about it.
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -63,6 +64,8 @@ pub struct Current {
     /// Before the server answered: the game's size, if known.
     pub total: Option<u64>,
     pub phase: Phase,
+    /// A later start continues from `done`.
+    pub resumes: bool,
 }
 
 /// A trouble that would hit every game, so the queue stops instead of failing them one by one.
@@ -145,6 +148,7 @@ pub struct DownloadsState {
     pub run: RunCounts,
     pub speed: SpeedView,
     pub remaining: Remaining,
-    /// Bytes done and total of the front game while the queue is paused or stopped.
-    pub partial: Option<(u64, Option<u64>)>,
+    /// How much of the waiting games is there, by rom id: bytes done and total. Only what a later start
+    /// continues from, so a game without such a part is not in it.
+    pub partials: Arc<HashMap<i64, (u64, Option<u64>)>>,
 }

@@ -50,6 +50,7 @@ fn footer_state(running: bool) -> DownloadsState {
             done: 12 << 20,
             total: Some(40 << 20),
             phase: Phase::Downloading,
+            resumes: false,
         });
         state.waiting = sample_roms()
             .into_iter()
@@ -550,8 +551,11 @@ fn mockup_queue() -> DownloadsState {
         done: 1_398_012_000,
         total: Some(2_254_857_830),
         phase: Phase::Downloading,
+        resumes: false,
     });
     state.waiting = waiting.into();
+    // Pixel Harbor was stopped half way once.
+    state.partials = Arc::new([(102, (629_145_600, Some(1_503_238_553)))].into());
     state.finished = [
         done(201, "Owl Detective", Outcome::Downloaded, 1_800_000_120),
         done(202, "Copper Gears", Outcome::AlreadyLocal, 1_800_000_060),
@@ -584,7 +588,7 @@ fn halted(halt: Halt) -> DownloadsState {
     let mut waiting = state.waiting.to_vec();
     waiting.insert(0, QueueEntry::Game((*current.game).clone()));
     state.waiting = waiting.into();
-    state.partial = Some((current.done, current.total));
+    Arc::make_mut(&mut state.partials).insert(current.game.rom.id, (current.done, current.total));
     state.halt = halt;
     state.speed.now = 0;
     state.speed.samples = speeds(true);
@@ -594,6 +598,22 @@ fn halted(halt: Halt) -> DownloadsState {
 
 /// One state of the Downloads screen (or of the footer) per picture.
 fn downloads_shots() -> Vec<(&'static str, DownloadsState)> {
+    // The widest amounts a row can show, on a platform with a long name.
+    let widest = {
+        let mut state = mockup_queue();
+        let mut waiting = state.waiting.to_vec();
+        let size = 1_073_637_000;
+        let rom = game(
+            101,
+            "Frog Quest and the Very Long Name of Its Second Island (USA)",
+            "Game Boy Advance",
+            size,
+        );
+        waiting[0] = QueueEntry::Game(rom);
+        state.waiting = waiting.into();
+        Arc::make_mut(&mut state.partials).insert(101, (size, Some(size)));
+        state
+    };
     let phase = |phase| {
         let mut state = mockup_queue();
         state.current.as_mut().unwrap().phase = phase;
@@ -657,6 +677,7 @@ fn downloads_shots() -> Vec<(&'static str, DownloadsState)> {
         ("finished-only", finished),
         ("empty", downloads_state()),
         ("long-names", long),
+        ("widest-size", widest),
     ]
 }
 
@@ -694,7 +715,8 @@ fn downloads_screenshots() {
         })
         .collect();
     let settle = |cx: &mut HeadlessAppContext| {
-        for _ in 0..3 {
+        // Past the panel's slide.
+        for _ in 0..4 {
             cx.advance_clock(Duration::from_millis(100));
             cx.run_until_parked();
         }

@@ -211,6 +211,7 @@ fn downloading(first: i64) -> DownloadsState {
         done: 1,
         total: Some(2),
         phase: Phase::Downloading,
+        resumes: false,
     });
     state.waiting = waiting.into();
     state
@@ -268,6 +269,7 @@ fn running(first: i64, last: i64) -> DownloadsState {
         done: 1,
         total: Some(2),
         phase: Phase::Downloading,
+        resumes: false,
     });
     state.waiting = waiting.into();
     state
@@ -1064,6 +1066,7 @@ fn queue_of(current: i64, waiting: &[i64], done: &[i64]) -> DownloadsState {
         done: 1,
         total: Some(2),
         phase: Phase::Downloading,
+        resumes: false,
     });
     state.waiting = waiting
         .iter()
