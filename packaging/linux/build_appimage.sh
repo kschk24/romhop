@@ -14,8 +14,9 @@ OUT="dist/romhop-installer-${VERSION}-x86_64.AppImage"
 rm -rf "$APPDIR"
 # `--appimage-bootstrap` installs the whole of usr/bin/romhop/.
 install -Dm 0755 "${CARGO_TARGET_DIR:-target}/release/romhop" "$APPDIR/usr/bin/romhop/romhop"
-# License of the UI font built into the program (JetBrains Mono, SIL OFL 1.1).
+# Licenses of the fonts built into the program (JetBrains Mono and IBM Plex Sans, SIL OFL 1.1).
 install -m 0644 crates/romhop-gui/assets/fonts/OFL.txt "$APPDIR/usr/bin/romhop/OFL.txt"
+install -m 0644 crates/romhop-gui/assets/fonts/IBMPlexSans-OFL.txt "$APPDIR/usr/bin/romhop/IBMPlexSans-OFL.txt"
 install -m 0755 packaging/linux/AppRun "$APPDIR/AppRun"
 cp packaging/linux/romhop.desktop "$APPDIR/romhop.desktop"
 cp docs/design/256.png "$APPDIR/romhop.png"

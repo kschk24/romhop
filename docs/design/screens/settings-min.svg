@@ -3,67 +3,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="820" height="600" viewBox="0 0 820 600" font-family="'JetBrains Mono', monospace" style="font-feature-settings:'calt' 0">
 <title>Settings</title>
 <g inkscape:groupmode="layer" inkscape:label="background" id="background-0">
-<rect x="0" y="0" width="820" height="600" rx="6" fill="#101109"/>
+<rect x="0" y="0" width="820" height="600" rx="8" fill="#101109"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="bars" id="bars-3">
-<rect x="56" y="12" width="741.33" height="40" rx="6" fill="#1b1d13"/>
-<rect x="68" y="60" width="684" height="36" rx="6" fill="#1b1d13"/>
-<rect x="22.67" y="548" width="741.33" height="40" rx="6" fill="#1b1d13"/>
+<rect x="56" y="12" width="741.33" height="40" rx="8" fill="#1b1d13"/>
+<rect x="68" y="60" width="684" height="36" rx="8" fill="#1b1d13"/>
+<rect x="22.67" y="548" width="741.33" height="40" rx="8" fill="#1b1d13"/>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="tabs" id="tabs-8">
-<rect x="71" y="63" width="70" height="30" rx="3" fill="#435c00"/>
+<rect x="71" y="63" width="70" height="30" rx="4" fill="#435c00"/>
 <text x="106" y="82.2" font-size="12" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Library</text>
-<path d="M157 110V66a3 3 0 0 1 3 -3h64a3 3 0 0 1 3 3v44z" fill="#f7d145"/>
+<path d="M157 110V67a4 4 0 0 1 4 -4h62a4 4 0 0 1 4 4v43z" fill="#f7d145"/>
 <text x="192" y="82.2" font-size="12" font-weight="700" text-anchor="middle" fill="#101109" xml:space="preserve">Settings</text>
-<rect x="243" y="63" width="70" height="30" rx="3" fill="#f58732"/>
+<rect x="243" y="63" width="70" height="30" rx="4" fill="#f58732"/>
 <text x="278" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Activity</text>
-<rect x="669" y="64" width="79" height="28" rx="3" fill="#383b2e"/>
+<rect x="669" y="64" width="79" height="28" rx="4" fill="#383b2e"/>
 <text x="681" y="82.55" font-size="13" fill="#ede8d8" xml:space="preserve">Upload…</text>
 </g>
 <g inkscape:groupmode="layer" inkscape:label="content" id="content-18">
-<rect x="68" y="104" width="684" height="436" rx="6" fill="#1b1d13"/>
-<rect x="84.5" y="118.5" width="279" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<rect x="68" y="104" width="684" height="436" rx="8" fill="#1b1d13"/>
+<rect x="84.5" y="118.5" width="279" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
 <path d="M100.5 133.5l4 4M102 130.5a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="114" y="136.55" font-size="13" fill="#a69e8d" xml:space="preserve">Search settings</text>
 <text x="84" y="181.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Connection</text>
-<text x="84" y="210.55" font-size="13" fill="#ede8d8" xml:space="preserve">RomM URL</text>
-<text x="156.4" y="210.2" font-size="12" fill="#f7d145" xml:space="preserve">Edited</text>
-<text x="84" y="228.2" font-size="12" fill="#a69e8d" xml:space="preserve">Address of your RomM server</text>
-<rect x="374.5" y="200.5" width="349" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<text x="84" y="218.55" font-size="13" fill="#ede8d8" xml:space="preserve">RomM URL</text>
+<text x="156.4" y="218.2" font-size="12" fill="#f7d145" xml:space="preserve">Edited</text>
+<rect x="374.5" y="200.5" width="349" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
 <text x="384" y="218.55" font-size="13" fill="#ede8d8" xml:space="preserve">http://romm.local:8080</text>
-<text x="84" y="258.55" font-size="13" fill="#ede8d8" xml:space="preserve">API token</text>
-<text x="84" y="276.2" font-size="12" fill="#a69e8d" xml:space="preserve">Kept in the system keyring</text>
-<rect x="374.5" y="248.5" width="349" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
-<text x="384" y="266.55" font-size="13" fill="#a69e8d" xml:space="preserve">Stored. Leave empty to keep it.</text>
-<text x="84" y="323.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Folders</text>
+<text x="84" y="262.55" font-size="13" fill="#ede8d8" xml:space="preserve">API token</text>
+<rect x="374.5" y="244.5" width="349" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<text x="384" y="262.55" font-size="13" fill="#a69e8d" xml:space="preserve">Stored. Leave empty to keep it.</text>
+<text x="84" y="315.6" font-size="16" font-weight="700" fill="#ede8d8" xml:space="preserve">Folders</text>
 <text x="84" y="352.55" font-size="13" fill="#ede8d8" xml:space="preserve">ROMs folder</text>
-<text x="84" y="370.2" font-size="12" fill="#a69e8d" xml:space="preserve">Where your games are stored</text>
-<rect x="645" y="342" width="79" height="28" rx="3" fill="#383b2e"/>
-<text x="657" y="360.55" font-size="13" fill="#ede8d8" xml:space="preserve">Browse…</text>
-<rect x="374.5" y="342.5" width="262" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
-<text x="384" y="360.55" font-size="13" fill="#ede8d8" xml:space="preserve">~/ROMs</text>
-<text x="84" y="400.55" font-size="13" fill="#ede8d8" xml:space="preserve">Saves folder</text>
-<text x="84" y="418.2" font-size="12" fill="#a69e8d" xml:space="preserve">Where RetroArch keeps save files</text>
-<rect x="645" y="390" width="79" height="28" rx="3" fill="#383b2e"/>
-<text x="657" y="408.55" font-size="13" fill="#ede8d8" xml:space="preserve">Browse…</text>
-<rect x="374.5" y="390.5" width="262" height="27" rx="2.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
-<text x="384" y="408.55" font-size="13" fill="#ede8d8" xml:space="preserve">~/.config/retroarch/saves</text>
+<rect x="645" y="334" width="79" height="28" rx="4" fill="#383b2e"/>
+<text x="657" y="352.55" font-size="13" fill="#ede8d8" xml:space="preserve">Browse…</text>
+<rect x="374.5" y="334.5" width="262" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<text x="384" y="352.55" font-size="13" fill="#ede8d8" xml:space="preserve">~/ROMs</text>
+<text x="84" y="396.55" font-size="13" fill="#ede8d8" xml:space="preserve">Saves folder</text>
+<rect x="645" y="378" width="79" height="28" rx="4" fill="#383b2e"/>
+<text x="657" y="396.55" font-size="13" fill="#ede8d8" xml:space="preserve">Browse…</text>
+<rect x="374.5" y="378.5" width="262" height="27" rx="3.5" fill="#101109" stroke="#77786a" stroke-width="1"/>
+<text x="384" y="396.55" font-size="13" fill="#ede8d8" xml:space="preserve">~/.config/retroarch/saves</text>
 <rect x="742" y="160" width="6" height="147.2" rx="3" fill="#77786a"/>
 <rect x="68" y="488" width="684" height="1" rx="0" fill="#383b2e"/>
-<rect x="681" y="500" width="55" height="28" rx="3" fill="#f7d145"/>
+<rect x="681" y="500" width="55" height="28" rx="4" fill="#f7d145"/>
 <text x="693" y="518.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Save</text>
-<rect x="528" y="500" width="141" height="28" rx="3" fill="#383b2e"/>
+<rect x="528" y="500" width="141" height="28" rx="4" fill="#383b2e"/>
 <text x="540" y="518.55" font-size="13" fill="#ede8d8" xml:space="preserve">Discard changes</text>
 <text x="84" y="518.2" font-size="12" fill="#a69e8d" xml:space="preserve">2 unsaved changes</text>
 </g>
-<g inkscape:groupmode="layer" inkscape:label="footer" id="footer-54">
-<rect x="568.78" y="554" width="69" height="28" rx="3" fill="#383b2e"/>
+<g inkscape:groupmode="layer" inkscape:label="footer" id="footer-50">
+<rect x="568.78" y="554" width="69" height="28" rx="4" fill="#383b2e"/>
 <path d="M589.2800000000001 568a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="596.78" y="572.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync</text>
 <path d="M551.2800000000001 568a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="68" y="572.2" font-size="12" fill="#a69e8d" xml:space="preserve">Select games to download</text>
 </g>
-<g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-61">
+<g inkscape:groupmode="layer" inkscape:label="stripes" id="stripes-57">
 <circle cx="147.05" cy="24.74" r="20.29" fill="#f7d145"/>
 <path d="M49.3333 533.3333V52c0 -3.6819 2.9848 -6.6667 6.6667 -6.6667h262.6455" fill="none" stroke="#f58732" stroke-width="13.3333" stroke-linecap="round"/>
 <path d="M42.6667 533.3333V52C42.6667 44.6362 48.6362 38.6667 56 38.6667H214" fill="none" stroke="#f58732"/>

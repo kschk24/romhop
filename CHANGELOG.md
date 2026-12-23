@@ -9,6 +9,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - **Clearer wording.** "Remove from this device…" replaces "Remove from library…", the app says "savegames" and "savestates", and the result of pulling savegames reads as a sentence.
 - **Calmer Settings.** The help lines are now tooltips.
+- **Easier reading.** Game descriptions and release notes use IBM Plex Sans.
+- Slightly rounder corners and more even spacing.
 
 ### Fixed
 

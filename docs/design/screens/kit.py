@@ -174,7 +174,7 @@ class Doc:
 
     def card(self, x, y, w, h, title, note=""):
         """Dialog box: raised surface, title 16 bold, 20 px padding."""
-        self.rect(x, y, w, h, "raised", 6, stroke="border_strong")
+        self.rect(x, y, w, h, "raised", 8, stroke="border_strong")
         self.text(x + 20, y + 28, title, "text", "raised", 16, True, w=w - 40 - (tw(note, 12) + 12 if note else 0))
         if note:
             self.text(x + w - 20, y + 28, note, "text_dim", "raised", 12, anchor="end")
@@ -232,7 +232,7 @@ class Doc:
         else:
             self.icon("alert", cx, cy - .5, "error", bg)
 
-    def ring(self, x, y, w, h, r=3):
+    def ring(self, x, y, w, h, r=4):
         """Focus ring: 2 px `focus`, 2 px gap."""
         self.rect(x - 4, y - 4, w + 8, h + 8, r=r + 4, stroke="focus", sw=2)
 
@@ -245,15 +245,15 @@ class Doc:
         fill, fg = {"primary": ("accent", "on_accent"), "secondary": ("control", "text"),
                     "danger": ("error", "on_error"), "ghost": (None, "text")}[kind]
         if state == "disabled":
-            self.rect(x, y, w, 28, r=3, stroke="border")
+            self.rect(x, y, w, 28, r=4, stroke="border")
             self.text(x + w / 2, y + 14, label, "text_dim", bg, size, anchor="middle")
             return w
         if state in ("hover", "pressed"):
             fill = {"primary": "accent_hover", "secondary": "control_hover", "danger": "error_hover", "ghost": "control"}[kind]
         if fill:
-            self.rect(x, y, w, 28, fill, 3)
+            self.rect(x, y, w, 28, fill, 4)
         if state == "pressed":
-            self.rect(x, y, w, 28, r=3, stroke="border_strong", sw=2)
+            self.rect(x, y, w, 28, r=4, stroke="border_strong", sw=2)
         if state == "focus":
             self.ring(x, y, w, 28)
         cx = x + 12
@@ -271,14 +271,14 @@ class Doc:
         """16 px box in a 24 px high row; the label is part of the target. y = row centre."""
         off = state == "disabled"
         if state == "hover":
-            self.rect(x - 4, y - 14, 16 + 8 + tw(label, size) + 8, 28, "control", 3)
+            self.rect(x - 4, y - 14, 16 + 8 + tw(label, size) + 8, 28, "control", 4)
             bg = "control"
         if on:
-            self.rect(x, y - 8, 16, 16, "control" if off else "accent", 3)
+            self.rect(x, y - 8, 16, 16, "control" if off else "accent", 4)
             self.icon("check", x + 8, y, "text_dim" if off else "on_accent", "control" if off else "accent", 2)
         else:
             PAIRS.setdefault(("border_strong", bg if bg != "control" else "panel", "edge"), "checkbox")
-            self.rect(x, y - 8, 16, 16, "bg", 3, stroke="border" if off else "border_strong", sw=1.5)
+            self.rect(x, y - 8, 16, 16, "bg", 4, stroke="border" if off else "border_strong", sw=1.5)
         if state == "focus":
             self.ring(x, y - 8, 16, 16)
         if label:
@@ -290,7 +290,7 @@ class Doc:
         edge = {"focus": "focus", "error": "error", "disabled": "border", "hover": "text_dim"}.get(state, "border_strong")
         if not off:
             PAIRS.setdefault((edge, surface, "edge"), "input edge")
-        self.rect(x, y, w, 28, surface if off else "bg", 3, stroke=edge, sw=2 if state in ("focus", "error") else 1)
+        self.rect(x, y, w, 28, surface if off else "bg", 4, stroke=edge, sw=2 if state in ("focus", "error") else 1)
         fillbg = surface if off else "bg"
         tx = x + 10
         if icon:
@@ -306,22 +306,22 @@ class Doc:
     def select(self, x, y, w, label, state="", set_=False):
         """Dropdown trigger. `set_`: a non-default value is active (check mark, bold)."""
         fill = "control_hover" if state in ("hover", "open") else "control"
-        self.rect(x, y, w, 28, fill, 3)
+        self.rect(x, y, w, 28, fill, 4)
         if state == "focus":
             self.ring(x, y, w, 28)
-        tx = x + 10
+        tx = x + 12
         if set_:
             self.icon("check", tx + 5, y + 14, "text", fill, 2)
             tx += 16
-        self.text(tx, y + 14, label, "text", fill, 13, bold=set_, w=x + w - 24 - tx)
-        self.icon("down", x + w - 14, y + 14, "text", fill)
+        self.text(tx, y + 14, label, "text", fill, 13, bold=set_, w=x + w - 26 - tx)
+        self.icon("down", x + w - 16, y + 14, "text", fill)
 
     def segmented(self, x, y, opts, sel, focus=None):
         """One choice of a few. Selected = olive fill, bold and a check mark."""
         for i, o in enumerate(opts):
             on = i == sel
             w = round(tw(o, 13) + 24 + (18 if on else 0))
-            self.rect(x, y, w, 28, "olive" if on else "control", 3)
+            self.rect(x, y, w, 28, "olive" if on else "control", 4)
             if focus == i:
                 self.ring(x, y, w, 28)
             tx = x + 12
@@ -344,7 +344,7 @@ class Doc:
 
     def toast(self, x, y, lines, error=False, w=320):
         h = 24 + 18 * len(lines)
-        self.rect(x, y, w, h, "raised", 6, stroke="error" if error else "border_strong", sw=1.5 if error else 1)
+        self.rect(x, y, w, h, "raised", 8, stroke="error" if error else "border_strong", sw=1.5 if error else 1)
         self.icon("alert" if error else "info", x + 20, y + 21, "error" if error else "text_dim", "raised")
         for i, l in enumerate(lines):
             self.text(x + 38, y + 21 + 18 * i, l, "text", "raised", 13)
@@ -352,7 +352,7 @@ class Doc:
         return h
 
     def tooltip(self, x, y, s):
-        self.rect(x, y, tw(s, 12) + 16, 24, "raised", 3, stroke="border_strong")
+        self.rect(x, y, tw(s, 12) + 16, 24, "raised", 4, stroke="border_strong")
         self.text(x + 8, y + 12, s, "text", "raised", 12)
 
 
@@ -384,17 +384,17 @@ class Shell(Doc):
         self.route = route
         self.cx1 = self.x1 - (self.PANEL_W + 12 if detail else 0)  # main content right edge
         self.layer("background")
-        self.rect(0, 0, W, H, "bg", 6)
+        self.rect(0, 0, W, H, "bg", 8)
         self.layer("bars")
-        self.rect(56, 12, W - 78.67, 40, "panel", 6)
-        self.rect(68, 60, W - 136, 36, "panel", 6)
-        self.rect(22.67, H - 52, W - 78.67, 40, "panel", 6)
+        self.rect(56, 12, W - 78.67, 40, "panel", 8)
+        self.rect(68, 60, W - 136, 36, "panel", 8)
+        self.rect(22.67, H - 52, W - 78.67, 40, "panel", 8)
         self.detail = detail
         self.tabs(tabs)
         self.layer("content")
-        self.rect(self.x0, self.top, self.cx1 - self.x0, self.bot - self.top, "panel", 6)
+        self.rect(self.x0, self.top, self.cx1 - self.x0, self.bot - self.top, "panel", 8)
         if detail:
-            self.rect(self.cx1 + 12, self.top, self.PANEL_W, self.bot - self.top, "panel", 6)
+            self.rect(self.cx1 + 12, self.top, self.PANEL_W, self.bot - self.top, "panel", 8)
 
     def tabs(self, state=None):
         """state: {index: 'hover' | 'focus'}"""
@@ -404,9 +404,9 @@ class Shell(Doc):
         for i, (label, fill, fg) in enumerate(TABS):
             on, st = i == self.route, state.get(i)
             if on:
-                self.raw(f'<path d="M{x} 110V66a3 3 0 0 1 3 -3h64a3 3 0 0 1 3 3v44z" fill="{self.c(fill)}"/>')
+                self.raw(f'<path d="M{x} 110V67a4 4 0 0 1 4 -4h62a4 4 0 0 1 4 4v43z" fill="{self.c(fill)}"/>')
             else:
-                self.rect(x, 63, 70, 33 if st == "hover" else 30, fill, 3)
+                self.rect(x, 63, 70, 33 if st == "hover" else 30, fill, 4)
             if st == "focus":
                 self.ring(x, 63, 70, 30)
             self.text(x + 35, 78, label, fg, fill, 12, on, "middle")
@@ -487,7 +487,7 @@ class Shell(Doc):
         w = round(tw(label, 12) + 40)
         r = x1 - w
         fill = "control_hover" if st.get("sync") == "hover" else "control"
-        self.rect(r, y + 6, w, 28, fill, 3)
+        self.rect(r, y + 6, w, 28, fill, 4)
         if st.get("sync") == "focus":
             self.ring(r, y + 6, w, 28)
         self.status(cls, r + 16, cy, fill)
@@ -573,7 +573,7 @@ class Shell(Doc):
         if need + round(tw(label, 13) + 24) > r - x:
             r -= 28
             fill = "control_hover" if state == "hover" else "control"
-            self.rect(r, y + 6, 28, 28, fill, 3)
+            self.rect(r, y + 6, 28, 28, fill, 4)
             self.icon("list", r + 14, cy, "text", fill)
         else:
             r -= self.button(r, y + 6, label, state=state, right=True)
@@ -604,18 +604,18 @@ class Shell(Doc):
     def ghost_gallery(self):
         """Neutral stand-in for a screen: this file is about the frame."""
         x0, x1 = self.x0 + 16, self.cx1 - 16
-        self.rect(x0, self.top + 14, x1 - x0, 64, "bg", 3)
+        self.rect(x0, self.top + 14, x1 - x0, 64, "bg", 4)
         self.text((x0 + x1) / 2, self.top + 46, "Search, filter and sort (next step)", "text_dim", "bg", 12, anchor="middle")
         n = int((x1 - x0 + 12) // 162)
         y = self.top + 92
         while y < self.bot - 20:
             for i in range(n):
-                self.rect(x0 + i * 162, y, 150, min(200, self.bot - 12 - y), "bg", 6)
+                self.rect(x0 + i * 162, y, 150, min(200, self.bot - 12 - y), "bg", 8)
             y += 240
 
     def backdrop(self):
         self.layer("dialog backdrop")
-        self.rect(0, 0, self.w, self.h, "#000000", 6, op=.6)
+        self.rect(0, 0, self.w, self.h, "#000000", 8, op=.6)
 
     def dialog(self, w, h):
         """Backdrop, then the centred box position. At most W-160 wide and H-120 high, so it stays clear of the stripes."""

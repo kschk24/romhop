@@ -189,8 +189,8 @@ impl Theme {
             orange: rgb(0xf58732),
             on_olive: rgb(0xede8d8),
             ink: rgb(0x101109),
-            radius: 6.,
-            radius_sm: 3.,
+            radius: 8.,
+            radius_sm: 4.,
             font_size: 13.,
             font_size_sm: 12.,
             font_size_title: 16.,
@@ -238,16 +238,22 @@ pub fn theme(cx: &App) -> Theme {
 /// Bundled UI font (SIL OFL 1.1, `assets/fonts/OFL.txt`), so the app looks the same everywhere.
 pub const FONT_FAMILY: &str = "JetBrains Mono";
 
+/// Bundled font for long prose: game descriptions and release notes (SIL OFL 1.1,
+/// `assets/fonts/IBMPlexSans-OFL.txt`).
+pub const PROSE_FONT_FAMILY: &str = "IBM Plex Sans";
+
 /// Set once the bundled font is registered.
 struct FontLoaded;
 impl Global for FontLoaded {}
 
-/// Register the bundled font. Call before the first window opens. On failure the app keeps the
+/// Register the bundled fonts. Call before the first window opens. On failure the app keeps the
 /// system font.
 pub fn load_fonts(cx: &mut App) {
     let fonts = vec![
         Cow::Borrowed(include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf").as_slice()),
         Cow::Borrowed(include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/IBMPlexSans-Bold.ttf").as_slice()),
     ];
     match cx.text_system().add_fonts(fonts) {
         Ok(()) => cx.set_global(FontLoaded),
@@ -265,6 +271,15 @@ pub fn text_root<E: Styled>(el: E, cx: &App) -> E {
         .font_features(FontFeatures::disable_ligatures());
     if cx.has_global::<FontLoaded>() {
         el.font_family(FONT_FAMILY)
+    } else {
+        el
+    }
+}
+
+/// The prose font on `el`; the system font stays if the bundled fonts did not load.
+pub fn prose<E: Styled>(el: E, cx: &App) -> E {
+    if cx.has_global::<FontLoaded>() {
+        el.font_family(PROSE_FONT_FAMILY)
     } else {
         el
     }

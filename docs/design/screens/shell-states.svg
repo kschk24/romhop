@@ -5,228 +5,228 @@
 <rect x="0" y="0" width="1280" height="1160" rx="0" fill="#101109"/>
 <text x="24" y="28.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Tabs: hover (Settings), focus (Activity), active (Library)</text>
 <g transform="translate(0 -16)">
-<rect x="68" y="60" width="1144" height="36" rx="6" fill="#1b1d13"/>
+<rect x="68" y="60" width="1144" height="36" rx="8" fill="#1b1d13"/>
 <g inkscape:groupmode="layer" inkscape:label="tabs" id="tabs-4">
-<path d="M71 110V66a3 3 0 0 1 3 -3h64a3 3 0 0 1 3 3v44z" fill="#435c00"/>
+<path d="M71 110V67a4 4 0 0 1 4 -4h62a4 4 0 0 1 4 4v43z" fill="#435c00"/>
 <text x="106" y="82.2" font-size="12" font-weight="700" text-anchor="middle" fill="#ede8d8" xml:space="preserve">Library</text>
-<rect x="157" y="63" width="70" height="33" rx="3" fill="#f7d145"/>
+<rect x="157" y="63" width="70" height="33" rx="4" fill="#f7d145"/>
 <text x="192" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Settings</text>
-<rect x="243" y="63" width="70" height="30" rx="3" fill="#f58732"/>
-<rect x="240" y="60" width="76" height="36" rx="6" fill="none" stroke="#ede8d8" stroke-width="2"/>
+<rect x="243" y="63" width="70" height="30" rx="4" fill="#f58732"/>
+<rect x="240" y="60" width="76" height="36" rx="7" fill="none" stroke="#ede8d8" stroke-width="2"/>
 <text x="278" y="82.2" font-size="12" text-anchor="middle" fill="#101109" xml:space="preserve">Activity</text>
-<rect x="1129" y="64" width="79" height="28" rx="3" fill="#383b2e"/>
-<rect x="1126" y="61" width="85" height="34" rx="6" fill="none" stroke="#ede8d8" stroke-width="2"/>
+<rect x="1129" y="64" width="79" height="28" rx="4" fill="#383b2e"/>
+<rect x="1126" y="61" width="85" height="34" rx="7" fill="none" stroke="#ede8d8" stroke-width="2"/>
 <text x="1141" y="82.55" font-size="13" fill="#ede8d8" xml:space="preserve">Upload…</text>
 </g>
-<rect x="68" y="104" width="1144" height="20" rx="6" fill="#1b1d13"/>
+<rect x="68" y="104" width="1144" height="20" rx="8" fill="#1b1d13"/>
 </g>
 <text x="24" y="136.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Update banner, in the empty part of the header (x 336 to 1212)</text>
-<rect x="324" y="152" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="152" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="176.2" font-size="12" fill="#a69e8d" xml:space="preserve">available</text>
 <text x="1161" y="176.55" font-size="13" fill="#ede8d8" xml:space="preserve">Later</text>
-<rect x="1074" y="158" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="1074" y="158" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="1086" y="176.55" font-size="13" fill="#ede8d8" xml:space="preserve">Update</text>
 <text x="937.2" y="176.55" font-size="13" fill="#ede8d8" xml:space="preserve">v1.3.0 available</text>
 <path d="M923.2 166v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M917.7 177.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="324" y="198" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="198" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="222.2" font-size="12" fill="#a69e8d" xml:space="preserve">prerelease</text>
 <text x="1161" y="222.55" font-size="13" fill="#ede8d8" xml:space="preserve">Later</text>
-<rect x="1074" y="204" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="1074" y="204" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="1086" y="222.55" font-size="13" fill="#ede8d8" xml:space="preserve">Update</text>
 <text x="796.8" y="222.55" font-size="13" fill="#ede8d8" xml:space="preserve">v1.4.0-rc1 available (pre-release)</text>
 <path d="M782.8 212v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M777.3 223.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="324" y="244" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="244" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="268.2" font-size="12" fill="#a69e8d" xml:space="preserve">blocked</text>
 <text x="1161" y="268.55" font-size="13" fill="#ede8d8" xml:space="preserve">Later</text>
-<rect x="1027" y="250" width="118" height="28" rx="3" fill="#383b2e"/>
+<rect x="1027" y="250" width="118" height="28" rx="4" fill="#383b2e"/>
 <text x="1039" y="268.55" font-size="13" fill="#ede8d8" xml:space="preserve">Queue update</text>
 <text x="856.6" y="268.2" font-size="12" fill="#a69e8d" xml:space="preserve">Downloads are running.</text>
 <text x="719.8" y="268.55" font-size="13" fill="#ede8d8" xml:space="preserve">v1.3.0 available</text>
 <path d="M705.8000000000001 258v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M700.3000000000001 269.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="324" y="290" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="290" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="314.2" font-size="12" fill="#a69e8d" xml:space="preserve">queued</text>
 <text x="1161" y="314.55" font-size="13" fill="#ede8d8" xml:space="preserve">Later</text>
 <text x="872" y="314.55" font-size="13" fill="#ede8d8" xml:space="preserve">v1.3.0 installs after the downloads</text>
 <path d="M858.0 304v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M852.5 315.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="324" y="336" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="336" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="360.2" font-size="12" fill="#a69e8d" xml:space="preserve">downloading</text>
 <rect x="1092" y="354" width="120" height="4" rx="2" fill="#383b2e"/>
 <rect x="1092" y="354" width="50.4" height="4" rx="2" fill="#f7d145"/>
 <text x="900.6" y="360.55" font-size="13" fill="#ede8d8" xml:space="preserve">Downloading update… 42%</text>
 <path d="M886.6 350v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M881.1 361.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="324" y="382" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="382" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="406.2" font-size="12" fill="#a69e8d" xml:space="preserve">ready</text>
 <text x="1161" y="406.55" font-size="13" fill="#ede8d8" xml:space="preserve">Later</text>
-<rect x="1035" y="388" width="110" height="28" rx="3" fill="#383b2e"/>
+<rect x="1035" y="388" width="110" height="28" rx="4" fill="#383b2e"/>
 <text x="1047" y="406.55" font-size="13" fill="#ede8d8" xml:space="preserve">Restart now</text>
 <text x="804.6" y="406.55" font-size="13" fill="#ede8d8" xml:space="preserve">Restart to finish the update</text>
 <path d="M790.6 396v8m-3.5 -3.5l3.5 3.5l3.5 -3.5M785.1 407.5h11" fill="none" stroke="#f7d145" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="324" y="428" width="900" height="40" rx="6" fill="#1b1d13"/>
+<rect x="324" y="428" width="900" height="40" rx="8" fill="#1b1d13"/>
 <text x="24" y="452.2" font-size="12" fill="#a69e8d" xml:space="preserve">failed</text>
 <text x="1161" y="452.55" font-size="13" fill="#ede8d8" xml:space="preserve">Later</text>
-<rect x="1051" y="434" width="94" height="28" rx="3" fill="#383b2e"/>
+<rect x="1051" y="434" width="94" height="28" rx="4" fill="#383b2e"/>
 <text x="1063" y="452.55" font-size="13" fill="#ede8d8" xml:space="preserve">Try again</text>
 <text x="719.2" y="452.55" font-size="13" fill="#ef6662" xml:space="preserve">Update failed: could not reach github.com</text>
 <path d="M705.2 442l6.5 11.5h-13zM705.2 446.5v3M705.2 451.6v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="24" y="492.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Footer at 1280 px (content x 68 to 966)</text>
-<rect x="56" y="508" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="868" y="514" width="98" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="508" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="868" y="514" width="98" height="28" rx="4" fill="#383b2e"/>
 <path d="M888.5 528a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="896" y="532.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync off</text>
 <path d="M729.5 528a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="none" stroke="#a69e8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="737" y="532.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM not checked</text>
 <text x="68" y="532.2" font-size="12" fill="#a69e8d" xml:space="preserve">Select games to download</text>
 <text x="996" y="532.2" font-size="12" fill="#a69e8d" xml:space="preserve">nothing selected</text>
-<rect x="56" y="554" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="560" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="554" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="560" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 574a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="578.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.5 574a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="578.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="68" y="560" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="560" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="578.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="560" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="560" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="578.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 <text x="996" y="578.2" font-size="12" fill="#a69e8d" xml:space="preserve">3 selected</text>
-<rect x="56" y="600" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="840" y="606" width="126" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="600" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="840" y="606" width="126" height="28" rx="4" fill="#383b2e"/>
 <path d="M860.5 620a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="none" stroke="#faa61a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M856 615.5a4.5 4.5 0 0 1 0 9z" fill="#faa61a" stroke="#faa61a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="868" y="624.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync pushing</text>
 <path d="M715.5 620a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="723" y="624.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="610" y="606" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="610" y="606" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="622" y="624.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="68" y="618.2" font-size="12" fill="#ede8d8" xml:space="preserve">2/5 Frog Quest</text>
 <text x="594" y="618.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">12.0 / 40.0 MB · 1.2 MB/s</text>
 <rect x="68" y="627" width="526" height="4" rx="2" fill="#383b2e"/>
 <rect x="68" y="627" width="157.8" height="4" rx="2" fill="#f7d145"/>
 <text x="996" y="624.2" font-size="12" fill="#a69e8d" xml:space="preserve">running</text>
-<rect x="56" y="646" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="652" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="646" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="652" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 666a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="670.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.5 666a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="670.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="602" y="652" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="602" y="652" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="614" y="670.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="68" y="664.2" font-size="12" fill="#ede8d8" xml:space="preserve">2/5 Frog Quest</text>
 <text x="586" y="664.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">12.0 MB · 1.2 MB/s</text>
 <rect x="68" y="673" width="518" height="4" rx="2" fill="#383b2e"/>
 <rect x="249.3" y="673" width="155.4" height="4" rx="2" fill="#f7d145"/>
 <text x="996" y="670.2" font-size="12" fill="#a69e8d" xml:space="preserve">size unknown</text>
-<rect x="56" y="692" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="698" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="692" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="698" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 712a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="716.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.5 712a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="none" stroke="#faa61a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M703 707.5a4.5 4.5 0 0 1 0 9z" fill="#faa61a" stroke="#faa61a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="716.2" font-size="12" fill="#a69e8d" xml:space="preserve">Checking RomM…</text>
-<rect x="571" y="698" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="571" y="698" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="583" y="716.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel all</text>
-<rect x="492" y="698" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="492" y="698" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="504" y="716.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="68" y="710.2" font-size="12" fill="#ede8d8" xml:space="preserve">2/5 Frog Quest</text>
 <text x="476" y="710.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">12.0 / 40.0 MB · 1.2 MB/s · 3 queued</text>
 <rect x="68" y="719" width="408" height="4" rx="2" fill="#383b2e"/>
 <rect x="68" y="719" width="122.4" height="4" rx="2" fill="#f7d145"/>
 <text x="996" y="716.2" font-size="12" fill="#a69e8d" xml:space="preserve">running + queue</text>
-<rect x="56" y="738" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="744" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="738" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="744" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 758a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="none" stroke="#faa61a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M848 753.5a4.5 4.5 0 0 1 0 9z" fill="#faa61a" stroke="#faa61a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="762.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync starting</text>
 <path d="M707.5 758a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="762.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="563.5" y="744.5" width="109" height="27" rx="2.5" fill="none" stroke="#383b2e" stroke-width="1"/>
+<rect x="563.5" y="744.5" width="109" height="27" rx="3.5" fill="none" stroke="#383b2e" stroke-width="1"/>
 <text x="618" y="762.55" font-size="13" text-anchor="middle" fill="#a69e8d" xml:space="preserve">Cancelling…</text>
 <text x="68" y="756.2" font-size="12" fill="#ede8d8" xml:space="preserve">2/5 Frog Quest</text>
 <text x="547" y="756.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">12.0 / 40.0 MB · 1.2 MB/s</text>
 <rect x="68" y="765" width="479" height="4" rx="2" fill="#383b2e"/>
 <rect x="68" y="765" width="143.7" height="4" rx="2" fill="#f7d145"/>
 <text x="996" y="762.2" font-size="12" fill="#a69e8d" xml:space="preserve">cancelling</text>
-<rect x="56" y="784" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="854" y="790" width="112" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="784" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="854" y="790" width="112" height="28" rx="4" fill="#383b2e"/>
 <path d="M870 797.5l6.5 11.5h-13zM870 802.0v3M870 807.1v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="882" y="808.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync error</text>
 <path d="M754 797.5l6.5 11.5h-13zM754 802.0v3M754 807.1v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="766" y="808.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM error</text>
-<rect x="68" y="790" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="790" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="808.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="790" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="790" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="808.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 <path d="M319 797.5l6.5 11.5h-13zM319 802.0v3M319 807.1v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="332" y="808.2" font-size="12" fill="#ef6662" xml:space="preserve">1 failed, 4 downloaded</text>
 <text x="510.4" y="808.2" font-size="12" fill="#ede8d8" xml:space="preserve">Details</text>
 <text x="996" y="808.2" font-size="12" fill="#a69e8d" xml:space="preserve">finished, failed</text>
-<rect x="56" y="830" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="836" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="830" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="836" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 850a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="854.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.5 850a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="854.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="68" y="836" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="836" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="854.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="836" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="836" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="854.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 <text x="312" y="854.2" font-size="12" fill="#a69e8d" xml:space="preserve">4 downloaded, 2 already local</text>
 <text x="996" y="854.2" font-size="12" fill="#a69e8d" xml:space="preserve">finished</text>
-<rect x="56" y="876" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="882" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="876" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="882" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 896a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="900.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.5 896a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="900.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
-<rect x="68" y="882" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="882" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="900.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="882" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="882" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="900.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 <text x="312" y="900.2" font-size="12" fill="#a69e8d" xml:space="preserve">Download cancelled</text>
 <text x="996" y="900.2" font-size="12" fill="#a69e8d" xml:space="preserve">cancelled</text>
-<rect x="56" y="922" width="922" height="40" rx="6" fill="#1b1d13"/>
-<rect x="832" y="928" width="134" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="922" width="922" height="40" rx="8" fill="#1b1d13"/>
+<rect x="832" y="928" width="134" height="28" rx="4" fill="#383b2e"/>
 <path d="M852.5 942a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="860" y="946.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync watching</text>
 <path d="M707.5 942a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="715" y="946.2" font-size="12" fill="#a69e8d" xml:space="preserve">RomM connected</text>
 <text x="68" y="946.2" font-size="12" fill="#a69e8d" xml:space="preserve">3 queued, continue at the next start</text>
-<rect x="339.2" y="928" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="339.2" y="928" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="351.2" y="946.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel all</text>
 <text x="996" y="946.2" font-size="12" fill="#a69e8d" xml:space="preserve">cancelled, queue left</text>
 <text x="24" y="986.55" font-size="13" font-weight="700" fill="#f7d145" xml:space="preserve">Footer at the 820 px minimum (content x 68 to 638)</text>
-<rect x="56" y="1002" width="594" height="40" rx="6" fill="#1b1d13"/>
-<rect x="569" y="1008" width="69" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="1002" width="594" height="40" rx="8" fill="#1b1d13"/>
+<rect x="569" y="1008" width="69" height="28" rx="4" fill="#383b2e"/>
 <path d="M589.5 1022a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="597" y="1026.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync</text>
 <path d="M551.5 1022a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="68" y="1008" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="1008" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="1026.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="1008" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="1008" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="1026.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 <text x="668" y="1026.2" font-size="12" fill="#a69e8d" xml:space="preserve">3 selected</text>
-<rect x="56" y="1048" width="594" height="40" rx="6" fill="#1b1d13"/>
-<rect x="569" y="1054" width="69" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="1048" width="594" height="40" rx="8" fill="#1b1d13"/>
+<rect x="569" y="1054" width="69" height="28" rx="4" fill="#383b2e"/>
 <path d="M589.5 1068a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="#40a961" stroke="#40a961" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="597" y="1072.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync</text>
 <path d="M551.5 1068a4.5 4.5 0 1 1 -9 0a4.5 4.5 0 1 1 9 0z" fill="none" stroke="#faa61a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M547 1063.5a4.5 4.5 0 0 1 0 9z" fill="#faa61a" stroke="#faa61a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="415" y="1054" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="415" y="1054" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="427" y="1072.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel all</text>
-<rect x="336" y="1054" width="71" height="28" rx="3" fill="#383b2e"/>
+<rect x="336" y="1054" width="71" height="28" rx="4" fill="#383b2e"/>
 <text x="348" y="1072.55" font-size="13" fill="#ede8d8" xml:space="preserve">Cancel</text>
 <text x="68" y="1066.2" font-size="12" fill="#ede8d8" xml:space="preserve">2/5 Frog Quest</text>
 <text x="320" y="1066.2" font-size="12" text-anchor="end" fill="#a69e8d" xml:space="preserve">12.0 / 40.0 MB</text>
 <rect x="68" y="1075" width="252" height="4" rx="2" fill="#383b2e"/>
 <rect x="68" y="1075" width="75.6" height="4" rx="2" fill="#f7d145"/>
 <text x="668" y="1072.2" font-size="12" fill="#a69e8d" xml:space="preserve">running + queue</text>
-<rect x="56" y="1094" width="594" height="40" rx="6" fill="#1b1d13"/>
-<rect x="569" y="1100" width="69" height="28" rx="3" fill="#383b2e"/>
+<rect x="56" y="1094" width="594" height="40" rx="8" fill="#1b1d13"/>
+<rect x="569" y="1100" width="69" height="28" rx="4" fill="#383b2e"/>
 <path d="M585 1107.5l6.5 11.5h-13zM585 1112.0v3M585 1117.1v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="597" y="1118.2" font-size="12" fill="#ede8d8" xml:space="preserve">Sync</text>
 <path d="M547 1107.5l6.5 11.5h-13zM547 1112.0v3M547 1117.1v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="68" y="1100" width="118" height="28" rx="3" fill="#f7d145"/>
+<rect x="68" y="1100" width="118" height="28" rx="4" fill="#f7d145"/>
 <text x="80" y="1118.55" font-size="13" font-weight="700" fill="#101109" xml:space="preserve">Download (3)</text>
-<rect x="194" y="1100" width="102" height="28" rx="3" fill="#383b2e"/>
+<rect x="194" y="1100" width="102" height="28" rx="4" fill="#383b2e"/>
 <text x="206" y="1118.55" font-size="13" fill="#ede8d8" xml:space="preserve">Remove (2)</text>
 <path d="M319 1107.5l6.5 11.5h-13zM319 1112.0v3M319 1117.1v.01" fill="none" stroke="#ef6662" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="332" y="1118.2" font-size="12" fill="#ef6662" xml:space="preserve">1 failed, 4 d…</text>

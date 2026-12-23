@@ -9,7 +9,7 @@ use romhop_ui_model::vm::whats_new::{self as vm, Block, Kind, Style};
 
 use super::upload::dialog_button;
 use crate::Ui;
-use crate::theme::{Theme, theme};
+use crate::theme::{Theme, prose, theme};
 use crate::widgets::Dialog;
 
 const WIDTH: f32 = 640.;
@@ -148,7 +148,7 @@ impl Render for WhatsNewDialog {
             .focus_handle(&self.close_focus)
             .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| this.cancel(cx)))
             .into_any_element();
-        let body = div()
+        let body = prose(div(), cx)
             .flex()
             .flex_col()
             .gap_2()

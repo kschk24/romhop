@@ -443,7 +443,7 @@ impl SettingsView {
             .flex_none()
             .flex()
             .items_center()
-            .py_1p5()
+            .py_2()
             .role(Role::Group)
             .aria_label(d.label)
             .child(

@@ -377,7 +377,7 @@ pub fn rows_for(count: usize, cols: usize) -> usize {
 }
 
 /// Filter rows and states (spec §6.1, §6.5). Padding around the rows, gap between the two.
-pub const FILTER_TOP: f32 = 14.;
+pub const FILTER_TOP: f32 = 16.;
 pub const FILTER_SIDE: f32 = 16.;
 pub const FILTER_GAP: f32 = 8.;
 /// Region and language dropdowns, and the "Filters" menu trigger.
