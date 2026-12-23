@@ -52,15 +52,16 @@ fn games_added_during_a_download_join_the_run() {
     assert_eq!(state.run.downloaded, 2);
     assert!(state.finished.iter().all(|f| matches!(f.outcome, Outcome::Downloaded)));
     assert!(env.file(1).exists() && env.file(2).exists());
+    // Events come after the queue file is written.
+    env.until("both games settled", |e| {
+        let events = e.events.lock().unwrap();
+        events
+            .iter()
+            .filter(|e| matches!(e, ManagerEvent::GameSettled { .. }))
+            .count()
+            == 2
+    });
     assert_eq!(env.saved_ids(), []);
-    let settled = env
-        .events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|e| matches!(e, ManagerEvent::GameSettled { .. }))
-        .count();
-    assert_eq!(settled, 2);
 
     // Work after the queue was empty is a new run.
     env.manager.add(roms(&[3]));
@@ -199,8 +200,10 @@ fn cancel_goes_on_with_the_next_game() {
     env.manager.cancel_current(1);
     assert_eq!(env.manager.state().current.as_ref().unwrap().phase, Phase::Cancelling);
     env.server.release(1);
-    let state = env.until_state("installing", |s| s.halt == Halt::InstallingUpdate);
-    assert_eq!((finished(&state), updates_reached(&env)), (vec![2], 1));
+    env.until("update reached", |e| updates_reached(e) == 1);
+    let state = env.manager.state();
+    assert_eq!(state.halt, Halt::InstallingUpdate);
+    assert_eq!(finished(&state), [2]);
     assert_eq!((state.run.cancelled, state.run.downloaded), (1, 1));
     assert!(!env.part(1).exists() && !env.file(1).exists());
 }
@@ -579,8 +582,13 @@ fn server_gone_keeps_every_game_and_goes_on_after_a_ping() {
     env.until("second ping", |e| e.server.set(|b| b.pings) == 2);
 
     env.server.set(|b| b.down = false);
-    env.advance(5);
-    let state = env.until_done();
+    // The next ping is timed from when the failed one returns, so one step of the clock can come too early.
+    env.until("queue done", |e| {
+        e.advance(5);
+        let state = e.manager.state();
+        state.current.is_none() && state.waiting.is_empty()
+    });
+    let state = env.manager.state();
     assert_eq!(
         (state.halt.clone(), state.run.downloaded, state.run.failed),
         (Halt::None, 3, 0)
@@ -835,9 +843,10 @@ fn update_row_is_reached_removed_and_moved() {
 
     env.manager.add_update(None);
     env.start();
-    let state = env.until_state("reached", |s| s.halt == Halt::InstallingUpdate);
+    env.until("update reached", |e| updates_reached(e) == 1);
+    let state = env.manager.state();
+    assert_eq!(state.halt, Halt::InstallingUpdate);
     assert_eq!((finished(&state), waiting(&state)), (vec![2, 1], vec![]));
-    assert_eq!(updates_reached(&env), 1);
     assert_eq!(env.saved_ids(), []);
 }
 
