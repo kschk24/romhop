@@ -1229,3 +1229,39 @@ fn a_third_game_that_ended_fades_when_the_next_swap_begins(cx: &mut TestAppConte
     after(cx, 210);
     assert!(cx.debug_bounds("swap-3").is_none());
 }
+
+#[gpui::test]
+fn the_dragged_copy_stays_in_line_with_the_rows(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 5);
+    let row = bounds(cx, "row-Game(5)");
+    let to = edge_of(cx, 3, true) + point(px(200.), px(0.));
+    drag(cx, 5, to);
+    let copy = bounds(cx, "drag-copy");
+    assert_eq!((copy.left(), copy.size.width), (row.left(), row.size.width));
+    // Taken 8 px below its middle, where the drag began.
+    assert_eq!(copy.center().y, to.y - px(8.), "it goes with the pointer up and down");
+    assert_eq!(top(cx, "drop-line"), top(cx, "row-Game(3)") - 2.);
+    // Not above the cards, not below the list.
+    let card = bounds(cx, "card");
+    cx.simulate_mouse_move(point(to.x, px(20.)), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(bounds(cx, "drag-copy").top(), card.top());
+    let list = bounds(cx, "downloads-list");
+    cx.simulate_mouse_move(point(to.x, px(795.)), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(bounds(cx, "drag-copy").bottom() <= list.bottom());
+    assert_eq!(bounds(cx, "drag-copy").left(), row.left());
+}
+
+#[gpui::test]
+fn at_the_height_of_the_cards_the_graph_is_the_download_card_too(cx: &mut TestAppContext) {
+    let fakes = Fakes::new();
+    let (_shell, _view, cx) = open_queue(cx, &fakes, 4);
+    let graph = center(cx, "graph-card");
+    drag(cx, 3, graph);
+    assert!(cx.debug_bounds("card-drop").is_some());
+    release(cx, graph);
+    assert_eq!(calls(&fakes), ["move_to_top"]);
+    assert_eq!(waiting(&fakes), [3, 2, 4]);
+}

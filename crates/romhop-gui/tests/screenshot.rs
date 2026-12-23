@@ -855,7 +855,7 @@ fn downloads_screenshots() {
                 .unwrap();
             settle(&mut cx);
             cx.update_window(window, |_, window, cx| {
-                drag(window, cx, (300., 467.), (330., 372.));
+                drag(window, cx, (300., 467.), (500., 372.));
             })
             .unwrap();
             capture(&mut cx, &name("drag"));
@@ -1081,13 +1081,13 @@ fn swap_screenshots() {
             cx.update_window(window, |_, window, _| window.activate_window())
                 .unwrap();
             settle(&mut cx);
-            cx.update_window(window, |_, window, cx| drag(window, cx, (300., 427.), (330., y)))
+            cx.update_window(window, |_, window, cx| drag(window, cx, (300., 427.), (500., y)))
                 .unwrap();
             frame(&mut cx, 0, name);
             if name == "drop-lower" {
                 cx.update_window(window, |_, window, cx| {
                     let release = gpui::MouseUpEvent {
-                        position: gpui::point(px(330.), px(y)),
+                        position: gpui::point(px(500.), px(y)),
                         ..Default::default()
                     };
                     window.dispatch_event(PlatformInput::MouseUp(release), cx);

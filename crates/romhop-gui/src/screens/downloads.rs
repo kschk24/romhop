@@ -86,22 +86,26 @@ struct Drag {
     ticked: Option<Instant>,
 }
 
-/// The copy of a row that follows the pointer. It keeps what the row showed when the drag began, so it
-/// stays right when the queue changes. It draws the drop line too: the line would be hidden under it.
+/// The copy of a row that follows the pointer, up and down only. It keeps what the row showed when the drag
+/// began, so it stays right when the queue changes. It draws the drop line too: the line would be hidden
+/// under it.
 struct Ghost {
     view: Entity<DownloadsView>,
     row: WaitingRow,
     cover: Option<Rom>,
-    width: Pixels,
 }
 
 impl Render for Ghost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let accent = theme(cx).accent;
         let mouse = window.mouse_position();
-        let (row, line) = self.view.update(cx, |view, cx| {
+        let (row, line, shift, width) = self.view.update(cx, |view, cx| {
             let row = view.ghost_row(&self.row, self.cover.as_ref(), cx);
-            (row, view.drop_line(mouse))
+            // GPUI puts this view at the pointer, less where the row was taken: the row moves back from there.
+            let shift = view.drag.as_ref().map_or_else(Default::default, |drag| {
+                view.copy_origin(mouse, drag.grab) - (mouse - drag.grab)
+            });
+            (row, view.drop_line(mouse), shift, view.row_width())
         });
         let line = line.map(|at| {
             div()
@@ -109,11 +113,12 @@ impl Render for Ghost {
                 .absolute()
                 .left(at.x)
                 .top(at.y)
-                .w(self.width)
+                .w(width)
                 .h(px(LINE_H))
                 .bg(accent)
         });
-        text_root(div(), cx).relative().w(self.width).child(row).children(line)
+        let row = div().relative().left(shift.x).top(shift.y).child(row);
+        text_root(div(), cx).relative().w(width).child(row).children(line)
     }
 }
 
@@ -799,34 +804,51 @@ impl DownloadsView {
         (y >= px(0.) && y < bounds.size.height).then(|| bounds.origin + point(px(SIDE), y) - (mouse - drag.grab))
     }
 
-    fn drop_at(&mut self, entry: EntryId, at: Point<Pixels>, cx: &mut Context<Self>) {
+    fn row_width(&self) -> Pixels {
+        self.scroll.0.borrow().base_handle.bounds().size.width - px(2. * SIDE)
+    }
+
+    /// Top left corner of the copy of a row taken at `grab`: in line with the rows, and between the top of the
+    /// cards and the bottom of the list.
+    fn copy_origin(&self, mouse: Point<Pixels>, grab: Point<Pixels>) -> Point<Pixels> {
+        let list = self.scroll.0.borrow().base_handle.bounds();
+        let top = self.layout.get(Part::Card).map_or(list.top(), |card| px(card.y));
+        let y = (mouse.y - grab.y).max(top).min(list.bottom() - px(ROW_H));
+        point(list.left() + px(SIDE), y)
+    }
+
+    /// Where a pointer at the height of `at` drops: in the list, or on the download card, then `Some(true)` in
+    /// its upper half. Only the height counts, as the copy does not move sideways.
+    fn drop_area(&self, at: Point<Pixels>) -> (bool, Option<bool>) {
+        let y = f32::from(at.y);
+        let holds = |part| self.layout.get(part).filter(|a| y >= a.y && y < a.y + a.h);
+        let card = holds(Part::Card).map(|card| y < card.y + card.h / 2.);
+        (holds(Part::List).is_some(), card)
+    }
+
+    /// The row is let go on the panel.
+    fn drop_row(&mut self, entry: EntryId, at: Point<Pixels>, cx: &mut Context<Self>) {
         // The drag was ended meanwhile.
         let Some(Drag { grab, .. }) = self.drag.take() else {
             return;
         };
-        let (row, lower) = self.pointed(at);
-        let Some(before) = self.vm.drop_target(entry, row, lower) else {
-            return cx.notify();
-        };
-        self.change(
-            QueueCause::Drop,
-            entry,
-            Some(at - grab),
-            |d| d.move_before(entry, before),
-            cx,
-        );
-    }
-
-    /// A drop on the card is "Move to top". A game that started or left meanwhile cannot be chosen.
-    fn drop_on_card(&mut self, entry: EntryId, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(Drag { grab, .. }) = self.drag.take() else {
-            return;
-        };
-        if !self.vm.can_drop_on_card(entry) {
-            return cx.notify();
+        let released = Some(self.copy_origin(at, grab));
+        match self.drop_area(at) {
+            (true, _) => {
+                let (row, lower) = self.pointed(at);
+                let Some(before) = self.vm.drop_target(entry, row, lower) else {
+                    return cx.notify();
+                };
+                let command = |d: &dyn DownloadService| d.move_before(entry, before);
+                self.change(QueueCause::Drop, entry, released, command, cx);
+            }
+            // "Move to top". A game that started or left meanwhile cannot be chosen.
+            (_, Some(_)) if self.vm.can_drop_on_card(entry) => {
+                let top = |d: &dyn DownloadService| d.move_to_top(entry);
+                self.change(QueueCause::MoveToTop, entry, released, top, cx);
+            }
+            _ => cx.notify(),
         }
-        let top = |d: &dyn DownloadService| d.move_to_top(entry);
-        self.change(QueueCause::MoveToTop, entry, Some(at - grab), top, cx);
     }
 
     /// Keeps each section's cursor on its row. A focused row that is gone hands the focus to the next one,
@@ -1171,16 +1193,6 @@ impl DownloadsView {
             .h(px(CARD_H))
             .rounded(px(t.radius))
             .bg(t.raised)
-            .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Dragged>, _, cx| {
-                if let Some(drag) = &mut this.drag {
-                    let at = ev.event.position;
-                    drag.on_card = ev.bounds.contains(&at).then(|| at.y < ev.bounds.center().y);
-                    cx.notify();
-                }
-            }))
-            .on_drop(cx.listener(|this, dragged: &Dragged, window, cx| {
-                this.drop_on_card(dragged.0, window.mouse_position(), cx);
-            }))
             .child(self.layout.measure(Part::Card))
             .child(art)
             .child(
@@ -1470,7 +1482,7 @@ impl DownloadsView {
             base
         } else {
             base.on_drag(Dragged(entry), move |_, grab, _, cx| {
-                let width = view.update(cx, |this, cx| {
+                view.update(cx, |this, cx| {
                     this.drag = Some(Drag {
                         entry,
                         grab,
@@ -1479,13 +1491,11 @@ impl DownloadsView {
                         ticked: None,
                     });
                     cx.notify();
-                    this.scroll.0.borrow().base_handle.bounds().size.width - px(2. * SIDE)
                 });
                 cx.new(|_| Ghost {
                     view: view.clone(),
                     row: copy.clone(),
                     cover: cover.clone(),
-                    width,
                 })
             })
         };
@@ -1722,15 +1732,6 @@ impl Render for DownloadsView {
                 .overflow_hidden()
                 .mt(px(if card.is_some() { 8. } else { 4. }))
                 .mb_2()
-                .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Dragged>, _, _| {
-                    if let Some(drag) = &mut this.drag {
-                        let at = ev.event.position;
-                        drag.pointer = ev.bounds.contains(&at).then_some(at);
-                    }
-                }))
-                .on_drop(cx.listener(|this, dragged: &Dragged, window, cx| {
-                    this.drop_at(dragged.0, window.mouse_position(), cx);
-                }))
                 .children(up)
                 .child(self.layout.measure(Part::List))
                 .child(list)
@@ -1749,6 +1750,20 @@ impl Render for DownloadsView {
             .size_full()
             .text_size(px(t.font_size))
             .text_color(t.text)
+            // Of a dragged row only the pointer's height counts, anywhere on the panel.
+            .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Dragged>, _, cx| {
+                let at = ev.event.position;
+                let (list, card) = this.drop_area(at);
+                let inside = ev.bounds.contains(&at);
+                if let Some(drag) = &mut this.drag {
+                    drag.pointer = (inside && list).then_some(at);
+                    drag.on_card = card.filter(|_| inside);
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, dragged: &Dragged, window, cx| {
+                this.drop_row(dragged.0, window.mouse_position(), cx);
+            }))
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 if this.key(ev, window, cx) {
                     cx.stop_propagation();
