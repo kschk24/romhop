@@ -1160,6 +1160,7 @@ impl GalleryView {
         let hover = t.border_strong;
         div()
             .id(("tile", id as u64))
+            .debug_selector(move || format!("tile-{id}"))
             .group(group.clone())
             .relative()
             .left(px(shift.dx))

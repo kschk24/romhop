@@ -7,6 +7,7 @@ mod dialog;
 pub mod dropdown;
 pub mod focus;
 pub mod glyph;
+pub mod inert;
 pub mod progress;
 mod scrollbar;
 mod segmented;

@@ -1033,3 +1033,97 @@ fn drag(window: &mut Window, cx: &mut App, from: (f32, f32), to: (f32, f32)) {
         window.dispatch_event(PlatformInput::MouseMove(moved), cx);
     }
 }
+
+/// The Downloads panel on its way out of the footer and back, and the footer as a click area.
+#[test]
+#[ignore = "writes screenshots; needs a GPU"]
+fn slide_screenshots() {
+    let dir = PathBuf::from(std::env::var("ROMHOP_SHOTS").expect("set ROMHOP_SHOTS to an output folder"));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (width, height, suffix) in [(1280., 800., ""), (820., 600., "-min")] {
+        let text = gpui_platform::current_platform(true).text_system();
+        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
+        let (events, rx) = romhop_ui_model::channel();
+        let fake = Fakes::new();
+        fake.downloads.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        fake.library
+            .covers
+            .lock()
+            .unwrap()
+            .extend((100..118).map(|id| (id, cover(id))));
+        fake.downloads.set_state(mockup_queue());
+        let ui = Ui {
+            services: fake.services(),
+            events,
+            platform: Arc::new(NullPlatform),
+        };
+        cx.update(|cx| {
+            load_fonts(cx);
+            romhop_gui::widgets::focus::bind_keys(cx);
+            cx.set_global(Theme::moss_dark());
+            cx.set_global(ui.clone());
+        });
+        let window = cx
+            .open_window(size(px(width), px(height)), |_, cx| {
+                cx.new(|cx| Shell::new(ui, rx, None, cx))
+            })
+            .unwrap();
+        let window: gpui::AnyWindowHandle = window.into();
+        let settle = |cx: &mut HeadlessAppContext| {
+            for _ in 0..6 {
+                cx.advance_clock(Duration::from_millis(100));
+                cx.run_until_parked();
+                cx.update_window(window, |_, window, _| window.refresh()).unwrap();
+            }
+        };
+        let frame = |cx: &mut HeadlessAppContext, ms: u64, name: &str| {
+            cx.advance_clock(Duration::from_millis(ms));
+            cx.run_until_parked();
+            cx.update_window(window, |_, window, _| window.refresh()).unwrap();
+            cx.run_until_parked();
+            let image = cx.capture_screenshot(window).unwrap();
+            image.save(dir.join(format!("slide-{name}{suffix}.png"))).unwrap();
+        };
+        let go = |cx: &mut HeadlessAppContext, route: Route| {
+            cx.update_window(window, |root, _, cx| {
+                root.downcast::<Shell>()
+                    .unwrap()
+                    .update(cx, |shell, cx| shell.navigate(route, cx));
+            })
+            .unwrap();
+            cx.update_window(window, |_, window, _| window.refresh()).unwrap();
+        };
+        settle(&mut cx);
+        cx.update_window(window, |root, window, cx| {
+            let rom = sample_roms().remove(0);
+            root.downcast::<Shell>().unwrap().update(cx, |shell, cx| {
+                shell.handle(AppEvent::RomFocused(rom), Some(window), cx)
+            });
+        })
+        .unwrap();
+        settle(&mut cx);
+        std::thread::sleep(Duration::from_millis(4100));
+        settle(&mut cx);
+        // The footer's download part under the pointer.
+        cx.update_window(window, |_, window, cx| {
+            let position = gpui::point(px(150.), px(height - 32.));
+            let event = gpui::MouseMoveEvent {
+                position,
+                ..Default::default()
+            };
+            window.dispatch_event(gpui::PlatformInput::MouseMove(event), cx);
+        })
+        .unwrap();
+        frame(&mut cx, 0, "footer-hover");
+        go(&mut cx, Route::Downloads);
+        if suffix.is_empty() {
+            for (percent, ms) in [(0, 0), (25, 87), (50, 88), (75, 87), (100, 88)] {
+                frame(&mut cx, ms, &format!("open-{percent:03}"));
+            }
+            go(&mut cx, Route::Settings);
+            frame(&mut cx, 125, "close-050");
+        } else {
+            frame(&mut cx, 175, "open-050");
+        }
+    }
+}

@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use romhop_ui_model::vm::gallery::Grid;
 use romhop_ui_model::vm::motion::{
-    Area, DURATION, Motion, PANEL_TRAVEL, Placed, Pose, SWAP, Shift, Transition, eased, panel_enter, progress, slot,
-    swap_fade, swap_step, visible,
+    Area, DURATION, Motion, PANEL_TRAVEL, PanelSlide, Placed, Pose, SWAP, Shift, Transition, eased, panel_enter,
+    progress, slot, swap_fade, swap_step, visible,
 };
 
 const G: Grid = Grid { cols: 4, tile_w: 150. };
@@ -122,4 +122,29 @@ fn the_swap_takes_400_ms_and_the_rest_fades_in_at_its_end() {
     let fade = |ms| swap_fade(Duration::from_millis(ms));
     assert_eq!((fade(0), fade(250), fade(400), fade(900)), (0., 0., 1., 1.));
     assert!((fade(325) - 0.5).abs() < 0.01);
+}
+
+#[test]
+fn the_downloads_panel_opens_in_350_ms_and_closes_in_250() {
+    let ms = Duration::from_millis;
+    let open = PanelSlide::new(true);
+    assert_eq!((open.openness(ms(0)), open.openness(ms(350))), (0., 1.));
+    assert!(open.openness(ms(175)) > 0.5, "eased out");
+    assert!(!open.done(ms(349)) && open.done(ms(350)));
+    let close = PanelSlide::new(false);
+    assert_eq!((close.openness(ms(0)), close.openness(ms(250))), (1., 0.));
+    assert!(!close.done(ms(249)) && close.done(ms(250)));
+}
+
+#[test]
+fn a_reversed_panel_goes_on_from_where_it_is() {
+    let ms = Duration::from_millis;
+    let open = PanelSlide::new(true);
+    let at = open.openness(ms(100));
+    let back = open.reverse(ms(100));
+    assert_eq!(back.openness(ms(0)), at);
+    assert_eq!(back.openness(ms(250)), 0.);
+    let again = back.reverse(ms(50));
+    assert_eq!(again.openness(ms(0)), back.openness(ms(50)));
+    assert_eq!(again.openness(ms(350)), 1.);
 }

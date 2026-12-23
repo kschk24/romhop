@@ -5,7 +5,7 @@
 //! `PullRequested` (`screens::conflict::start_pull`), `SettingsSaved` (re-resolves the theme),
 //! `ToggleDownloads`, `Sync(State)` (tray status), `ShowWindow`, `Quit` itself. Without a tray, closing the
 //! window quits.
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyView, App, Context, Entity, FocusHandle, FontWeight, IntoElement, KeyBinding, Render, Role, Window, actions,
@@ -21,7 +21,7 @@ use crate::Ui;
 use crate::covers::CoverLoader;
 use crate::frame;
 use crate::platform::Tray;
-use romhop_ui_model::vm::motion::Shift;
+use romhop_ui_model::vm::motion::{PanelSlide, Shift};
 
 use crate::screens::{
     activity::ActivityLogView,
@@ -42,6 +42,7 @@ use crate::screens::{
     wizard::WizardDialog,
 };
 use crate::theme::{Theme, text_root, theme};
+use crate::widgets::inert::inert_if;
 use crate::widgets::{Button, focus};
 use crate::window_chrome;
 
@@ -57,6 +58,10 @@ pub enum ActiveDialog {
 
 actions!(dialog, [DialogCancel]);
 actions!(downloads, [CloseDownloads]);
+
+/// Key contexts of the two layers of the main area, which tell where the focus is.
+const SCREEN: &str = "Screen";
+const DOWNLOADS: &str = "DownloadsPanel";
 
 impl ActiveDialog {
     /// An upload batch runs in this dialog.
@@ -98,6 +103,12 @@ pub struct Shell {
     pub route: Route,
     /// Where "Hide downloads" goes back to.
     before_downloads: Route,
+    /// The Downloads panel on its way, and when it set out.
+    slide: Option<(PanelSlide, Instant)>,
+    /// The route of the last frame.
+    drawn_route: Route,
+    /// The focus the Downloads panel took from the screen under it, which gets it back.
+    under: Option<(Route, FocusHandle)>,
     pub downloads: Entity<DownloadsView>,
     pub gallery: Entity<GalleryView>,
     pub detail: Entity<DetailPanel>,
@@ -138,6 +149,9 @@ impl Shell {
         let mut shell = Self {
             route: Route::Library,
             before_downloads: Route::Library,
+            slide: None,
+            drawn_route: Route::Library,
+            under: None,
             downloads: cx.new(|cx| DownloadsView::new(ui.clone(), covers.clone(), cx)),
             gallery: cx.new(|cx| GalleryView::new(ui.clone(), covers, cx)),
             detail: cx.new(|cx| DetailPanel::new(ui.clone(), cx)),
@@ -355,14 +369,25 @@ impl Shell {
         }
     }
 
-    /// Show another screen in the main area.
+    /// Show another screen in the main area. The Downloads panel slides over it, and back.
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
-        if route == Route::Downloads && self.route != Route::Downloads {
+        let (was, is) = (self.route == Route::Downloads, route == Route::Downloads);
+        if is && !was {
             self.before_downloads = self.route;
             self.downloads.update(cx, |d, cx| d.open(cx));
         }
-        if self.route == Route::Downloads && route != Route::Downloads {
+        if was && !is {
             self.downloads.update(cx, |d, _| d.leave());
+        }
+        if was != is {
+            let now = cx.background_executor().now();
+            let slide = match self.slide {
+                Some((slide, start)) if !slide.done(now.duration_since(start)) => {
+                    slide.reverse(now.duration_since(start))
+                }
+                _ => PanelSlide::new(is),
+            };
+            self.slide = (!cx.reduce_motion()).then_some((slide, now));
         }
         self.route = route;
         let open = route == Route::Downloads;
@@ -411,6 +436,31 @@ impl Shell {
         {
             let next = self.queued.remove(i);
             self.open_dialog(next, cx);
+        }
+    }
+
+    /// Keys follow the eye: what the Downloads panel covers, or a panel on its way out, gets none.
+    fn manage_layers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focused_in = |name, window: &Window| window.context_stack().iter().any(|c| c.contains(name));
+        let (route, was) = (self.route, std::mem::replace(&mut self.drawn_route, self.route));
+        if route == Route::Downloads {
+            // Also during the slide: Tab reaches what is still drawn.
+            if (was != route || self.slide.is_some()) && focused_in(SCREEN, window) {
+                if was != route {
+                    self.under = window.focused(cx).map(|focus| (was, focus));
+                }
+                window.blur(cx);
+            }
+            return;
+        }
+        if (was == Route::Downloads || self.slide.is_some()) && focused_in(DOWNLOADS, window) {
+            window.blur(cx);
+        }
+        if was == Route::Downloads
+            && let Some((_, focus)) = self.under.take().filter(|(under, _)| *under == route)
+            && window.focused(cx).is_none()
+        {
+            window.focus(&focus, cx);
         }
     }
 
@@ -501,6 +551,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.manage_layers(window, cx);
         self.manage_focus(window, cx);
         // Another screen or a dialog over the list: a row can no longer be dropped there.
         if self.route != Route::Downloads || self.dialog.is_some() {
@@ -543,6 +594,69 @@ impl Render for Shell {
         );
         // `occlude`: the active tab behind the panel must not get its clicks.
         let main_panel = |view: AnyView| panel().flex_1().min_w_0().overflow_hidden().occlude().child(view);
+        // How much of the main area the Downloads panel covers from below.
+        let elapsed = self
+            .slide
+            .map(|(_, start)| cx.background_executor().now().duration_since(start));
+        if self.slide.zip(elapsed).is_some_and(|((slide, _), e)| slide.done(e)) {
+            self.slide = None;
+        }
+        let open = self.route == Route::Downloads;
+        let openness = match self.slide.zip(elapsed) {
+            Some(((slide, _), elapsed)) => {
+                window.request_animation_frame();
+                slide.openness(elapsed)
+            }
+            None => f32::from(u8::from(open)),
+        };
+        // The screen under the panel, or in its place.
+        let under = if open { self.before_downloads } else { self.route };
+        let enter = self.detail.read(cx).enter_shift(cx);
+        if under == Route::Library && enter != Shift::NONE {
+            window.request_animation_frame();
+        }
+        let layer = || div().absolute().left_0().w_full().flex().gap(px(layout::PANEL_GAP));
+        let screen = (!open || self.slide.is_some()).then(|| {
+            let screen = layer().top_0().h_full().key_context(SCREEN);
+            let screen =
+                match under {
+                    Route::Library => screen.child(main_panel(self.gallery.clone().into())).children(
+                        self.detail.read(cx).is_open().then(|| {
+                            panel()
+                                .flex_none()
+                                .w(px(layout::PANEL_W))
+                                .overflow_hidden()
+                                .occlude()
+                                .relative()
+                                .left(px(enter.dx))
+                                .opacity(enter.opacity)
+                                .child(self.detail.clone())
+                        }),
+                    ),
+                    Route::Settings => screen.child(main_panel(self.settings.clone().into())),
+                    Route::ActivityLog | Route::Downloads => screen.child(main_panel(self.activity_log.clone().into())),
+                };
+            inert_if(open, screen)
+        });
+        let height = f32::from(window.viewport_size().height) - layout::CONTENT_TOP - layout::CONTENT_BOTTOM;
+        let downloads = (open || self.slide.is_some()).then(|| {
+            let sliding = layer()
+                .debug_selector(|| "downloads-panel".into())
+                .top(px((height * (1. - openness)).round()))
+                .h(px(height))
+                .key_context(DOWNLOADS)
+                .child(main_panel(self.downloads.clone().into()))
+                // Panel on panel has no edge of its own: on the way it gets one.
+                .children(self.slide.is_some().then(|| {
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(t.radius))
+                        .border_t_2()
+                        .border_color(t.border_strong)
+                }));
+            inert_if(!open, sliding)
+        });
         let content = div()
             .tab_group()
             .tab_index(3)
@@ -551,53 +665,47 @@ impl Render for Shell {
             .right(px(layout::SIDE))
             .top(px(layout::CONTENT_TOP))
             .bottom(px(layout::CONTENT_BOTTOM))
-            .flex()
-            .gap(px(layout::PANEL_GAP));
-        let enter = self.detail.read(cx).enter_shift(cx);
-        if self.route == Route::Library && enter != Shift::NONE {
-            window.request_animation_frame();
-        }
-        let content =
-            match self.route {
-                Route::Library => content.child(main_panel(self.gallery.clone().into())).children(
-                    self.detail.read(cx).is_open().then(|| {
-                        panel()
-                            .flex_none()
-                            .w(px(layout::PANEL_W))
-                            .overflow_hidden()
-                            .occlude()
-                            .relative()
-                            .left(px(enter.dx))
-                            .opacity(enter.opacity)
-                            .child(self.detail.clone())
-                    }),
-                ),
-                Route::Settings => content.child(main_panel(self.settings.clone().into())),
-                Route::ActivityLog => content.child(main_panel(self.activity_log.clone().into())),
-                Route::Downloads => content.child(main_panel(self.downloads.clone().into())),
-            };
+            // The panel comes out of the footer: nothing of it shows below the main area.
+            .when(self.slide.is_some(), |s| s.overflow_hidden())
+            .children(screen)
+            .children(downloads);
         let footer = group(4).child(
             div()
                 .absolute()
-                .left(px(layout::SIDE))
+                // Room for the hover background of the download part, which reaches past its content.
+                .left(px(layout::SIDE - 8.))
+                .pl(px(8.))
                 .bottom(px(12.))
-                .w(px(layout::footer_right(w) - layout::SIDE))
+                .w(px(layout::footer_right(w) - layout::SIDE + 8.))
                 .h(px(40.))
                 .flex()
                 .items_center()
                 .gap_3()
                 .overflow_hidden()
-                .child(div().flex_1().min_w_0().overflow_hidden().child(self.download.clone()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .ml(px(-8.))
+                        .pl(px(8.))
+                        .child(self.download.clone()),
+                )
                 .child(self.lamp.clone())
                 .child(self.sync.clone()),
         );
-        let side_panel = self.route == Route::Library && self.detail.read(cx).is_open();
+        // The toasts move with the panel, so their place does not jump.
+        let side_panel = under == Route::Library && self.detail.read(cx).is_open();
+        let between = |a: f32, b: f32| (a + (b - a) * openness).round();
         let toasts = div()
             .tab_group()
             .tab_index(5)
             .absolute()
-            .top(px(layout::toast_top(self.route == Route::Library)))
-            .right(px(layout::toast_right(side_panel)))
+            .top(px(between(
+                layout::toast_top(under == Route::Library),
+                layout::toast_top(false),
+            )))
+            .right(px(between(layout::toast_right(side_panel), layout::toast_right(false))))
             .child(self.toasts.clone());
         let drag = window_chrome::drag_area(window, cx);
         let chrome = window_chrome::controls(window, cx);

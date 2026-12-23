@@ -33,7 +33,8 @@ a mockup or a written rule.
 - Without a card: nothing to download but some finished, nothing at all.
 - Up next rows: default, hover, keyboard focus, first row with and without "Move to top", "Download now" (play triangle left of "Move to top", tooltip; not on the update row, gone while a problem stops the queue or the update installs), the interrupted game without buttons during the switch, "Starts next" while the current game is unpacked, two games changing places with the card, drop line while dragging, tooltips. Update row: games follow, last, version unknown, focus.
 - Finished rows: failed, downloaded, already local, keyboard focus.
-- Footer: running (size known / unknown, games selected, cancelling), paused, stopped, both with games selected, finished with failures, "Show downloads" / "Hide downloads", list icon without room. "Cancel all" and "Details" go away.
+- Footer: running (size known / unknown, games selected, cancelling), paused, stopped, both with games selected, finished with failures, "Show downloads" / "Hide downloads", list icon without room. "Cancel all" and "Details" go away. The download part (name, bar, numbers, state text and the free space between its buttons) opens and closes the screen by click: hover background, pointer cursor, no tab stop.
+- Opening and closing: the panel slides up out of the footer over the screen before it (350 ms) and back down (250 ms), clipped to the main area, with a top edge while it moves. Reversible in the middle. At once with reduced motion.
 
 ## Settings
 - Rows: text, path, number, bool, choice, masked token (stored / not set). Per row: clean, edited.

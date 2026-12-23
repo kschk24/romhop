@@ -8,6 +8,48 @@ use super::gallery::{GAP, Grid, PAD};
 
 pub const DURATION: Duration = Duration::from_millis(300);
 
+/// The Downloads panel sliding up out of the footer, and back into it.
+const OPEN: Duration = Duration::from_millis(350);
+const CLOSE: Duration = Duration::from_millis(250);
+
+/// One movement of the Downloads panel. Openness is the part of the main area it covers from below.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanelSlide {
+    opening: bool,
+    /// Openness at its start.
+    from: f32,
+}
+
+impl PanelSlide {
+    pub fn new(opening: bool) -> Self {
+        Self {
+            opening,
+            from: if opening { 0. } else { 1. },
+        }
+    }
+
+    fn takes(self) -> Duration {
+        if self.opening { OPEN } else { CLOSE }
+    }
+
+    pub fn openness(self, elapsed: Duration) -> f32 {
+        let to = if self.opening { 1. } else { 0. };
+        self.from + (to - self.from) * eased(elapsed, self.takes())
+    }
+
+    pub fn done(self, elapsed: Duration) -> bool {
+        elapsed >= self.takes()
+    }
+
+    /// The movement the other way, from where this one is `elapsed` after its start.
+    pub fn reverse(self, elapsed: Duration) -> Self {
+        Self {
+            opening: !self.opening,
+            from: self.openness(elapsed),
+        }
+    }
+}
+
 /// Two games changing places between the download card and "Up next".
 pub const SWAP: Duration = Duration::from_millis(400);
 /// The bar, numbers and buttons of the two fade in during this end of [`SWAP`].

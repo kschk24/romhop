@@ -188,6 +188,8 @@ pub struct DownloadsView {
     hovered: Option<RowKey>,
     drag: Option<Drag>,
     moving: Option<Slide>,
+    /// The screen is open: only then can a swap start.
+    shown: bool,
     /// Progress of the slide in this frame.
     slid: f32,
     swap: Option<Swap>,
@@ -220,6 +222,7 @@ impl DownloadsView {
             hovered: None,
             drag: None,
             moving: None,
+            shown: false,
             slid: 1.,
             swap: None,
             swapped: (1., 1.),
@@ -295,6 +298,10 @@ impl DownloadsView {
     /// The screen is shown: events may be behind, and none comes while nothing happens.
     pub fn open(&mut self, cx: &mut Context<Self>) {
         self.refresh(cx);
+        // Nothing moved while nobody looked.
+        self.shown = true;
+        self.moving = None;
+        self.end_swap();
     }
 
     /// Ends a running drag of a row, when the list cannot take the drop any more.
@@ -324,7 +331,7 @@ impl DownloadsView {
 
     /// `up` took the card from what `before` shows.
     fn begin_swap(&mut self, up: i64, before: Before, cx: &mut Context<Self>) {
-        let (Some(from), false) = (before.up, cx.reduce_motion()) else {
+        let (Some(from), false) = (before.up.filter(|_| self.shown), cx.reduce_motion()) else {
             return;
         };
         let in_rows = |id| self.vm.row_of(EntryId::Game(id)).is_some();
@@ -364,6 +371,7 @@ impl DownloadsView {
 
     /// Another screen takes its place.
     pub fn leave(&mut self) {
+        self.shown = false;
         self.hovered = None;
         self.moving = None;
         self.end_swap();

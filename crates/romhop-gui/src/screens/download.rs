@@ -199,6 +199,7 @@ impl DownloadBar {
         let button = self.button(button, cx);
         div()
             .flex_none()
+            .occlude()
             .debug_selector(move || if icon { "downloads-icon" } else { "downloads-label" }.into())
             .child(if icon { button.icon_only(Icon::List) } else { button })
     }
@@ -240,17 +241,35 @@ impl Render for DownloadBar {
             status,
             after,
         } = self.vm.footer();
+        // Behind everything else of the download part: a click there opens or closes the Downloads screen.
+        // Keys use the button, so this is no tab stop.
+        let open = div()
+            .id("download-open")
+            .debug_selector(|| "download-open".into())
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-4.))
+            .right_0()
+            .rounded(px(t.radius_sm))
+            .cursor_pointer()
+            .hover(move |s| s.bg(t.raised))
+            .on_click(cx.listener(|this, _, _, cx| this.act(FooterAction::Downloads, cx)));
+        // A button over it keeps the pointer to itself.
+        let own = || div().flex_none().occlude();
         // Padding keeps the focus ring of the outer buttons inside the clipped footer.
         let mut row = div()
+            .relative()
             .flex()
             .items_center()
             .gap_2()
             .py_1()
             .pl(px(4.))
             .ml(px(-4.))
-            .text_color(t.text);
+            .text_color(t.text)
+            .child(open);
         for button in before {
-            row = row.child(self.button(button, cx));
+            row = row.child(own().child(self.button(button, cx)));
         }
         let has_progress = progress.is_some();
         if let Some(progress) = progress {
@@ -273,13 +292,11 @@ impl Render for DownloadBar {
         for button in after {
             let cancel = button.action == FooterAction::Cancel;
             let button = self.button(button, cx);
+            let button = own().child(button);
             row = row.child(if cancel {
-                div()
-                    .debug_selector(|| "footer-cancel".into())
-                    .child(button)
-                    .into_any_element()
+                button.debug_selector(|| "footer-cancel".into())
             } else {
-                button.into_any_element()
+                button
             });
         }
         row.child(self.downloads_button(width, cx))
