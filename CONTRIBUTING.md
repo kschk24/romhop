@@ -110,6 +110,31 @@ CI reruns the checks, builds the AppImage, tests the upgrade from v0.1.4 and pub
 Nothing is published if a step fails. A tag containing a hyphen (`v0.2.0-beta.1`) creates a
 pre-release. A bad release is fixed with a new release.
 
+To build without publishing anything, run the `package` workflow by hand
+(`gh workflow run package.yml --ref <branch>`). Release files carry a build-provenance attestation that can
+be checked with `gh attestation verify`.
+
+### After publishing
+
+Verify on Linux:
+
+- **Fresh install:** `chmod +x` the AppImage and run it. A menu entry appears and launches the installed
+  copy. Running the AppImage again reinstalls over it without starting the app.
+- **Update:** start an installed copy of the previous release. The `vX.Y.Z available` banner appears within
+  seconds. Click **Update**, then **Restart now** (after **Later** it installs on the next full quit).
+  `romhop --version` shows the new version.
+- **Pre-release:** turn on "Include pre-releases" in Settings, save, and repeat the update with a
+  pre-release tag. Users without the setting must see nothing.
+
+| Symptom | Likely cause | Action |
+|---|---|---|
+| Banner never appears | Not an installed copy, install dir not writable, or `auto_update_check` off | Settings → "Check for updates" manually; verify the app runs from `~/.local/lib/romhop` |
+| Banner appears but "No update" | Version in tag == installed version | Check the `Cargo.toml` version was bumped before tagging |
+| `the downloaded installer changed; not running it` | Cached installer was altered | Check for updates again |
+| `the installer failed (...)` | Installer or its preflight failed | Check installer log on disk; keep current install intact |
+| Update on Linux leaves old version | Bootstrap not extracting | Ensure `--appimage-bootstrap` completes (check for FUSE errors) |
+| GitHub rate-limit (403) | > 60 API calls/hour per IP | Back off automatically; retry next launch |
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the
