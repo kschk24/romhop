@@ -3,10 +3,16 @@ name = "romhop"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
+default-run = "romhop"
 
 [[bin]]
 name = "romhop"
 path = "src/main.rs"
+
+# Shipped as `romhop.com` on Windows.
+[[bin]]
+name = "romhop-console"
+path = "src/console.rs"
 
 [dependencies]
 romhop-cli = { path = "../romhop-cli" }
@@ -14,11 +20,11 @@ anyhow = "1"
 clap = { version = "4.6.10", features = ["derive"] }
 log = "0.4"
 romhop-core = { path = "../romhop-core" }
-
-# GUI is Linux-only for now (spec §11: Windows deferred).
-[target.'cfg(target_os = "linux")'.dependencies]
 romhop-gui = { path = "../romhop-gui" }
 romhop-ui-model = { path = "../romhop-ui-model" }
+
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
 
 [dev-dependencies]
 romhop-cli = { path = "../romhop-cli" }
