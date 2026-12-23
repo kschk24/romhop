@@ -1,6 +1,8 @@
 //! Renders the app with fake data into PNGs without opening a window, to compare against
 //! docs/design/screens. Ignored by default (needs a GPU):
-//! `ROMHOP_SHOTS=/tmp/shots cargo test -p romhop-gui --test screenshot -- --ignored`
+//! `ROMHOP_SHOTS=/tmp/shots cargo test -p romhop-gui --test screenshot -- --ignored --exact swap_screenshots`
+//! writes the pictures of one test: `screenshots`, `downloads_screenshots`, `swap_screenshots` or
+//! `slide_screenshots`. For `screenshots`, `ROMHOP_ONLY=settings-min,widgets` picks pictures by name.
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -18,6 +20,7 @@ use romhop_ui_model::fakes::{FakeLibrary, Fakes, downloads_state, queued_game, s
 use romhop_ui_model::services::DownloadService;
 use romhop_ui_model::services::{SettingsService as _, UpdateInfo};
 use romhop_ui_model::vm::conflict::{ConflictRequest, PullConflict};
+use romhop_ui_model::vm::toast::TOAST_TTL;
 use romhop_ui_model::{
     ActivityKind, AppEvent, Current, DialogRequest, DownloadsState, EntryId, Error, Finished, Halt, Outcome, Phase,
     Problem, QueueEntry, QueuedGame, Remaining, RomsRootIssue, Route,
@@ -155,6 +158,17 @@ fn fakes(shot: &str) -> Fakes {
     fakes
 }
 
+/// `ROMHOP_ONLY` is unset or lists the picture.
+fn wanted(name: &str) -> bool {
+    std::env::var("ROMHOP_ONLY").map_or(true, |only| only.split(',').any(|n| n.trim() == name))
+}
+
+/// The start's toasts are not part of the pictures.
+fn let_toasts_expire(cx: &mut HeadlessAppContext) {
+    cx.advance_clock(TOAST_TTL);
+    cx.run_until_parked();
+}
+
 #[test]
 #[ignore = "writes screenshots; needs a GPU"]
 fn screenshots() {
@@ -273,7 +287,7 @@ fn screenshots() {
             ..shot("dialog-tall", 820., 600., Theme::moss_dark(), Route::Library)
         },
     ];
-    for s in shots {
+    for s in shots.into_iter().filter(|s| wanted(s.name)) {
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
         let (events, rx) = romhop_ui_model::channel();
@@ -306,8 +320,7 @@ fn screenshots() {
             cx.advance_clock(Duration::from_millis(100));
             cx.run_until_parked();
         }
-        // Toasts expire by the wall clock.
-        std::thread::sleep(Duration::from_millis(4100));
+        let_toasts_expire(&mut cx);
         if s.name.starts_with("detail") {
             if s.name == "detail-failed" {
                 *fake.library.fail.lock().unwrap() = Some("offline".into());
@@ -435,7 +448,7 @@ fn screenshots() {
                 }
             }
         }
-        // After the sleep, so the info toast is still up.
+        // After the start's toasts are gone, so the info toast is still up.
         if s.name.starts_with("notices") {
             cx.update_window(window.into(), |root, window, cx| {
                 let shell = root.downcast::<Shell>().unwrap();
@@ -459,6 +472,9 @@ fn screenshots() {
         image.save(dir.join(format!("{}.png", s.name))).unwrap();
     }
     for (name, theme) in [("widgets", Theme::moss_dark()), ("widgets-light", Theme::moss_light())] {
+        if !wanted(name) {
+            continue;
+        }
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
         cx.update(|cx| {
@@ -684,8 +700,7 @@ fn downloads_screenshots() {
         }
     };
     settle(&mut cx);
-    // The toasts of the start expire by the wall clock.
-    std::thread::sleep(Duration::from_millis(4100));
+    let_toasts_expire(&mut cx);
     settle(&mut cx);
     for (window, fake, suffix) in windows {
         let window: gpui::AnyWindowHandle = window.into();
@@ -878,7 +893,7 @@ fn swap_screenshots() {
             }
         };
         settle(&mut cx);
-        std::thread::sleep(Duration::from_millis(4100));
+        let_toasts_expire(&mut cx);
         let show = |cx: &mut HeadlessAppContext, state: DownloadsState| {
             fake.downloads.set_state(state);
             cx.update_window(window, |root, window, cx| {
@@ -1149,7 +1164,7 @@ fn slide_screenshots() {
         })
         .unwrap();
         settle(&mut cx);
-        std::thread::sleep(Duration::from_millis(4100));
+        let_toasts_expire(&mut cx);
         settle(&mut cx);
         // The footer's download part under the pointer.
         cx.update_window(window, |_, window, cx| {

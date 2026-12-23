@@ -11,6 +11,7 @@ use romhop_gui::widgets::focus;
 use romhop_ui_model::events::ActivityEvent;
 use romhop_ui_model::fakes::Fakes;
 use romhop_ui_model::vm::layout::SIDE;
+use romhop_ui_model::vm::toast::TOAST_TTL;
 use romhop_ui_model::{ActivityKind, AppEvent, Route};
 
 fn push(shell: &Entity<Shell>, cx: &mut VisualTestContext, n: usize) {
@@ -91,8 +92,8 @@ fn keys_scroll_and_new_rows_leave_a_scrolled_view_alone(cx: &mut TestAppContext)
     cx.simulate_keystrokes("home");
     cx.run_until_parked();
 
-    // Info toasts lie over the top of the scrollbar; they expire by the wall clock.
-    std::thread::sleep(Duration::from_millis(4100));
+    // Info toasts lie over the top of the scrollbar; they expire by the app's clock.
+    cx.executor().advance_clock(TOAST_TTL);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     // The thumb sits at the right edge of the panel, just below the header.
