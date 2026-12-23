@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
 
-# Linux only until the Windows installer exists.
 jobs:
   # Nothing is built or published from a commit that fails the checks.
   test:
@@ -67,6 +66,48 @@ jobs:
           name: notes
           path: NOTES.md
 
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Install Inno Setup
+        # Pinned by hash: it shapes the file users run. Dependabot does not see it.
+        shell: bash
+        env:
+          INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+          INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+        run: |
+          curl -fL -o inno.exe "$INNO_URL"
+          echo "$INNO_SHA256  inno.exe" | sha256sum --check
+          # Keep Git Bash from rewriting the /FLAGS into paths.
+          MSYS2_ARG_CONV_EXCL='*' ./inno.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER '/DIR=C:\inno'
+      - name: Build
+        # Static C runtime: users may lack the Visual C++ one.
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: cargo build --release --locked -p romhop
+      - name: Build installer
+        shell: bash
+        run: |
+          mkdir -p packaging/dist/romhop
+          cp target/release/romhop.exe packaging/dist/romhop/romhop.exe
+          cp target/release/romhop-console.exe packaging/dist/romhop/romhop.com
+          export ROMHOP_VERSION="$(cargo pkgid -p romhop | sed 's/.*[#@]//')"
+          MSYS2_ARG_CONV_EXCL='*' /c/inno/ISCC.exe 'packaging\windows\romhop.iss'
+      - name: Smoke test
+        shell: bash
+        run: packaging/dist/romhop/romhop.exe --smoke-exit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: packaging/dist/romhop-setup-*.exe
+          if-no-files-found: error
+
   upgrade:
     needs: linux
     # v0.1.4 was built on 24.04, so it needs that glibc.
@@ -100,7 +141,7 @@ jobs:
           xvfb-run -a scripts/upgrade_test.sh old/*.AppImage new/*.AppImage "$version"
 
   release:
-    needs: [linux, upgrade]
+    needs: [linux, windows, upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: github.event_name == 'push'
@@ -115,10 +156,14 @@ jobs:
           path: release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: windows
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: notes
       - name: Checksum
         # The updater refuses a release whose installer is not listed here.
-        run: cd release && sha256sum *.AppImage > SHA256SUMS
+        run: cd release && sha256sum *.AppImage *.exe > SHA256SUMS
       # Before publishing: a failure here must not leave an unattested release online.
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

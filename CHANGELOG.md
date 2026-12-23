@@ -5,6 +5,12 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [v0.2.0-beta.4] — 2026-12-23
+
+### Added
+
+- **Windows version.** romhop now runs on Windows too, with tray icon, notifications and the `romhop` command. Updating from v0.1.4 keeps your settings and login.
+
 ### Changed
 
 - **Clearer wording.** "Remove from this device…" replaces "Remove from library…", the app says "savegames" and "savestates", and the result of pulling savegames reads as a sentence.
@@ -16,6 +22,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - The setup wizard's last step now lists the States folder.
 - The platform filter is no longer cut off in a narrow window.
+- The command line help stays readable in a narrow terminal.
+- Windows: uninstalling romhop no longer damages your `PATH`.
 
 ## [v0.2.0-beta.3] — 2026-12-23
 

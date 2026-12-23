@@ -3,9 +3,15 @@
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Startup {
-    Gui { tray: bool, fake: bool, verbose: bool },
+    Gui {
+        tray: bool,
+        fake: bool,
+        verbose: bool,
+    },
     SmokeExit,
+    #[cfg(target_os = "linux")]
     Uninstall,
+    #[cfg(target_os = "linux")]
     AppImageBootstrap,
     Cli,
 }
@@ -20,7 +26,9 @@ pub fn route(args: &[String]) -> Startup {
             verbose: has("--verbose") || has("-v"),
         },
         Some("--smoke-exit") => Startup::SmokeExit,
+        #[cfg(target_os = "linux")]
         Some("--uninstall") => Startup::Uninstall,
+        #[cfg(target_os = "linux")]
         Some("--appimage-bootstrap") => Startup::AppImageBootstrap,
         Some(_) => Startup::Cli,
     }
@@ -51,8 +59,13 @@ mod tests {
     }
 
     #[test]
-    fn installer_flags() {
+    fn smoke_flag() {
         assert_eq!(of(&["--smoke-exit"]), Startup::SmokeExit);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installer_flags() {
         assert_eq!(of(&["--uninstall"]), Startup::Uninstall);
         assert_eq!(of(&["--appimage-bootstrap"]), Startup::AppImageBootstrap);
     }

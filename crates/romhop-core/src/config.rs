@@ -564,6 +564,17 @@ pub fn expanduser_with(p: &Path, home: &Path) -> PathBuf {
     }
 }
 
+/// True when a folder can be created (and removed) inside `dir`. Not the same as a file: Windows lets
+/// users create folders in `C:\`, but no files.
+fn can_create_folder(dir: &Path) -> bool {
+    let probe = dir.join(format!(".romhop-folder-probe-{}", std::process::id()));
+    let created = std::fs::create_dir(&probe).is_ok();
+    if created {
+        let _ = std::fs::remove_dir(&probe);
+    }
+    created
+}
+
 /// True when a file can be created (and removed) inside `dir`.
 fn dir_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".romhop-write-probe-{}", std::process::id()));
@@ -601,7 +612,12 @@ pub fn roms_root_problem(roms_root: &Path) -> Option<RomsRootIssue> {
     if !at.is_dir() {
         return Some(RomsRootIssue::NotADirectory { root, at });
     }
-    if !dir_writable(&at) {
+    let usable = if at == root {
+        dir_writable(&at)
+    } else {
+        can_create_folder(&at)
+    };
+    if !usable {
         return Some(RomsRootIssue::NotWritable { root, at });
     }
     None

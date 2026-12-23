@@ -21,6 +21,7 @@ ureq = { version = "3.6", features = ["json"] }
 zip = "9.10.0"
 
 [target.'cfg(windows)'.dependencies]
+keyring-core = "1.1.0"
 windows-sys = { version = "0.61.2", features = ["Win32_Globalization"] }
 
 [dev-dependencies]

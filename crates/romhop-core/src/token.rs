@@ -1,4 +1,5 @@
-//! API token in the OS keyring, service `romhop`, user `api_token` (spec §3; MUST read what Python keyring wrote).
+//! API token in the OS keyring, service `romhop`, user `api_token` (spec §3; MUST read what Python keyring wrote,
+//! and v0.1.4 MUST read what this writes).
 use std::sync::{Mutex, MutexGuard};
 
 use crate::error::{Error, Result};
@@ -8,14 +9,40 @@ pub const KEYRING_USER: &str = "api_token";
 
 /// `None` when no token is stored or the keyring is unavailable.
 pub fn get_token() -> Option<String> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER);
-    map_read(entry.and_then(|e| e.get_password()))
+    map_read(entry().and_then(|e| e.get_password()))
 }
 
 /// Store the token and read it back: a keyring can report success and keep nothing.
 pub fn set_token(token: &str) -> Result<()> {
-    let write = |t: &str| keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).and_then(|entry| entry.set_password(t));
     store_verified(token, write, get_token)
+}
+
+fn write(token: &str) -> keyring::Result<()> {
+    let entry = entry()?;
+    entry.set_password(token)?;
+    // An entry built from a target name is saved without a user name, and Python keyring asks for one.
+    #[cfg(windows)]
+    entry
+        .inner
+        .update_attributes(&std::collections::HashMap::from([("username", KEYRING_USER)]))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn entry() -> keyring::Result<keyring::Entry> {
+    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+}
+
+/// Python keyring uses the target name `romhop`; the crate's default would be `api_token.romhop`.
+#[cfg(windows)]
+fn entry() -> keyring::Result<keyring::Entry> {
+    // Sets the default store, which `keyring_core` needs.
+    if keyring::Entry::store_status().is_err() {
+        return Err(keyring::Error::NoDefaultStore);
+    }
+    let target = std::collections::HashMap::from([("target", KEYRING_SERVICE)]);
+    let inner = keyring_core::Entry::new_with_modifiers(KEYRING_SERVICE, KEYRING_USER, &target)?;
+    Ok(keyring::Entry { inner })
 }
 
 /// Read rule: a stored value is the token; a missing entry or a failing store reads as no token.
