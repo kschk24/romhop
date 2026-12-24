@@ -32,6 +32,22 @@ Verify a download against `SHA256SUMS` on the release if you wish.
 You need a reachable RomM instance and a client API token with `roms.read` and
 `assets.read`/`assets.write` scope.
 
+### Going back to v0.1.4
+
+1. Turn off "Start on login" in Settings if you use it. v0.1.4 does not have it.
+2. Quit romhop from the tray menu.
+3. Download the installer from the [v0.1.4 release](../../releases/tag/v0.1.4) and run it over
+   the installed version. On Linux it closes without a message: start romhop from the app menu.
+4. v0.1.4 offers the update again. Turn off "Check for updates on launch" to stop that.
+
+Your token, settings and save sync data are kept. Settings that v0.1.4 does not know are lost once
+it saves its own.
+
+v0.1.4 cannot read a folder path with a `%` in it. On Windows it also misreads letters such as
+`ü` or `é` in paths. If it does not start, rename `settings.ini` and set it up again. If it shows
+wrong folders, correct them in its settings. The file is in `~/.config/romhop` on Linux and in
+`%LOCALAPPDATA%\romhop\romhop` on Windows.
+
 ## Setup
 
 On first launch the desktop app runs a setup wizard: RomM URL, API token and your
