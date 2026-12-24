@@ -9,7 +9,8 @@ use romhop_core::local_index::downloaded_rom_ids;
 use romhop_core::remove_local::{RemoveOptions, remove_games};
 
 use super::{Shared, svc_err};
-use crate::services::{LibraryService, RemoveSummary, RomDetail, ServiceResult};
+use crate::services::{LibraryService, RemoveSummary, RomDetail, ServiceError, ServiceResult};
+use crate::vm::failure;
 
 pub struct RealLibrary(pub(super) Arc<Shared>);
 
@@ -21,7 +22,10 @@ impl LibraryService for RealLibrary {
 
     fn list_roms(&self) -> ServiceResult<Vec<Rom>> {
         let (settings, client) = self.0.connect()?;
-        let roms = client.list_roms(None).map_err(svc_err)?;
+        let roms = client.list_roms(None).map_err(|e| {
+            log::warn!("{e}");
+            ServiceError(failure::library(&e))
+        })?;
         self.0.names().update_from_roms(&roms);
         // Best effort: without the cache the next launch is only slower.
         let _ = library_cache::save(&self.0.library_cache_path(), &settings.romm_url, &roms);

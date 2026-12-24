@@ -256,7 +256,7 @@ impl GalleryView {
                                 this.ui.events.emit(AppEvent::LibraryFailed(msg.clone()));
                                 this.ui
                                     .events
-                                    .activity(ActivityKind::Error, format!("Library load failed: {msg}"));
+                                    .activity(ActivityKind::ConnectionError, format!("Library load failed: {msg}"));
                             }
                         }
                     }
@@ -274,7 +274,7 @@ impl GalleryView {
                 cx.background_executor().timer(Duration::from_millis(80)).await;
                 let ready = !covers.poll_ready().is_empty();
                 if let Some(msg) = covers.take_first_error() {
-                    events.emit(AppEvent::Activity(ActivityEvent::new(ActivityKind::Error, msg)));
+                    events.emit(AppEvent::Activity(ActivityEvent::new(ActivityKind::CoverError, msg)));
                 }
                 let alive = this
                     .update(cx, |_, cx| {
@@ -889,10 +889,15 @@ impl GalleryView {
         let buttons: Vec<Button> = message
             .actions
             .iter()
-            .map(|&action| {
+            .enumerate()
+            .map(|(i, &action)| {
                 let button = Button::new(action.label(), action.label())
                     .on_click(cx.listener(move |this, _, _, cx| this.run_action(action, cx)));
-                if action.primary() { button.primary() } else { button }
+                if i == 0 && !message.error {
+                    button.primary()
+                } else {
+                    button
+                }
             })
             .collect();
         div()

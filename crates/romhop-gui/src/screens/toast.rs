@@ -2,9 +2,9 @@
 use std::time::Duration;
 
 use gpui::{Context, IntoElement, Render, Role, Task, Window, div, prelude::*, px};
-use romhop_ui_model::AppEvent;
 use romhop_ui_model::vm::notify::notification_for;
 use romhop_ui_model::vm::toast::ToastVm;
+use romhop_ui_model::{AppEvent, ConnectionState};
 
 use crate::Ui;
 use crate::run_bg;
@@ -51,7 +51,7 @@ impl ToastHost {
 
     pub fn on_event(&mut self, event: &AppEvent, cx: &mut Context<Self>) {
         match event {
-            AppEvent::Activity(ev) => {
+            AppEvent::Activity(ev) if self.vm.announces(ev) => {
                 self.vm.push(ev.clone(), cx.background_executor().now());
                 // Read focus now: a window closed to the tray no longer renders, so a cached value goes stale.
                 let focused = cx.active_window().is_some();
@@ -61,6 +61,7 @@ impl ToastHost {
                 }
                 cx.notify();
             }
+            AppEvent::Connection(ConnectionState::Ok) => self.vm.connected(),
             AppEvent::SettingsSaved(settings) => {
                 self.notify_enabled = settings.desktop_notifications;
             }

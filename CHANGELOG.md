@@ -9,6 +9,10 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - **`romhop setup`** is back: it asks for your RomM URL, API token and folders in the terminal.
 
+### Changed
+
+- **Clearer start without a connection.** When RomM cannot be reached or rejects the token, romhop says so once, in plain words, and offers the setup wizard.
+
 ## [v0.2.0-beta.4] — 2026-12-23
 
 ### Added

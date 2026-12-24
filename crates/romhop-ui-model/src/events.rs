@@ -212,6 +212,10 @@ pub enum ActivityKind {
     /// Pull of saves/states finished (summary line).
     Pull,
     Error,
+    /// RomM cannot be used at the moment. Several parts of the app notice the same outage: one toast for all.
+    ConnectionError,
+    /// A cover did not load: activity log only, the tile shows a placeholder.
+    CoverError,
 }
 
 /// Activity event: kind + message + UTC timestamp.
@@ -232,7 +236,10 @@ impl ActivityEvent {
         }
     }
     pub fn is_error(&self) -> bool {
-        self.kind == ActivityKind::Error
+        matches!(
+            self.kind,
+            ActivityKind::Error | ActivityKind::ConnectionError | ActivityKind::CoverError
+        )
     }
 }
 

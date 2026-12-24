@@ -89,7 +89,7 @@ impl ConnectionLamp {
         let old = std::mem::replace(&mut self.settled, self.state.clone());
         if let Some(line) = activity_line(&old, &self.state, &url_host(&self.romm_url).unwrap_or_default()) {
             let kind = if matches!(self.state, ConnectionState::Error(_)) {
-                ActivityKind::Error
+                ActivityKind::ConnectionError
             } else {
                 ActivityKind::SettingsSaved
             };

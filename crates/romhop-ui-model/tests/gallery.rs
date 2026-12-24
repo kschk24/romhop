@@ -421,8 +421,9 @@ fn each_state_has_its_own_copy_and_buttons() {
             ),
             (
                 "Library not loaded",
-                "Could not reach romm.local. Check the connection, then try again.".to_string(),
-                [TryAgain, OpenSettings].as_slice(),
+                "Could not reach romm.local. Try again, or run the setup wizard to check the address and token."
+                    .to_string(),
+                [TryAgain, RunWizard, OpenSettings].as_slice(),
                 false
             ),
             (
