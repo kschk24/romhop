@@ -4,13 +4,13 @@ title: Windows installed-apps still shows 'RomHop version main' on installed bui
 status: Done
 assignee: []
 created_date: '2026-06-24 15:07'
-updated_date: '2026-06-25 01:20'
+updated_date: '2026-12-23 21:33'
 labels:
   - bug
   - windows
   - packaging
 dependencies: []
-ordinal: 62000
+ordinal: 63000
 ---
 
 ## Description

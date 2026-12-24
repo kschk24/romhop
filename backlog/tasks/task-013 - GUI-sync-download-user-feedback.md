@@ -4,13 +4,13 @@ title: GUI sync/download user feedback
 status: Done
 assignee: []
 created_date: '2026-06-16 15:04'
-updated_date: '2026-06-25 14:38'
+updated_date: '2026-12-23 21:33'
 labels:
   - feature
   - activity-feedback
 dependencies: []
 priority: low
-ordinal: 72000
+ordinal: 73000
 ---
 
 ## Description

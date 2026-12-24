@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-25 17:36'
-updated_date: '2026-06-25 18:07'
+updated_date: '2026-12-23 21:33'
 labels:
   - upload-frontdoor
 dependencies:
@@ -13,7 +13,7 @@ dependencies:
 documentation:
   - docs/superpowers/specs/2026-06-25-upload-front-door-design.md
 parent_task_id: TASK-057
-ordinal: 77000
+ordinal: 78000
 ---
 
 ## Description

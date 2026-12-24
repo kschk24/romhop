@@ -5,12 +5,12 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-17 15:40'
-updated_date: '2026-06-22 17:06'
+updated_date: '2026-12-23 21:33'
 labels:
   - bug
 dependencies: []
 priority: high
-ordinal: 46000
+ordinal: 47000
 ---
 
 ## Implementation Plan

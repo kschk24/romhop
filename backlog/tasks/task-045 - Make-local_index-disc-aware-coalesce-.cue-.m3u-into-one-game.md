@@ -5,12 +5,12 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-23 15:38'
-updated_date: '2026-06-23 15:55'
+updated_date: '2026-12-23 21:33'
 labels:
   - feature
   - upload-unmatched
 dependencies: []
-ordinal: 58000
+ordinal: 59000
 ---
 
 ## Description

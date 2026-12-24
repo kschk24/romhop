@@ -7,12 +7,12 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-22 15:54'
-updated_date: '2026-06-22 17:06'
+updated_date: '2026-12-23 21:33'
 labels:
   - bug
   - ready-for-agent
 dependencies: []
-ordinal: 51000
+ordinal: 52000
 ---
 
 ## Description

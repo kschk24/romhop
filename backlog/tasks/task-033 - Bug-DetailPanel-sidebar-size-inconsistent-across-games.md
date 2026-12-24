@@ -4,14 +4,14 @@ title: 'Bug: DetailPanel sidebar size inconsistent across games'
 status: Done
 assignee: []
 created_date: '2026-06-17 15:17'
-updated_date: '2026-06-18 00:56'
+updated_date: '2026-12-23 21:33'
 labels:
   - bug
   - gui
   - detail-panel
 dependencies: []
 priority: medium
-ordinal: 44000
+ordinal: 45000
 ---
 
 ## Description

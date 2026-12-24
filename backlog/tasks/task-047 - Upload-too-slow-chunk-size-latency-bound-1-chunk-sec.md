@@ -4,12 +4,13 @@ title: 'Upload too slow: chunk size latency-bound (1 chunk/sec)'
 status: Done
 assignee: []
 created_date: '2026-06-23 17:08'
+updated_date: '2026-12-23 21:33'
 labels:
   - upload
   - perf
   - task-014
 dependencies: []
-ordinal: 60000
+ordinal: 61000
 ---
 
 ## Description

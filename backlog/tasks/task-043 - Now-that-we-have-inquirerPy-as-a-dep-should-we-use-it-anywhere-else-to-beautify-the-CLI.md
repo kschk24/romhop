@@ -5,12 +5,12 @@ status: Done
 assignee:
   - '@kschk24'
 created_date: '2026-06-23 14:34'
-updated_date: '2026-06-25 17:11'
+updated_date: '2026-12-23 21:33'
 labels:
   - feature
   - ready-for-agent
 dependencies: []
-ordinal: 56000
+ordinal: 57000
 ---
 
 ## Description

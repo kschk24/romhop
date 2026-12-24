@@ -5,14 +5,14 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-17 13:29'
-updated_date: '2026-06-17 14:07'
+updated_date: '2026-12-23 21:33'
 labels:
   - feature
   - logging-troubleshooting
   - ready-for-agent
 dependencies: []
 priority: high
-ordinal: 41000
+ordinal: 42000
 ---
 
 ## Description

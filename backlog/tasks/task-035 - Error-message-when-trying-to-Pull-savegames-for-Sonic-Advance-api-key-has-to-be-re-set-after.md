@@ -7,14 +7,14 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-17 15:47'
-updated_date: '2026-12-22 16:30'
+updated_date: '2026-12-23 21:33'
 labels:
   - bug
   - release-blocker
   - ready-for-agent
 dependencies: []
 priority: high
-ordinal: 47000
+ordinal: 48000
 ---
 
 ## Description
