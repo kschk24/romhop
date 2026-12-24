@@ -38,7 +38,8 @@ On first launch the desktop app runs a setup wizard: RomM URL, API token and you
 local paths. It reads `retroarch.cfg` to fill in the saves and states folders, and
 offers to [scan your ROMs folder](#scan-existing-games).
 
-From the command line:
+From the command line, `romhop setup` asks for the same things. Or set each value
+yourself:
 
 ```
 romhop login --url https://romm.example --token rmm_xxx

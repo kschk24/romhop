@@ -9,6 +9,7 @@ pub mod cmd_download;
 pub mod cmd_login;
 pub mod cmd_pull;
 pub mod cmd_scan;
+pub mod cmd_setup;
 pub mod cmd_sync;
 pub mod cmd_upload;
 pub mod frog;
@@ -46,6 +47,8 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Ask for the RomM URL, the API token and your local folders
+    Setup,
     Login(cmd_login::LoginArgs),
     Download(cmd_download::DownloadArgs),
     Scan(cmd_scan::ScanArgs),
@@ -59,6 +62,7 @@ pub enum Command {
 /// Run a parsed command; returns the process exit code.
 pub fn run(cli: Cli, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<i32> {
     match cli.command {
+        Command::Setup => cmd_setup::run(ctx, out, err),
         Command::Login(a) => cmd_login::run(a, ctx, out, err),
         Command::Download(a) => cmd_download::run(a, ctx, out, err),
         Command::Scan(a) => cmd_scan::run(a, ctx, out, err),

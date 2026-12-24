@@ -1,5 +1,5 @@
 use romhop_core::model::counted;
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::{IsTerminal, Write};
 
 use clap::Args;
 use romhop_core::config::{self, Settings};
@@ -169,18 +169,34 @@ pub fn write_report(result: &MatchResult, out: &mut dyn Write) -> std::io::Resul
 
 /// Yes/no prompt with a default for a bare Enter. EOF on stdin counts as no.
 pub(crate) fn confirm(question: &str, default: bool, out: &mut dyn Write) -> std::io::Result<bool> {
+    confirm_with(question, default, &mut read_stdin_line, out)
+}
+
+/// `confirm` with the answer source injected.
+pub(crate) fn confirm_with(
+    question: &str,
+    default: bool,
+    read: &mut dyn FnMut() -> std::io::Result<Option<String>>,
+    out: &mut dyn Write,
+) -> std::io::Result<bool> {
     let hint = if default { "Y/n" } else { "y/N" };
     write!(out, "{question} [{hint}]: ")?;
     out.flush()?;
-    let mut line = String::new();
-    if std::io::stdin().lock().read_line(&mut line)? == 0 {
+    let Some(line) = read()? else {
         return Ok(false);
-    }
+    };
     Ok(match line.trim().to_ascii_lowercase().as_str() {
         "" => default,
         "y" | "yes" => true,
         _ => false,
     })
+}
+
+/// `None` at the end of the input.
+pub(crate) fn read_stdin_line() -> std::io::Result<Option<String>> {
+    let mut line = String::new();
+    let read = std::io::stdin().read_line(&mut line)?;
+    Ok((read > 0).then_some(line))
 }
 
 /// HTTP and network failures become a one-line message and exit 1, like Python `_exit_http`; so does an unusable

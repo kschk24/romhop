@@ -5,6 +5,10 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- **`romhop setup`** is back: it asks for your RomM URL, API token and folders in the terminal.
+
 ## [v0.2.0-beta.4] — 2026-12-23
 
 ### Added
