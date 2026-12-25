@@ -316,11 +316,11 @@ fn is_installer(name: &str, windows: bool) -> bool {
     }
 }
 
-/// The first three are what v0.1.4 passes. `romhop.iss` reads the last two.
+/// `romhop.iss` reads the last two. With `reopen` the user waits for the app, so the installer shows its progress.
 #[cfg(any(windows, test))]
 fn windows_installer_args(pid: u32, reopen: bool, cache_dir: &Path) -> Vec<String> {
     vec![
-        "/VERYSILENT".into(),
+        if reopen { "/SILENT" } else { "/VERYSILENT" }.into(),
         "/NORESTART".into(),
         "/SUPPRESSMSGBOXES".into(),
         format!("/LOG={}", cache_dir.join("update").join("install.log").display()),
@@ -408,7 +408,9 @@ mod tests {
     #[test]
     fn the_windows_installer_waits_and_reopens_only_when_asked() {
         let args = |reopen| windows_installer_args(42, reopen, Path::new("cache")).join(" ");
-        assert!(args(true).starts_with("/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /LOG="));
+        // A restart shows the installer's progress; an update on quit stays invisible.
+        assert!(args(true).starts_with("/SILENT /NORESTART /SUPPRESSMSGBOXES /LOG="));
+        assert!(args(false).starts_with("/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /LOG="));
         assert!(args(true).ends_with("/WAITPID=42 /REOPEN=1"));
         assert!(args(false).ends_with("/WAITPID=42 /REOPEN=0"));
     }

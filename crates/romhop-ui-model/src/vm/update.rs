@@ -7,8 +7,12 @@ use crate::services::UpdateInfo;
 pub enum BannerState {
     Hidden,
     Available(UpdateInfo),
-    Downloading { percent: u8 },
+    Downloading {
+        percent: u8,
+    },
     ReadyToRestart,
+    /// The installer is being started, which can take many seconds; the app quits once it runs.
+    Restarting,
     Failed(String),
 }
 
@@ -153,7 +157,7 @@ impl UpdateVm {
         if is_check
             && matches!(
                 self.state,
-                BannerState::Downloading { .. } | BannerState::ReadyToRestart
+                BannerState::Downloading { .. } | BannerState::ReadyToRestart | BannerState::Restarting
             )
         {
             return;
@@ -250,6 +254,7 @@ impl UpdateVm {
                 self.restart_due = true;
                 None
             }
+            BannerState::Restarting => None,
             _ => {
                 let info = self.queued_info.take();
                 self.recheck_pending = info.is_none();
@@ -284,7 +289,7 @@ impl UpdateVm {
     pub fn buttons(&self) -> Vec<BannerButton> {
         use BannerButton::{Later, QueueUpdate, RestartNow, TryAgain, Update};
         match &self.state {
-            BannerState::Hidden | BannerState::Downloading { .. } => Vec::new(),
+            BannerState::Hidden | BannerState::Downloading { .. } | BannerState::Restarting => Vec::new(),
             BannerState::Available(_) => match self.action() {
                 Some(UpdateAction::Blocked) => vec![QueueUpdate, Later],
                 Some(UpdateAction::Queued) => vec![Later],
@@ -298,6 +303,14 @@ impl UpdateVm {
     pub fn begin_install(&mut self, info: &UpdateInfo) {
         self.installing = Some(info.clone());
         self.state = BannerState::Downloading { percent: 0 };
+    }
+    /// A restart begins. False when nothing is staged or one is under way: the caller MUST NOT start another.
+    pub fn begin_restart(&mut self) -> bool {
+        let ready = self.state == BannerState::ReadyToRestart;
+        if ready {
+            self.state = BannerState::Restarting;
+        }
+        ready
     }
     /// What "Try again" does; `None` unless something failed.
     pub fn retry(&self) -> Option<Retry> {
@@ -345,6 +358,7 @@ impl UpdateVm {
             }
             BannerState::Downloading { percent } => format!("Downloading update… {percent}%"),
             BannerState::ReadyToRestart => "Restart to finish the update".to_string(),
+            BannerState::Restarting => "Installing update… romhop closes and opens again".to_string(),
             BannerState::Failed(msg) => format!("Update failed: {msg}"),
         }
     }
