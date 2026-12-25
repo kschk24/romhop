@@ -5,7 +5,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
-## [v0.2.0] — YYYY-MM-DD
+## [v0.2.0] — 2026-12-25
 
 romhop has been rewritten from scratch, with a new look. Updating from v0.1.4 keeps your settings and login.
 
