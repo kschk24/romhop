@@ -1,10 +1,10 @@
 ---
 id: TASK-084.19
 title: 'C: romhop setup command in Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-23 22:37'
+updated_date: '2026-12-25 19:55'
 labels:
   - rust-cutover
 dependencies: []
@@ -42,4 +42,12 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 From TASK-040: setup must use connect::save_connection and print the same keyring warning as login when it returns one.
 
 2026-12-23: romhop setup added (cmd_setup.rs), saves through connect::save_connection and shares the keyring warning with login. 884 workspace tests, clippy, fmt and core rule pass. Real binary checked in a terminal without a keyring: token hidden, settings saved, warning shown, exit 1. Not yet merged.
+
+Merged with #12, released in v0.2.0-beta.5.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+romhop setup asks the same questions as v0.1.4 and saves through the shared connection code. Verified with tests and by hand in a terminal.
+<!-- SECTION:FINAL_SUMMARY:END -->
