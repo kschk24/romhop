@@ -99,3 +99,15 @@ fn expired_toasts_take_no_room() {
     vm.push(info("new"), later);
     assert_eq!(messages(&vm, later), ["e1", "e2", "new"]);
 }
+
+#[test]
+fn an_outage_is_announced_once_until_romm_answers() {
+    let mut vm = ToastVm::new();
+    let down = event(ActivityKind::ConnectionError, "down");
+    assert!(vm.announces(&down));
+    assert!(!vm.announces(&down));
+    assert!(vm.announces(&err("disk full")), "other errors still show");
+    vm.connected();
+    assert!(vm.announces(&down));
+    assert!(!vm.announces(&event(ActivityKind::CoverError, "cover")), "log only");
+}

@@ -545,10 +545,10 @@ impl GalleryPanel {
             Self::LoadFailed(reason) => (
                 "Library not loaded",
                 format!(
-                    "{}. Check the connection, then try again.",
+                    "{}. Try again, or run the setup wizard to check the address and token.",
                     reason.trim_end().trim_end_matches('.')
                 ),
-                &[TryAgain, OpenSettings],
+                &[TryAgain, RunWizard, OpenSettings],
             ),
             Self::Empty => (
                 "No games in RomM yet",
@@ -586,6 +586,7 @@ pub struct StateMessage {
     pub body: String,
     /// The title is drawn as an error.
     pub error: bool,
+    /// The first one is the primary button, except in an error state.
     pub actions: &'static [StateAction],
 }
 
@@ -607,9 +608,6 @@ impl StateAction {
             Self::UploadLocal => "Upload local games",
             Self::ClearFilters => "Clear filters",
         }
-    }
-    pub fn primary(self) -> bool {
-        matches!(self, Self::RunWizard | Self::UploadLocal | Self::ClearFilters)
     }
 }
 

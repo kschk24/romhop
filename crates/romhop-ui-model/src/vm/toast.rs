@@ -1,7 +1,7 @@
 //! Toast stack view-model (spec §5.5).
 use std::time::{Duration, Instant};
 
-use crate::events::ActivityEvent;
+use crate::events::{ActivityEvent, ActivityKind};
 
 /// How long an info toast stays visible.
 pub const TOAST_TTL: Duration = Duration::from_secs(4);
@@ -12,11 +12,28 @@ pub const MAX_TOASTS: usize = 3;
 pub struct ToastVm {
     /// Live toasts and when they appeared, arrival order. Error toasts never expire.
     toasts: Vec<(ActivityEvent, Instant)>,
+    /// The current outage was announced.
+    outage: bool,
 }
 
 impl ToastVm {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether `event` gets a toast and a desktop notification. An outage is announced once, until
+    /// [`Self::connected`].
+    pub fn announces(&mut self, event: &ActivityEvent) -> bool {
+        match event.kind {
+            ActivityKind::ConnectionError => !std::mem::replace(&mut self.outage, true),
+            ActivityKind::CoverError => false,
+            _ => true,
+        }
+    }
+
+    /// RomM answered: the next outage is news again.
+    pub fn connected(&mut self) {
+        self.outage = false;
     }
 
     /// Show as toast. With `MAX_TOASTS` up, the oldest info toast makes room. With three unread

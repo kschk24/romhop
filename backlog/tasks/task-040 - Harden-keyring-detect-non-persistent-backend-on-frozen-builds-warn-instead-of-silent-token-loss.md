@@ -3,11 +3,11 @@ id: TASK-040
 title: >-
   Keyring-only token: detect non-persisting backend on desktop, warn
   session-only instead of silent loss
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-06-22 16:18'
-updated_date: '2026-12-23 22:37'
+updated_date: '2026-12-24 01:38'
 labels:
   - bug
   - keyring
@@ -52,3 +52,9 @@ Decision settled via grill-with-docs 2026-06-25 (ADR 0004). Was ready-for-human 
 
 2026-12-23: AC #2 complete, romhop setup shows the same warning (TASK-084.19). Not yet merged.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Saving a token reads it back; when the keyring did not keep it, CLI login and setup, the wizard and Settings warn, and the GUI session keeps the token in memory. Merged to main in e29e7d6; the setup command part is on feat/setup-command.
+<!-- SECTION:FINAL_SUMMARY:END -->

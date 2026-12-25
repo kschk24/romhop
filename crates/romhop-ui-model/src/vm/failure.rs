@@ -85,6 +85,20 @@ pub fn connection_test(url: &str, e: &Error) -> String {
     }
 }
 
+/// A failed library load. The raw detail is in the log file.
+pub fn library(e: &Error) -> String {
+    match classify(e) {
+        Some(Failure::Unreachable(_)) => {
+            "Could not reach RomM. The address may be wrong, or RomM is not running.".into()
+        }
+        Some(Failure::Unauthorized(_)) => {
+            "RomM rejected the API token. It may be wrong, or lack the scopes roms.read and assets.read/write.".into()
+        }
+        _ if matches!(e, Error::Json(_)) => "The answer did not come from RomM. The address may be wrong.".into(),
+        _ => describe(e),
+    }
+}
+
 /// Why the wizard cannot finish with this ROMs folder.
 pub fn wizard_folder_problem(issue: &RomsRootIssue) -> String {
     let shown = |p: &Path| p.display().to_string();
@@ -168,6 +182,24 @@ mod tests {
             download("X", 1, &Error::NotOnServer),
             "Not found on the server any more"
         );
+    }
+
+    #[test]
+    fn a_failed_library_load_is_told_in_plain_words() {
+        let down = Error::Network("io: No such host is known. (os error 11001)".into());
+        assert_eq!(
+            library(&down),
+            "Could not reach RomM. The address may be wrong, or RomM is not running."
+        );
+        for status in [401, 403] {
+            assert!(library(&http(status)).starts_with("RomM rejected the API token. It may be wrong"));
+        }
+        let html = Error::Json(serde_json::from_str::<i32>("<html>").unwrap_err());
+        assert_eq!(
+            library(&html),
+            "The answer did not come from RomM. The address may be wrong."
+        );
+        assert_eq!(library(&http(500)), "RomM returned HTTP 500 Internal Server Error.");
     }
 
     #[test]

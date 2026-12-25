@@ -4,8 +4,8 @@ use gpui::{
     AnyElement, Context, FocusHandle, FontWeight, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
     Render, Role, Window, div, list, prelude::*, px,
 };
+use romhop_ui_model::AppEvent;
 use romhop_ui_model::vm::activity::{ActivityVm, EMPTY_TEXT, EMPTY_TITLE, SUBTITLE, TITLE, time_text};
-use romhop_ui_model::{ActivityKind, AppEvent};
 
 use crate::Ui;
 use crate::theme::theme;
@@ -83,7 +83,7 @@ impl ActivityLogView {
         let Some(ev) = self.vm.row(ix) else {
             return div().into_any_element();
         };
-        let error = ev.kind == ActivityKind::Error;
+        let error = ev.is_error();
         div()
             .flex()
             .items_start()

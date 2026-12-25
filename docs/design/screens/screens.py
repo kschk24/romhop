@@ -196,7 +196,7 @@ def gallery_states(done):
     cells = [("Loading, first start", {"busy": "Loading library…"}, None),
              ("Scan running, tiles stay usable", {"busy": "Scan running…"}, "tiles"),
              ("Not connected", None, ("Not connected to RomM yet", "Set up the connection to see your games here.", ["Run setup wizard", "Open Settings"])),
-             ("Library not loaded", None, ("Library not loaded", "Could not reach romm.local. Check the connection, then try again.", ["Try again", "Open Settings"], True)),
+             ("Library not loaded", None, ("Library not loaded", "Could not reach RomM. The address may be wrong, or RomM is not running. Try again, or run the setup wizard to check the address and token.", ["Try again", "Run setup wizard", "Open Settings"], True)),
              ("Library is empty", None, ("No games in RomM yet", "Upload local games, or add some in RomM and scan it there.", ["Upload local games"])),
              ("No match", {"search": "zelda", "platform": "SNES", "count": "0 of 412 games"}, ("No games match", "Nothing found for “zelda” in SNES.", ["Clear filters"]))]
     for i, (t, bar, body) in enumerate(cells):
