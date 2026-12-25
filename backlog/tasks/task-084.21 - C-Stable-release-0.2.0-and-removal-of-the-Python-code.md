@@ -1,10 +1,10 @@
 ---
 id: TASK-084.21
 title: 'C: Stable release 0.2.0 and removal of the Python code'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-25 21:05'
+updated_date: '2026-12-25 21:49'
 labels:
   - rust-cutover
 dependencies:
@@ -30,7 +30,7 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Python source, tests, PyInstaller files, Python CI and pyproject.toml are removed; README and CLAUDE.md describe the Rust project
-- [ ] #2 The user published 0.2.0; v0.1.4 with default settings is offered it on both systems
+- [x] #2 The user published 0.2.0; v0.1.4 with default settings is offered it on both systems
 - [x] #3 Every item of the gate in spec section 7 is met
 <!-- AC:END -->
 
@@ -42,4 +42,12 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 2026-12-24: the user dropped the outside testers, so stable no longer waits for their feedback. TASK-084.17 archived.
 
 2026-12-25: every gate item of spec section 7 is met: upgrade tests in CI and by hand on both systems, beta-to-beta updates on both, setup and keyring warning done, no open high-priority bug.
+
+2026-12-25: v0.2.0 is published. v0.1.4 with default settings was offered it and installed it on Linux and on Windows, checked by the user.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+v0.2.0 is the stable release for Linux and Windows, and v0.1.4 updates to it with default settings. The Python code is removed.
+<!-- SECTION:FINAL_SUMMARY:END -->
