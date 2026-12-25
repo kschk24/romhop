@@ -27,6 +27,7 @@ romhop has been rewritten from scratch, with a new look. Updating from v0.1.4 ke
 ### Fixed
 
 - romhop now tells you when your system keyring did not save the API token.
+- A damaged game list file no longer blocks downloads, scans and savegame sync. Run Scan to fill it again.
 - `.cue`/`.bin` games are recognized as one game when scanning.
 - One missing save on the server no longer stops the others from being restored.
 - A ROMs folder that cannot be written to now gives a clear message.
