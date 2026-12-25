@@ -341,7 +341,7 @@ impl DownloadManager {
             before = done;
             self.deliver();
         };
-        // Read first so that a broken file fails the game before anything is fetched.
+        // Read first so that an unreadable file fails the game before anything is fetched.
         let mut cache = MappingCache::load(&self.deps.mapping_cache_path)?;
         download_game(
             &game.rom,

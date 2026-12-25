@@ -5,7 +5,7 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
-## [v0.2.0-beta.5] — 2026-12-24
+## [v0.2.0-beta.5] — 2026-12-25
 
 ### Added
 
@@ -14,6 +14,10 @@ All notable changes to romhop are documented here. Format loosely follows
 ### Changed
 
 - **Clearer message when RomM does not answer.** romhop now says once, in plain words, that the address or API token may be wrong, and offers the setup wizard.
+
+### Fixed
+
+- A damaged game list file no longer blocks downloads, scans and savegame sync. Run Scan to fill it again.
 
 ## [v0.2.0-beta.4] — 2026-12-23
 

@@ -1,11 +1,11 @@
 ---
 id: TASK-097
 title: Offer the setup wizard when the saved connection does not work
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-23 20:39'
-updated_date: '2026-12-24 01:23'
+updated_date: '2026-12-25 17:23'
 labels:
   - gui
 dependencies: []
@@ -27,7 +27,7 @@ Seen on Windows in a VM on 2026-12-23: the app opened to 'Library not loaded' wi
 - [x] #1 With a saved URL and token but an unreachable or rejecting server, the library error offers 'Run setup wizard' next to 'Try again'
 - [x] #2 The error text says in plain words that the address or token may be wrong, without raw text such as 'os error 11001'
 - [x] #3 One failed connection at startup shows one message, not three toasts
-- [ ] #4 A start without any settings still opens the wizard, checked once on Windows after deleting settings and token
+- [x] #4 A start without any settings still opens the wizard, checked once on Windows after deleting settings and token
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -45,4 +45,12 @@ Seen on Windows in a VM on 2026-12-23: the app opened to 'Library not loaded' wi
 Library load, connection lamp and the first failed cover each raised their own error toast; Try again added more. Now one toast per outage, until the lamp reports RomM as connected. Failed covers only go to the activity log.
 Tests: crates/romhop-gui/tests/outage.rs, vm toast, gallery and failure tests. fmt, clippy, full test suite and core rule pass.
 Open: criterion 4, by hand on the Windows VM. The rule that opens the wizard did not change.
+
+Criterion 4 checked by hand on the Windows VM on 2026-12-25 with the installer built from this branch: no settings folder, no stored token, the wizard opened by itself.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+One failed connection now shows one message in plain words, and the library error offers the setup wizard next to Try again. A start without settings still opens the wizard. Verified with the outage, toast, gallery and failure tests, the full test suite, and by hand on Windows.
+<!-- SECTION:FINAL_SUMMARY:END -->
