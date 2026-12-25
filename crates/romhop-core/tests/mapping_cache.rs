@@ -144,3 +144,38 @@ fn an_entry_that_is_there_already_is_not_written_again() {
     update_entry(&path, seed_entry(1, "gb", "B", &[])).unwrap();
     assert_ne!(std::fs::read_to_string(&path).unwrap(), text);
 }
+
+#[test]
+fn corrupt_file_loads_empty_and_is_backed_up() {
+    let whole = br#"[{"rom_id":1,"system":"gb","game_name":"A","candidate_basenames":["A"]}]"#;
+    let broken: [&[u8]; 4] = [b"", &whole[..40], b"{}", b"[\"\xff\"]"];
+    for bytes in broken {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        std::fs::write(&path, bytes).unwrap();
+
+        assert!(MappingCache::load(&path).unwrap().entries().is_empty());
+        assert_eq!(std::fs::read(dir.path().join("cache.json.bak")).unwrap(), bytes);
+
+        update_entry(&path, seed_entry(2, "gb", "B", &[])).unwrap();
+        assert_eq!(MappingCache::load(&path).unwrap().entries()[0].rom_id, 2);
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(MappingCache::load(dir.path()).is_err());
+}
+
+#[test]
+fn temp_file_of_a_killed_write_does_not_matter() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.json");
+    update_entry(&path, seed_entry(1, "gb", "A", &[])).unwrap();
+    std::fs::write(dir.path().join("cache.json.tmp"), "[{\"rom_id\":").unwrap();
+
+    assert_eq!(MappingCache::load(&path).unwrap().entries()[0].rom_id, 1);
+    update_entry(&path, seed_entry(2, "gb", "B", &[])).unwrap();
+    assert_eq!(MappingCache::load(&path).unwrap().entries().len(), 2);
+}

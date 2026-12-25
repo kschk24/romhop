@@ -32,11 +32,18 @@ pub struct MappingCache {
 }
 
 impl MappingCache {
-    /// Missing file -> empty. Drops `rom_id: 0` placeholders written by earlier versions: 0 is no rom.
+    /// Missing file -> empty. Corrupt file -> empty too, with a warning and a copy in `<path>.bak`: a scan fills it
+    /// again. A file that cannot be read is an error, as it may be fine.
+    /// Drops `rom_id: 0` placeholders written by earlier versions: 0 is no rom.
     pub fn load(path: &Path) -> Result<Self> {
-        let entries = match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let raw: Vec<DiskEntry> = serde_json::from_str(&text)?;
+        let entries = match std::fs::read(path) {
+            Ok(bytes) => {
+                let raw: Vec<DiskEntry> = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                    log::warn!("corrupt mapping cache, starting empty: {}: {e}", path.display());
+                    // The next save overwrites `path`, so keep the user's file (best effort).
+                    let _ = std::fs::write(backup_path(path), &bytes);
+                    Vec::new()
+                });
                 raw.into_iter()
                     .filter(|e| e.rom_id != 0)
                     .map(|e| RomEntry {
@@ -109,6 +116,12 @@ impl MappingCache {
             .collect();
         write_atomic(&self.path, to_json_ascii_pretty(&disk)?.as_bytes())
     }
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    let mut bak = path.as_os_str().to_owned();
+    bak.push(".bak");
+    PathBuf::from(bak)
 }
 
 /// Held while the file is written. [`update`] and [`update_entry`] hold it from their read on, so they do not

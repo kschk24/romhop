@@ -13,6 +13,10 @@ All notable changes to romhop are documented here. Format loosely follows
 
 - **Clearer start without a connection.** When RomM cannot be reached or rejects the token, romhop says so once, in plain words, and offers the setup wizard.
 
+### Fixed
+
+- A damaged game list file no longer blocks downloads, scans and savegame sync. Run Scan to fill it again.
+
 ## [v0.2.0-beta.4] — 2026-12-23
 
 ### Added
