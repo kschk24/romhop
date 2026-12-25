@@ -423,3 +423,27 @@ fn later_during_the_queues_check_installs_nothing_found_afterwards() {
     vm.apply(&UpdateEvent::Available(info("0.5.0")));
     assert!(vm.take_install_ready().is_none());
 }
+
+/// Starting the installer can take many seconds. A second click then found nothing to install.
+#[test]
+fn restart_starts_once_and_offers_no_button_meanwhile() {
+    let mut vm = available("0.4.0");
+    assert!(!vm.begin_restart(), "nothing is staged");
+    vm.begin_install(&info("0.4.0"));
+    vm.apply(&UpdateEvent::ReadyToRestart);
+    assert!(vm.begin_restart());
+    assert!(!vm.begin_restart(), "once");
+    assert!(vm.buttons().is_empty());
+    assert_eq!(vm.message(), "Installing update\u{2026} romhop closes and opens again");
+
+    // Neither a late check nor the queue changes that.
+    vm.apply(&UpdateEvent::UpToDate);
+    vm.apply(&UpdateEvent::Available(info("0.4.0")));
+    assert_eq!(vm.update_reached(), None);
+    assert!(!vm.take_recheck() && !vm.take_restart());
+    assert_eq!(vm.state(), &BannerState::Restarting);
+
+    vm.apply(&UpdateEvent::Failed("installer".into()));
+    assert_eq!(vm.retry(), Some(Retry::Install(info("0.4.0"))));
+    assert!(vm.take_continue());
+}

@@ -138,6 +138,9 @@ impl UpdateBanner {
     }
 
     fn on_restart_clicked(&mut self, cx: &mut Context<Self>) {
+        if !self.vm.begin_restart() {
+            return;
+        }
         let svc = self.ui.services.update.clone();
         run_bg(
             cx,
