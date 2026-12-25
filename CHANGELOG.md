@@ -5,13 +5,15 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [v0.2.0-beta.5] — 2026-12-25
+
 ### Added
 
 - **`romhop setup`** is back: it asks for your RomM URL, API token and folders in the terminal.
 
 ### Changed
 
-- **Clearer start without a connection.** When RomM cannot be reached or rejects the token, romhop says so once, in plain words, and offers the setup wizard.
+- **Clearer message when RomM does not answer.** romhop now says once, in plain words, that the address or API token may be wrong, and offers the setup wizard.
 
 ### Fixed
 
