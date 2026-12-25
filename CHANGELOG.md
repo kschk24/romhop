@@ -5,6 +5,8 @@ All notable changes to romhop are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [v0.2.0-beta.6] — 2026-12-25
+
 ### Fixed
 
 - Clicking "Restart now" twice no longer makes an update fail. On Windows, the update now shows its progress until romhop opens again.
