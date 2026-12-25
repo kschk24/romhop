@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@kschk24'
 created_date: '2026-06-24 15:20'
-updated_date: '2026-06-25 00:45'
+updated_date: '2026-12-23 21:33'
 labels:
   - adaptive-themes
 dependencies:
@@ -13,7 +13,7 @@ dependencies:
 references:
   - docs/superpowers/plans/2026-06-24-adaptive-light-dark-themes.md
   - docs/superpowers/specs/2026-06-24-adaptive-light-dark-themes-design.md
-ordinal: 67000
+ordinal: 68000
 ---
 
 ## Description

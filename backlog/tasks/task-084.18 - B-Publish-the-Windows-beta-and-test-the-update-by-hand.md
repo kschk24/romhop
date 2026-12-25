@@ -1,9 +1,10 @@
 ---
 id: TASK-084.18
 title: 'B: Publish the Windows beta and test the update by hand'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 08:02'
+updated_date: '2026-12-23 21:33'
 labels:
   - rust-cutover
 dependencies:
@@ -13,7 +14,7 @@ references:
   - docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 parent_task_id: TASK-084
 priority: high
-ordinal: 183000
+ordinal: 218000
 ---
 
 ## Description

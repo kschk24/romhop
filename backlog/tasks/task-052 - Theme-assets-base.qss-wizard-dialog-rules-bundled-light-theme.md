@@ -4,7 +4,7 @@ title: 'Theme assets: base.qss wizard/dialog rules + bundled light theme'
 status: Done
 assignee: []
 created_date: '2026-06-24 15:20'
-updated_date: '2026-06-24 17:02'
+updated_date: '2026-12-23 21:33'
 labels:
   - adaptive-themes
 dependencies:
@@ -12,7 +12,7 @@ dependencies:
 references:
   - docs/superpowers/plans/2026-06-24-adaptive-light-dark-themes.md
   - docs/superpowers/specs/2026-06-24-adaptive-light-dark-themes-design.md
-ordinal: 65000
+ordinal: 66000
 ---
 
 ## Description

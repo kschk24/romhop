@@ -4,13 +4,13 @@ title: Frozen Windows download progress bar does not render
 status: Done
 assignee: []
 created_date: '2026-06-16 15:03'
-updated_date: '2026-06-25 00:57'
+updated_date: '2026-12-23 21:33'
 labels:
   - bug
   - ready-for-human
 dependencies: []
 priority: medium
-ordinal: 70000
+ordinal: 71000
 ---
 
 ## Description

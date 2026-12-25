@@ -21,6 +21,15 @@ pub fn run(args: LoginArgs, ctx: &Ctx, out: &mut dyn Write, err: &mut dyn Write)
     login_with(args, ctx, token::set_token, out, err)
 }
 
+/// `command` is what to run again.
+pub(crate) fn warn_token_not_stored(why: &str, command: &str, err: &mut dyn Write) -> std::io::Result<()> {
+    writeln!(
+        err,
+        "Warning: could not store the token ({why}). It is not kept after this command. \
+         Start a keyring service (GNOME Keyring, KWallet) and run {command} again."
+    )
+}
+
 /// `run` with the token store injected, so tests never touch the real keyring.
 pub fn login_with(
     args: LoginArgs,
@@ -35,11 +44,7 @@ pub fn login_with(
         Ok(None) => {}
         Ok(Some(why)) => {
             writeln!(out, "Saved RomM URL {}.", args.url)?;
-            writeln!(
-                err,
-                "Warning: could not store the token ({why}). It is not kept after this command. \
-                 Start a keyring service (GNOME Keyring, KWallet) and run login again."
-            )?;
+            warn_token_not_stored(&why, "login", err)?;
             return Ok(1);
         }
         Err(e) => {

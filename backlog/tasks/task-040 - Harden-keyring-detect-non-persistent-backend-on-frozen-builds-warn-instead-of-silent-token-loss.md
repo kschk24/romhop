@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-06-22 16:18'
-updated_date: '2026-12-23 01:42'
+updated_date: '2026-12-23 22:37'
 labels:
   - bug
   - keyring
@@ -31,7 +31,7 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Saving a token reads it back and returns a typed error when it was not stored, including the case where the keyring reports success
-- [ ] #2 CLI login and setup, the GUI wizard and GUI settings show a clear warning that the token lasts only for this session; the GUI session keeps working
+- [x] #2 CLI login and setup, the GUI wizard and GUI settings show a clear warning that the token lasts only for this session; the GUI session keeps working
 - [x] #3 Reading a token is unchanged
 - [x] #4 Tests with a fake store cover stored, silently not stored and no keyring
 - [x] #5 cargo test --workspace and cargo clippy are clean; CHANGELOG Unreleased has an entry
@@ -49,4 +49,6 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 Decision settled via grill-with-docs 2026-06-25 (ADR 0004). Was ready-for-human (blocked on fallback-policy choice); policy now decided = keyring-only + session-only-warn, so this is delegatable. TASK-058 (env-var fallback) closed/archived as out-of-scope by the same decision.
 
 2026-12-23: implemented on branch fix/token-not-stored-warning. cargo test --workspace (863 passed), clippy, fmt and core rule pass. CLI login with no Secret Service, checked with the real binary: saves the URL, warns, exits 1. AC #2 open only for CLI setup, which does not exist yet (TASK-084.19).
+
+2026-12-23: AC #2 complete, romhop setup shows the same warning (TASK-084.19). Not yet merged.
 <!-- SECTION:NOTES:END -->

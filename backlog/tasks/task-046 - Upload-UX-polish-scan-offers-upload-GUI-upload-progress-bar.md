@@ -5,13 +5,13 @@ status: Done
 assignee:
   - '@me'
 created_date: '2026-06-23 16:51'
-updated_date: '2026-06-23 17:00'
+updated_date: '2026-12-23 21:33'
 labels:
   - task-014
   - upload
   - gui
 dependencies: []
-ordinal: 59000
+ordinal: 60000
 ---
 
 ## Description
