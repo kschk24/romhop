@@ -1,10 +1,10 @@
 ---
 id: TASK-084.20
 title: 'C: Check that v0.1.4 can read files written by Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22 08:02'
-updated_date: '2026-12-24 01:13'
+updated_date: '2026-12-25 19:55'
 labels:
   - rust-cutover
 dependencies:
@@ -44,4 +44,12 @@ Spec: docs/superpowers/specs/2026-12-22-rust-packaging-cutover-design.md
 Differences, documented in the README: settings unknown to v0.1.4 are dropped when it saves; an unknown theme becomes its default; the autostart entry fails (no --tray option); a percent sign in a path crashes it; on Windows it reads the UTF-8 settings.ini as cp1252, so some letters crash it and others give wrong folders (checked with the released setup under wine).
 Not checked: downgrade on real Windows, and the setup run over the Rust version there. The token on Windows is covered by the CI step 'Token shared with v0.1.4'.
 README change is on branch docs/downgrade-to-v0.1.4. Not yet merged.
+
+Merged with #14.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+v0.1.4 reads the files written by the Rust app on Linux. The README describes the way back and the known differences. A downgrade on real Windows was not checked.
+<!-- SECTION:FINAL_SUMMARY:END -->
