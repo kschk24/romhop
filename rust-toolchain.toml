@@ -1,4 +1,4 @@
 # One Rust version for local, CI and release builds. Dependabot proposes updates.
 [toolchain]
-channel = "1.100.1"
+channel = "1.101.0"
 components = ["clippy", "rustfmt"]
